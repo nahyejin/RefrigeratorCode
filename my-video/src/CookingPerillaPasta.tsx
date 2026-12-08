@@ -5,7 +5,7 @@ import { Intro, INTRO, CTA_LEN, Mark } from "./ReelOverview";
 import { SearchBanner } from "./TalkReels";
 
 // 요리 릴스 6편 — 들기름 들깨 파스타(2026-12-08 아침). 쿡매치에서 꼭 넣을 재료 「들기름·들깨가루」로 「파스타」를 찾으니 깻잎 파스타가 내 재료 6/9.
-// 없는 재료는 있는 걸로 바꿔서 만들었다(사용자 2026-12-08: 「없는 재료 대신 있는 걸로 바꿨다는 게 눈에 띄어야 한다, 메모 레시피는 이상하다」 → 메모 사진 장면 뺌).
+// 쿡매치 레시피대로 하되 레몬만 없어서 빼고, 구운 고기·노른자·방울토마토를 더 얹었다(사용자 2026-12-08: 「없는 건 레몬뿐, 거기에 더 얹어서 만든 것」 — 카펠리니·참치액 등을 바꿨다고 쓴 카드는 틀림).
 // ① 후킹(완성 사진) → ② 쿡매치(꼭 넣을 재료 → 검색 → 6/9) → ③ 레시피 화면 + 「이렇게 바꿨어요」 카드 → ④ 요리 → ⑤ 완성 → ⑥ 먹는 아이 → ⑦ 슬로건(대체 재료) → 그 밖에도.
 // 원본은 public/cooking/들기름들깨파스타_20261208/ (git 제외). 작업본은 work/.
 
@@ -24,7 +24,7 @@ type Shot =
 const shotLen = (s: Shot) => (s.kind === "video" ? Math.round((f(s.to) - f(s.from)) / ((s.rate ?? 1) * (s.fast ? FAST : 1))) : s.len);
 
 // 첫 장면 = 완성 접시 사진 + 큰 노란 후킹(썸네일 겸용)
-const HOOK = { at: 0, len: 3.4, text: "들깨가루 한 줌으로\n아이 입맛 잡은 날", sub: "없는 재료는 있는 걸로 바꿔서" };
+const HOOK = { at: 0, len: 3.4, text: "들깨가루 한 줌으로\n아이 입맛 잡은 날", sub: "쿡매치 레시피에 더 얹어서" };
 const OPEN: Shot[] = [{ kind: "photo", src: "hook.jpg", len: f(3.4), origin: "50% 55%" }];
 
 // 쿡매치 앱 녹화(상태 표시줄 잘라 낸 작업본 884x1790, 원본과 같은 시각). 12.5~15.2초 알림 배너 구간은 쓰지 않는다
@@ -33,12 +33,11 @@ const APP: Shot[] = [
   { kind: "video", fast: true, src: "app_raw.mp4", from: 7.6, to: 11.6, app: true, step: "쿡매치에서 「파스타」 검색" },
   { kind: "video", fast: true, src: "a3.mp4", from: 0, to: 4.5, app: true, step: "깻잎 파스타가 내 재료 6/9!" },
 ];
-// 레시피 화면(재료 목록) 위에 「이렇게 바꿨어요」 — 실제로 쓴 재료 기준(사용자 메모·영상)
+// 레시피 화면(재료 목록) 위에 바꾼 것 — 레몬만 빼고, 더 얹은 것(사용자 2026-12-08)
 const RECIPE: Shot[] = [
-  { kind: "video", src: "app_raw.mp4", from: 21.0, to: 27.8, app: true, list: { title: "없는 재료는 있는 걸로", bottom: true, small: true, items: [
-    { at: 0.3, text: "카펠리니 → 집에 있던 얇은 파스타면" },
-    { at: 1.1, text: "참치액 · 올리고당 · 레몬즙 → 없어서 빼고" },
-    { at: 1.9, text: "대신 구운 고기 · 노른자 · 방울토마토" },
+  { kind: "video", src: "app_raw.mp4", from: 21.0, to: 27.8, app: true, list: { title: "레시피에서 바꾼 건", bottom: true, small: true, items: [
+    { at: 0.4, text: "레몬만 없어서 빼고" },
+    { at: 1.4, text: "구운 고기 · 노른자 · 방울토마토 더 얹고" },
   ] } },
 ];
 
@@ -216,7 +215,7 @@ const RecipeTitle: React.FC = () => {
     <>
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 760, background: "linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0))", opacity: Math.min(p, out) }} />
       <div style={{ position: "absolute", top: 210, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 18, opacity: Math.min(p, out), transform: `translateY(${(1 - p) * -24}px)`, fontFamily: FONT_FAMILY }}>
-        <div style={{ backgroundColor: YELLOW, color: INK, fontSize: 52, fontWeight: 800, padding: "10px 34px", borderRadius: 999, boxShadow: "0 10px 26px rgba(0,0,0,0.25)" }}>없는 재료는 있는 걸로</div>
+        <div style={{ backgroundColor: YELLOW, color: INK, fontSize: 52, fontWeight: 800, padding: "10px 34px", borderRadius: 999, boxShadow: "0 10px 26px rgba(0,0,0,0.25)" }}>쿡매치 레시피에 더 얹어서</div>
         <div style={{ color: WHITE, fontSize: 92, fontWeight: 900, lineHeight: 1.15, textAlign: "center", whiteSpace: "pre-line", textShadow: "0 4px 18px rgba(0,0,0,0.7), 0 0 4px rgba(0,0,0,0.6)" }}>
           {"들기름\n들깨 파스타"}
         </div>
@@ -241,7 +240,7 @@ const Shots: React.FC = () => {
             <CtaOutro
               payoffLine={
                 <>
-                  없는 재료 대신, <span style={{ color: "#D99A00" }}>있는 걸로 바꿔드려요</span>
+                  있는 재료로, <span style={{ color: "#D99A00" }}>되는 레시피부터 찾아드려요</span>
                 </>
               }
             />
