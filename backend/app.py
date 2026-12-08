@@ -24,6 +24,7 @@ from email.mime.multipart import MIMEMultipart
 
 # **레시피 카드를 내보낼 조건은 여기 하나뿐이다.** 왜 그런지는 그 파일에.
 from recipe_visibility import RECIPE_READY, WHERE_READY
+from ingredient_equivalents import expand_owned, get_map as get_owned_equivalents
 import filter_terms
 from apple_signin import (
     verify_identity_token, AppleTokenError,
@@ -578,7 +579,10 @@ def get_filtered_recipes():
     keyword = request.args.get('keyword', '').strip()
     my_ingredients_raw = request.args.get('my_ingredients', '').strip()
     my_ingredients = [i.strip() for i in my_ingredients_raw.split(',') if i.strip()]
-    
+    # 들깨가 있으면 들깨가루도, 청양고추가 있으면 그냥 「고추」도 있는 것으로 친다(ingredient_equivalents.py).
+    # 지금 깔린 앱이 보내는 목록에도 서버에서 넓혀 줘서, 앱 업데이트 전에도 정렬·필터가 맞는다.
+    my_ingredients = expand_owned(my_ingredients)
+
     # 재료 매칭도 필터
     match_rate_min = request.args.get('match_rate_min', None)
     match_rate_max = request.args.get('match_rate_max', None)
@@ -6469,6 +6473,18 @@ def _record_dictionary_misses(unmatched, mode):
         print(f"[recognize] 미매칭 재료 기록 실패(무시): {e}")
 
 
+@app.route('/api/ingredient-equivalents', methods=['GET'])
+def api_ingredient_equivalents():
+    """「같이 인정」 표 — {가진 재료: [같이 인정되는 재료]}. 화면 매칭률·레시피 창 칩이 쓴다.
+
+    앱에도 같은 표가 묶여 있지만(frontend/public/ingredient_owned_equivalents.json) 여기서 받으면
+    표만 고쳐도 앱 업데이트 없이 반영된다. 하루 캐시라 길게 붙잡히지 않는다.
+    """
+    resp = jsonify({'map': get_owned_equivalents()})
+    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    return resp
+
+
 @app.route('/api/ingredients/recognize', methods=['POST'])
 def recognize_ingredients_from_image():
     """사진(영수증/재료)에서 재료를 인식해 담을 후보를 돌려준다.
@@ -6897,6 +6913,10 @@ def suggest_meal_plan():
     if not have:
         return jsonify({'error': '냉장고에 재료를 먼저 넣어 주세요.'}), 400
 
+    # 레시피 고르기·장보기 계산에는 같이 인정되는 재료까지 넓힌다(들깨 → 들깨가루, 청양고추 → 고추).
+    # AI 에게 보여 주는 「내 재료」 문장(have)은 사용자가 실제로 담은 이름 그대로 둔다.
+    have_match = expand_owned(have)[:120]
+
     user_id, device_id = usage_quota.caller_identity()
 
     # 크레딧을 **먼저** 깎는다. 호출해 놓고 나중에 깎으면 한도를 넘겨 쓰게 된다.
@@ -6950,13 +6970,13 @@ def suggest_meal_plan():
         """
         recent_args = [user_id]
 
-    marks = ",".join(["%s"] * len(have))
+    marks = ",".join(["%s"] * len(have_match))
 
     def candidate_sql(recent_clause):
         """후보 SQL. `recent_clause` 만 갈아 끼운다 — 다 걸러졌을 때 빼고 다시 돌린다."""
         return f"""
             SELECT id, title, link, thumbnail, used_ingredients,
-                   ( {" + ".join(["(FIND_IN_SET(%s, REPLACE(used_ingredients,' ','')) > 0)"] * len(have))} )
+                   ( {" + ".join(["(FIND_IN_SET(%s, REPLACE(used_ingredients,' ','')) > 0)"] * len(have_match))} )
                      AS hit,
                    ( {want_sql} ) AS want_hit,
                    ( {avoid_sql} ) AS avoid_hit
@@ -6978,7 +6998,7 @@ def suggest_meal_plan():
             LIMIT 300
         """
 
-    base_args = list(have) + want_args + avoid_args
+    base_args = list(have_match) + want_args + avoid_args
     db = get_db()
     cursor = db.cursor()
     try:
@@ -7024,7 +7044,7 @@ def suggest_meal_plan():
 
     # 매칭률(가진 재료 비율)을 얹어 둔다 — 장보기를 줄이는 계산에서 동점을
     # 가를 때 쓴다.
-    have_set = {x.strip() for x in have if x.strip()}
+    have_set = {x.strip() for x in have_match if x.strip()}
     for c in candidates:
         n = len(c['ingredients'])
         c['match_rate'] = round(100 * len(have_set & set(c['ingredients'])) / n) if n else 0
@@ -7045,7 +7065,7 @@ def suggest_meal_plan():
     # 넉넉히 고르라고 하면(7일치인데 12개) 장바구니가 7개에서 16개로 뛴다 —
     # 뒤로 갈수록 겹치는 게 없어서 새 재료를 계속 사게 된다. 재 보고 정한 값이다.
     days_n = meal_plan_days(body)
-    lean, basket = shopping_plan.choose(candidates, have, days=days_n, soon=expiring)
+    lean, basket = shopping_plan.choose(candidates, have_match, days=days_n, soon=expiring)
     # 넉넉히 넘겨 LLM 이 고를 여지를 준다. 다만 앞쪽(장보기가 적은 것)부터다.
     # **이 안에서만** 고르게 한다.
     #
@@ -7123,7 +7143,7 @@ def suggest_meal_plan():
     final_basket = set()
     for c in plan:
         final_basket |= (set(c.get('ingredients') or []) - have_set)
-    basket_info = shopping_plan.summary(plan, sorted(final_basket), have)
+    basket_info = shopping_plan.summary(plan, sorted(final_basket), have_match)
 
     # 요약의 **숫자는 서버가 쓴다.**
     #

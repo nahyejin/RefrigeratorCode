@@ -1,5 +1,6 @@
 import { Recipe, RecipeMatchResult } from '../types/recipe';
 import { fetchCsvOnce } from './csvOnce';
+import { expandOwnedIngredients, loadOwnedEquivalents } from './ownedEquivalents';
 
 // =====================
 // 상수 및 유틸리티 함수
@@ -225,11 +226,11 @@ export function calculateMatchRate(myIngredients: string[], recipeIngredients: s
   const dict = synonymDict || ingredientSynonymDictCache;
   
   // 내 재료를 keyword로 변환하여 Set 생성 (동의어 고려)
+  // 들깨가 있으면 들깨가루도, 청양고추가 있으면 그냥 「고추」도 있는 것으로 친다(ownedEquivalents.ts)
   const mySet = new Set(
-    myIngredients.map(ing => {
-      const converted = dict ? convertSynonymToKeywordSync(ing, dict) : ing;
-      return normalize(converted);
-    })
+    expandOwnedIngredients(
+      myIngredients.map(ing => (dict ? convertSynonymToKeywordSync(ing, dict) : ing))
+    ).map(normalize)
   );
   
   // 매칭된 재료와 부족한 재료 분리 (원본 재료명 유지)
@@ -673,18 +674,24 @@ export function getMyIngredientsAsKeywords(): string[] {
       result.push(keyword);
     }
   });
-  return result;
+  // 같이 인정되는 재료까지 보낸다 — 서버 매칭률·정렬도 들깨 → 들깨가루를 인정하게(ownedEquivalents.ts).
+  // 더한 이름도 화면 사전으로 한 번 더 바꿔 겹친 것을 뺀다(화면 사전은 「파」를 「대파」로 바꾼다 —
+  // 그냥 두면 대파가 두 번 들어가 칩 key 가 겹쳤다). 서버는 받은 목록을 자기 표로 다시 넓힌다.
+  return [...new Set(expandOwnedIngredients(result).map(n => convertSynonymToKeywordSync(n)))];
 }
 
 /**
  * 동의어 사전을 미리 로드한다 (선택사항)
  */
 export async function preloadIngredientSynonymDict(): Promise<void> {
+  // 「같이 인정」 표도 함께 — 사전을 기다리는 화면은 표도 받은 뒤에 매칭한다
+  const eq = loadOwnedEquivalents().catch(() => {});
   if (!ingredientSynonymDictCache && !loadingSynonymDict) {
     loadingSynonymDict = true;
     ingredientSynonymDictCache = await loadIngredientSynonymDict();
     loadingSynonymDict = false;
   }
+  await eq;
 }
 
 /**

@@ -15041,7 +15041,11 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 다음 Android 빌드(1.0.17·18)에 들어감. 버전 번호는 아직 안 올림. 기기에서 카메라 촬영·푸시 수신 확인 필요.
 - 같은 날 Play 스토어 등록정보에서 10인치 태블릿 스크린샷 8장 삭제(7인치와 똑같은 이미지라 24장→16장), 사용자가 검토 제출.
 
-### 재료 「같이 인정」 표 초안 — 들깨↔들깨가루 등 (2026-12-09, 진행 중)
+### 재료 「같이 인정」 표 — 들깨↔들깨가루 등 (2026-12-09)
 - 사용자 지적: 들깨를 담으면 들깨가루 레시피(964건)가 안 잡힘. 매칭은 사전 대표어가 정확히 같아야만 「있음」이라 생기는 일.
 - 레시피 46,599건 재료 빈도(운영 DB 읽기 전용)로 전반 점검: 마늘↔다진마늘(2만 건), 참깨↔통깨(1.1만 건), 청양고추→고추, 대파→파 등. 사전 동의어칸 충돌 190건.
-- `backend/ingredient_owned_equivalents.csv` 초안(같음 묶음 + 포함 한 방향). **아직 코드에 연결 안 함** — 남은 일: 서버 목록·식단·쿡 픽에서 내 재료 넓히기, 표를 주는 API, 화면 calculateMatchRate·getMyIngredientsAsKeywords·레시피 창 칩에서 넓히기(다음 앱 빌드).
+- `backend/ingredient_owned_equivalents.csv` (같음 42묶음 + 포함 25줄, 한 방향: 청양고추→고추, 대파→파, 표고버섯→버섯, 체다치즈→치즈, 쌀→밥 등). 사전 동의어칸에 합치지 않은 이유: 제 줄이 있는 재료를 합치면 그 줄의 소비기한·분류가 사라짐 → 매칭할 때만 넓힘.
+- 서버: `backend/ingredient_equivalents.py`(표 → 넓힘 표, 이어지는 것까지 펼침, 185개 재료) · `app.py` 냉장고 요리 목록·식단 짜기 후보/장보기 계산에서 내 재료를 넓힘(AI 에 넘기는 재료 목록은 원래 것) · 쿡 픽(`chat_service._search_recipes`) · 새 API `GET /api/ingredient-equivalents`(1시간 캐시) — 표만 고치면 앱 업데이트 없이 바뀜.
+- 화면: `utils/ownedEquivalents.ts`(서버 표 → 실패 시 앱에 든 `public/ingredient_owned_equivalents.json`, 기기 캐시 24시간) · `calculateMatchRate`·`getMyIngredientsAsKeywords`·레시피 창 재료 칩(`IngredientPillGroup`)·쿡 모드 재료(`CookModeSheet`). 표를 고치면 `python scripts/build_owned_equivalents.py --write` 로 앱 쪽 JSON 도 다시 만들 것(검사: 이름이 전부 사전 대표어인지).
+- 웹 미리보기 확인: 들깨+양파 vs 「들깨가루,양파,된장,애호박」 50%, 청양고추·대파·마늘·참깨 vs 「고추,파,다진마늘,통깨,두부」 80%, 들깨버섯탕 레시피 창에서 들깨가루·다진마늘·대파·버섯·밥이 있는 재료로 표시. 넓힌 뒤 같은 이름이 두 번 들어가 React key 경고가 나던 것(대파↔파) 중복 제거로 해결.
+- 서버 쪽(목록 정렬·식단·쿡 픽)은 백엔드 배포 후, 카드 %·레시피 창 칩은 다음 앱 빌드(iOS 1.0.14·Android 1.0.17)부터.

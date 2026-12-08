@@ -1,4 +1,5 @@
 import { getSharedSubstituteTable } from '../utils/substituteStore';
+import { expandOwnedIngredients } from '../utils/ownedEquivalents';
 import { readCachedSubstituteTable } from '../utils/substituteTableLoader';
 import React from 'react';
 import Sheet from './ui/Sheet';
@@ -520,7 +521,8 @@ const CookModeSheet: React.FC<Props> = ({
    */
   const thumbUrl = !thumbFailed && data?.thumbnail ? getProxiedImageUrl(data.thumbnail) : '';
 
-  const have = new Set(myIngredients.map(x => x.trim()));
+  // 같이 인정되는 재료까지(들깨 → 들깨가루) — 넘겨받은 목록이 넓혀져 있지 않아도 칩이 맞게
+  const have = new Set(expandOwnedIngredients(myIngredients));
   const detail = data?.ingredients_detail || [];
   const names = data?.ingredients || [];
 

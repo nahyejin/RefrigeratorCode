@@ -727,6 +727,10 @@ def _search_recipes(get_db, keywords, include_ingredients, exclude_ingredients, 
         # 묶어서, "재료 상관없이" 라고만 해도 실제로 몇 개가 겹치든 카드마다
         # 매칭률이 전부 0% 로 나갔다(실사용 보고).
         match_source = [i for i in my_ingredients if i][:20]
+        # 들깨 → 들깨가루, 청양고추 → 고추 처럼 같이 인정되는 재료를 더한다(ingredient_equivalents.py).
+        # 비교 대상(used_ingredients)이 공백을 뺀 값이라 더한 이름도 공백을 뺀다.
+        from ingredient_equivalents import expand_owned
+        match_source = [re.sub(r'\s+', '', x) for x in expand_owned(match_source)][:40]
         fridge = [] if ignore_fridge else match_source
         if match_source:
             match_parts = [

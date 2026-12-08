@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { getUniversalIngredientPillInfo } from '../utils/ingredientPillUtils';
 import { convertSynonymToKeywordSync, preloadIngredientSynonymDict, loadIngredientSynonymDict } from '../utils/recipeUtils';
 import { pillStyle, type PillState } from '../styles/ingredientPill';
+import { expandOwnedIngredients, loadOwnedEquivalents } from '../utils/ownedEquivalents';
 
 interface IngredientPillGroupProps {
   needIngredients: string[];
@@ -49,7 +50,11 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
     
     // 새로 로드
     globalSynonymDictLoading = true;
-    globalSynonymDictPromise = loadIngredientSynonymDict();
+    // 「같이 인정」 표도 같이 받는다 — 들깨가 있으면 들깨가루 칩도 「있음」(ownedEquivalents.ts)
+    globalSynonymDictPromise = Promise.all([
+      loadIngredientSynonymDict(),
+      loadOwnedEquivalents().catch(() => {}),
+    ]).then(([dict]) => dict);
     
     globalSynonymDictPromise.then(dict => {
       globalSynonymDict = dict;
@@ -97,15 +102,13 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
   const convertedMyIngredients = React.useMemo(() => {
     if (!isDictLoaded || !synonymDict) {
       // 사전이 로드되지 않았으면 원본 반환 (나중에 다시 렌더링됨)
-      return myIngredients;
+      return expandOwnedIngredients(myIngredients);
     }
-    return myIngredients.map(ing => {
-      const converted = convertSynonymToKeywordSync(ing, synonymDict);
-      if (converted !== ing) {
-        console.log(`[IngredientPillGroup] 내 냉장고 재료 동의어 변환: "${ing}" → "${converted}"`);
-      }
-      return converted;
-    });
+    // 같이 인정되는 재료까지 넓힌다(들깨 → 들깨가루, 청양고추 → 고추)
+    // 넓힌 이름도 한 번 더 대표어로 바꾸고 겹친 것을 뺀다 — 화면 사전은 「파」를 「대파」로 바꿔서,
+    // 그냥 두면 대파 칩이 두 번 나왔다(같은 key 경고).
+    const toKey = (ing: string) => convertSynonymToKeywordSync(ing, synonymDict);
+    return [...new Set(expandOwnedIngredients(myIngredients.map(toKey)).map(toKey))];
   }, [myIngredients, synonymDict, isDictLoaded]);
   
   // 저장된 후보의 키는 레시피 재료 원래 이름 — 칩 계산은 동의어 변환된 이름으로 하므로 변환된 이름 키로도 찾을 수 있게 맞춘다
