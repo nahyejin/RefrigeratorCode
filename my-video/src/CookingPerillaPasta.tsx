@@ -46,9 +46,9 @@ const RECIPE: Shot[] = [
 const COOK: Shot[] = [
   { kind: "video", fast: true, src: "c1.mp4", from: 0, to: 5.5, step: "물에 소금 넣고 끓으면\n얇은 파스타면 7분 삶기" },
   { kind: "video", fast: true, src: "c2.mp4", from: 0, to: 4.0, step: "방울토마토도 같이 퐁당" },
-  { kind: "video", fast: true, src: "c3.mp4", from: 0, to: 4.0, step: "면수는 조금만 남기고 물 빼기" },
-  { kind: "video", fast: true, src: "c5.mp4", from: 0, to: 4.3, step: "간장 조금, 들기름 듬뿍" },
-  { kind: "video", fast: true, src: "c6.mp4", from: 0, to: 6.2, step: "들깨가루도 듬뿍 넣고 비비기" },
+  { kind: "video", fast: true, src: "c3.mp4", from: 0, to: 4.0, step: "면은 물기 빼고" },
+  // 사용자 2026-12-08: 면수를 다 버려서 물을 다시 붓는 장면(c5)은 뺌, 들깨가루는 붓는 중간부터(c6b = 원본 6초~)
+  { kind: "video", fast: true, src: "c6b.mp4", from: 0, to: 4.7, step: "간장 · 들기름 두르고\n들깨가루 넣어 비비기" },
   { kind: "video", fast: true, src: "c7.mp4", from: 0, to: 5.0, step: "아이 그릇에 먼저 덜어 주고" },
   { kind: "video", fast: true, src: "c8.mp4", from: 0, to: 7.2, step: "깻잎은 잘라서 얹고\n구운 고기도 올리고" },
   { kind: "video", fast: true, src: "c9.mp4", from: 0, to: 4.0, step: "마지막에 노른자 톡" },
