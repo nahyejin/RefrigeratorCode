@@ -37,20 +37,7 @@ def _split(cell):
     return [x.strip() for x in str(cell or "").split("|") if x.strip()]
 
 
-def build_map(path=None):
-    """{가진 재료: [같이 인정되는 재료, ...]} — 끝까지 따라간 결과(자기 자신 제외)."""
-    direct = {}
-    with open(path or CSV_PATH, encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            kind = (row.get("type") or "").strip()
-            names = _split(row.get("names"))
-            if kind == "같음":
-                for a in names:
-                    direct.setdefault(a, set()).update(n for n in names if n != a)
-            elif kind == "포함":
-                targets = _split(row.get("counts_as"))
-                for a in names:
-                    direct.setdefault(a, set()).update(t for t in targets if t != a)
+def _closure(direct):
     out = {}
     for start in direct:
         seen, stack = set(), list(direct[start])
@@ -64,16 +51,54 @@ def build_map(path=None):
     return out
 
 
-def get_map():
+def build_maps(path=None):
+    """(full, same)
+    full: {가진 재료: [같이 인정되는 재료, ...]} — 같음·포함 모두, 끝까지 따라간 결과(자기 자신 제외).
+          매칭 %·목록 정렬·식단·쿡 픽은 이걸 쓴다.
+    same: 같음 묶음만 따라간 결과. 화면 칩은 이것만 「있음」으로 보이고, full 에만 있는 것
+          (청양고추 → 고추, 코인육수 → 다시마육수)은 「대체」 칩(`다시마육수 → 코인육수`)으로 보인다
+          — 초보는 코인육수로 다시마육수를 대신할 수 있는지 모를 수 있어서(2026-12-09 사용자).
+    """
+    full, same = {}, {}
+    with open(path or CSV_PATH, encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            kind = (row.get("type") or "").strip()
+            names = _split(row.get("names"))
+            if kind == "같음":
+                for a in names:
+                    others = [n for n in names if n != a]
+                    full.setdefault(a, set()).update(others)
+                    same.setdefault(a, set()).update(others)
+            elif kind == "포함":
+                targets = _split(row.get("counts_as"))
+                for a in names:
+                    full.setdefault(a, set()).update(t for t in targets if t != a)
+    return _closure(full), _closure(same)
+
+
+def build_map(path=None):
+    return build_maps(path)[0]
+
+
+def get_maps():
+    """(full, same) — 못 읽으면 ({}, {}) 로 예전처럼(넓히지 않고) 돈다."""
     global _cache
     with _lock:
         if _cache is None:
             try:
-                _cache = build_map()
+                _cache = build_maps()
             except Exception as e:  # noqa: BLE001 — 표가 없어도 매칭은 예전처럼 돈다
                 print(f"[ingredient_equivalents] 표를 못 읽어 넓히지 않음: {e}")
-                _cache = {}
+                _cache = ({}, {})
         return _cache
+
+
+def get_map():
+    return get_maps()[0]
+
+
+def get_same_map():
+    return get_maps()[1]
 
 
 def expand_owned(names):

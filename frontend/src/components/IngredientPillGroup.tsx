@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { getUniversalIngredientPillInfo } from '../utils/ingredientPillUtils';
 import { convertSynonymToKeywordSync, preloadIngredientSynonymDict, loadIngredientSynonymDict } from '../utils/recipeUtils';
 import { pillStyle, type PillState } from '../styles/ingredientPill';
-import { expandOwnedIngredients, loadOwnedEquivalents } from '../utils/ownedEquivalents';
+import { expandSameIngredients, includedSubstitutes, loadOwnedEquivalents } from '../utils/ownedEquivalents';
 
 interface IngredientPillGroupProps {
   needIngredients: string[];
@@ -99,16 +99,23 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
   }, [needIngredients, synonymDict, isDictLoaded]);
   
   // 동의어를 keyword로 변환 (내 냉장고 재료)
-  const convertedMyIngredients = React.useMemo(() => {
+  // 「같이 인정」 표(ownedEquivalents.ts):
+  //  - 같음(들깨 ↔ 들깨가루)은 「있음」 칩
+  //  - 포함(청양고추 → 고추, 코인육수 → 다시마육수)은 「대체」 칩 `다시마육수 → 코인육수`.
+  //    매칭 %에는 있음으로 들어가지만, 레시피에 적힌 이름과 내 재료를 같이 보여 줘야 초보도 바꿔 쓸 수 있다는 걸 안다.
+  // 넓힌 이름도 한 번 더 대표어로 바꾸고 겹친 것을 뺀다 — 화면 사전은 「파」를 「대파」로 바꿔서,
+  // 그냥 두면 대파 칩이 두 번 나왔다(같은 key 경고).
+  const { convertedMyIngredients, includedMap } = React.useMemo(() => {
     if (!isDictLoaded || !synonymDict) {
       // 사전이 로드되지 않았으면 원본 반환 (나중에 다시 렌더링됨)
-      return expandOwnedIngredients(myIngredients);
+      return { convertedMyIngredients: expandSameIngredients(myIngredients), includedMap: includedSubstitutes(myIngredients) };
     }
-    // 같이 인정되는 재료까지 넓힌다(들깨 → 들깨가루, 청양고추 → 고추)
-    // 넓힌 이름도 한 번 더 대표어로 바꾸고 겹친 것을 뺀다 — 화면 사전은 「파」를 「대파」로 바꿔서,
-    // 그냥 두면 대파 칩이 두 번 나왔다(같은 key 경고).
     const toKey = (ing: string) => convertSynonymToKeywordSync(ing, synonymDict);
-    return [...new Set(expandOwnedIngredients(myIngredients.map(toKey)).map(toKey))];
+    const mine = myIngredients.map(toKey);
+    return {
+      convertedMyIngredients: [...new Set(expandSameIngredients(mine).map(toKey))],
+      includedMap: includedSubstitutes(mine, toKey),
+    };
   }, [myIngredients, synonymDict, isDictLoaded]);
   
   // 저장된 후보의 키는 레시피 재료 원래 이름 — 칩 계산은 동의어 변환된 이름으로 하므로 변환된 이름 키로도 찾을 수 있게 맞춘다
@@ -122,13 +129,27 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
     return out;
   }, [storedSubstitutes, needIngredients, convertedNeedIngredients]);
 
-  const pillInfo = getUniversalIngredientPillInfo({ 
+  const basePillInfo = getUniversalIngredientPillInfo({ 
     needIngredients: convertedNeedIngredients, 
     myIngredients: convertedMyIngredients,
     substituteTable,
     title,
     storedSubstitutes: storedForPills,
   });
+  // 포함 관계로 인정되는 재료는 유사도 대체 후보보다 앞선다(표에 사람이 적은 관계라서) — 주재료라도 대체 칩으로.
+  const pillInfo = (() => {
+    const viaTable = (ing: string) => includedMap.get(ing.trim());
+    const moved = [...basePillInfo.notMineNotSub, ...basePillInfo.notMineSub].filter((ing) => viaTable(ing));
+    if (moved.length === 0) return basePillInfo;
+    const movedSet = new Set(moved);
+    const notMineNotSub = basePillInfo.notMineNotSub.filter((ing) => !movedSet.has(ing));
+    const notMineSub = [...basePillInfo.notMineSub.filter((ing) => !movedSet.has(ing)), ...moved];
+    const substitutes = [
+      ...basePillInfo.substitutes.filter((sub: string) => !movedSet.has(String(sub).split('→')[0].trim())),
+      ...moved.map((ing) => `${ing}→${viaTable(ing)}`),
+    ];
+    return { ...basePillInfo, notMineNotSub, notMineSub, substitutes, pills: [...notMineNotSub, ...notMineSub, ...basePillInfo.mine] };
+  })();
   
   // 디버깅: 대체제 정보 확인
   if (pillInfo.substitutes.length > 0) {

@@ -1,5 +1,5 @@
 import { getSharedSubstituteTable } from '../utils/substituteStore';
-import { expandOwnedIngredients } from '../utils/ownedEquivalents';
+import { expandSameIngredients } from '../utils/ownedEquivalents';
 import { readCachedSubstituteTable } from '../utils/substituteTableLoader';
 import React from 'react';
 import Sheet from './ui/Sheet';
@@ -521,8 +521,8 @@ const CookModeSheet: React.FC<Props> = ({
    */
   const thumbUrl = !thumbFailed && data?.thumbnail ? getProxiedImageUrl(data.thumbnail) : '';
 
-  // 같이 인정되는 재료까지(들깨 → 들깨가루) — 넘겨받은 목록이 넓혀져 있지 않아도 칩이 맞게
-  const have = new Set(expandOwnedIngredients(myIngredients));
+  // 같음 묶음까지만 「있음」 표시(들깨 → 들깨가루). 포함(코인육수 → 다시마육수)은 아래 칩에서 「대체」로 보인다
+  const have = new Set(expandSameIngredients(myIngredients));
   const detail = data?.ingredients_detail || [];
   const names = data?.ingredients || [];
 

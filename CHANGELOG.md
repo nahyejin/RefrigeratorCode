@@ -15049,3 +15049,7 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 화면: `utils/ownedEquivalents.ts`(서버 표 → 실패 시 앱에 든 `public/ingredient_owned_equivalents.json`, 기기 캐시 24시간) · `calculateMatchRate`·`getMyIngredientsAsKeywords`·레시피 창 재료 칩(`IngredientPillGroup`)·쿡 모드 재료(`CookModeSheet`). 표를 고치면 `python scripts/build_owned_equivalents.py --write` 로 앱 쪽 JSON 도 다시 만들 것(검사: 이름이 전부 사전 대표어인지).
 - 웹 미리보기 확인: 들깨+양파 vs 「들깨가루,양파,된장,애호박」 50%, 청양고추·대파·마늘·참깨 vs 「고추,파,다진마늘,통깨,두부」 80%, 들깨버섯탕 레시피 창에서 들깨가루·다진마늘·대파·버섯·밥이 있는 재료로 표시. 넓힌 뒤 같은 이름이 두 번 들어가 React key 경고가 나던 것(대파↔파) 중복 제거로 해결.
 - 서버 쪽(목록 정렬·식단·쿡 픽)은 백엔드 배포 후, 카드 %·레시피 창 칩은 다음 앱 빌드(iOS 1.0.14·Android 1.0.17)부터.
+- 같은 날 칩 표시 변경(사용자: 「코인육수가 있는데 레시피 본문은 다시마육수라면, 초보는 코인육수로 대신할 수 있는지조차 모른다」) — **같음** 묶음만 「있음」 칩, **포함**(청양고추→고추, 코인육수→다시마육수, 표고버섯→버섯, 쌀→밥)은 기존 대체 칩 모양 `다시마육수 → 코인육수`(누르면 쿡 코치)로. 매칭 %·목록 정렬·식단·쿡 픽은 그대로 「있음」으로 셈. 표 받는 곳에서 사람이 적은 포함 관계가 유사도 대체 후보보다 앞서고, 주재료여도 대체 칩으로 보임.
+  - 서버: `build_maps()` → (전체, 같음만), `/api/ingredient-equivalents` 가 `{map, same}` 을 줌. 앱 JSON 도 같은 모양, 기기 캐시 키 `owned_equivalents_cache_v2`.
+  - 화면: `expandSameIngredients`·`includedSubstitutes`(ownedEquivalents.ts), IngredientPillGroup 이 포함 재료를 대체 칩으로 옮김, 쿡 모드 재료 목록의 노란 표시도 같음만. `getMyIngredientsAsKeywords` 는 다시 넓히지 않은 내 재료만 돌려줌(넓히는 건 서버·calculateMatchRate·칩이 각자) — 미리 넓히면 칩이 같음/포함을 구분 못 함. 저녁 추천 알림(localNotif)은 겹침 계산에 넓힌 목록 사용.
+  - 웹 미리보기: 들깨버섯탕 창에서 다진마늘·대파·들깨가루 「있음」, `밥 → 쌀`·`버섯 → 표고버섯` 대체 칩. 코인육수·청양고추 vs 「다시마육수,고추,양파,두부」 50%.

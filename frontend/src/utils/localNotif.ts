@@ -18,6 +18,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { getAuthToken } from './usage';
+import { expandOwnedIngredients } from './ownedEquivalents';
 import { isPushSubscribed, pushSupported, subscribeToPush, unsubscribeFromPush } from './push';
 import { loadPlan, toDateKey } from './mealPlan';
 import { getRecipesFromLocalStorage } from './recipeStorage';
@@ -228,7 +229,8 @@ async function pickDinners(exclude: Set<number>): Promise<DinnerPick[]> {
   let mine: string[] = [];
   try { mine = getMyIngredientsAsKeywords(); } catch { /* 빈 채로 */ }
   if (mine.length === 0) return [];
-  const have = new Set(mine);
+  // 같이 인정 표(들깨 → 들깨가루, 청양고추 → 고추)까지 겹침으로 센다
+  const have = new Set(expandOwnedIngredients(mine));
   const list = await fetchPopular();
   const out: DinnerPick[] = [];
   list.forEach(r => {

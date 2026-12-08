@@ -24,7 +24,7 @@ from email.mime.multipart import MIMEMultipart
 
 # **레시피 카드를 내보낼 조건은 여기 하나뿐이다.** 왜 그런지는 그 파일에.
 from recipe_visibility import RECIPE_READY, WHERE_READY
-from ingredient_equivalents import expand_owned, get_map as get_owned_equivalents
+from ingredient_equivalents import expand_owned, get_map as get_owned_equivalents, get_same_map as get_same_equivalents
 import filter_terms
 from apple_signin import (
     verify_identity_token, AppleTokenError,
@@ -6480,7 +6480,7 @@ def api_ingredient_equivalents():
     앱에도 같은 표가 묶여 있지만(frontend/public/ingredient_owned_equivalents.json) 여기서 받으면
     표만 고쳐도 앱 업데이트 없이 반영된다. 하루 캐시라 길게 붙잡히지 않는다.
     """
-    resp = jsonify({'map': get_owned_equivalents()})
+    resp = jsonify({'map': get_owned_equivalents(), 'same': get_same_equivalents()})
     resp.headers['Cache-Control'] = 'public, max-age=3600'
     return resp
 

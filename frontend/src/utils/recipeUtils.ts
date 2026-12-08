@@ -674,10 +674,10 @@ export function getMyIngredientsAsKeywords(): string[] {
       result.push(keyword);
     }
   });
-  // 같이 인정되는 재료까지 보낸다 — 서버 매칭률·정렬도 들깨 → 들깨가루를 인정하게(ownedEquivalents.ts).
-  // 더한 이름도 화면 사전으로 한 번 더 바꿔 겹친 것을 뺀다(화면 사전은 「파」를 「대파」로 바꾼다 —
-  // 그냥 두면 대파가 두 번 들어가 칩 key 가 겹쳤다). 서버는 받은 목록을 자기 표로 다시 넓힌다.
-  return [...new Set(expandOwnedIngredients(result).map(n => convertSynonymToKeywordSync(n)))];
+  // 「같이 인정」 표로 넓히지 않은 **내가 실제로 가진 것**만 돌려준다. 넓히는 건 쓰는 쪽에서:
+  // 서버(app.py expand_owned)·calculateMatchRate 는 같음·포함 모두, 재료 칩(IngredientPillGroup)은
+  // 같음만 「있음」이고 포함은 「대체」 칩(`다시마육수 → 코인육수`)으로 — 여기서 미리 넓히면 칩이 구분을 못 한다.
+  return result;
 }
 
 /**

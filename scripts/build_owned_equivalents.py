@@ -19,7 +19,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
-from ingredient_equivalents import CSV_PATH, build_map  # noqa: E402
+from ingredient_equivalents import CSV_PATH, build_maps  # noqa: E402
 
 DICT = os.path.join(ROOT, "frontend", "public", "ingredient_profile_dict_with_substitutes.csv")
 OUT = os.path.join(ROOT, "frontend", "public", "ingredient_owned_equivalents.json")
@@ -49,11 +49,11 @@ def main():
         print("\n".join(bad))
         sys.exit(1)
 
-    m = build_map()
+    m, same = build_maps()
     print(f"표 검사 통과 — 가진 재료 {len(m)}개에 같이 인정 {sum(len(v) for v in m.values())}개")
     if args.write:
         with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"map": m}, f, ensure_ascii=False, separators=(",", ":"))
+            json.dump({"map": m, "same": same}, f, ensure_ascii=False, separators=(",", ":"))
             f.write("\n")
         print(f"썼음: {OUT}")
 
