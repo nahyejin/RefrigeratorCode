@@ -53,7 +53,11 @@ const COOK: Shot[] = [
   { kind: "video", fast: true, src: "c8.mp4", from: 0, to: 7.2, step: "깻잎은 잘라서 얹고\n구운 고기도 올리고" },
   { kind: "video", fast: true, src: "c9.mp4", from: 0, to: 4.0, step: "마지막에 노른자 톡" },
 ];
-const PLATE: Shot[] = [{ kind: "photo", src: "done.jpg", len: f(3.0), origin: "50% 60%", caption: "들기름 들깨 파스타 완성!" }];
+// 사용자 2026-12-08: 담음새가 안 예뻐서 이유를 괄호로(실제 상황)
+const PLATE: Shot[] = [{ kind: "photo", src: "done.jpg", len: f(5.2), origin: "50% 60%", lines: [
+  { at: 0.2, len: 1.7, text: "들기름 들깨 파스타 완성!" },
+  { at: 2.0, len: 3.1, text: "(옆에서 아이가 배고프다고 보채서\n플레이팅은 아예 못 했어요 ㅋㅋ\n정말 실용주의..)" },
+] }];
 // 먹는 아이(원래 소리) — 말 자막은 달지 않는다(누가 한 말인지 확실하지 않고, 엄마 말은 최소화)
 const EAT: Shot[] = [
   { kind: "video", src: "ea.mp4", from: 0, to: 12.5, audio: true, lines: [{ at: 1.2, len: 4.0, text: "얼굴을 파묻고 후루룩 😋" }] },
