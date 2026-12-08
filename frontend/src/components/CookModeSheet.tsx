@@ -22,6 +22,7 @@ import { getProxiedImageUrl } from '../utils/imageUtils';
 import { recordRecentRecipe } from '../utils/recentRecipes';
 import { requestShare } from '../utils/recipeShare';
 import { canSpeak, speakText, stopSpeech, useCanSpeak } from '../utils/speech';
+import { getMyIngredientsAsKeywords, preloadIngredientSynonymDict } from '../utils/recipeUtils';
 
 /**
  * 요리 모드 — 원문으로 나가지 않고 앱 안에서 조리 순서를 본다.
@@ -121,8 +122,22 @@ function readSubstituteTable(): SubstituteTable | null {
 }
 
 const CookModeSheet: React.FC<Props> = ({
-  isOpen, onClose, recipeId, fallbackTitle, fallbackLink, myIngredients = [], askPlanOnClose = false,
+  isOpen, onClose, recipeId, fallbackTitle, fallbackLink, myIngredients: givenMine, askPlanOnClose = false,
 }) => {
+  // 마이캘린더·최근 본 레시피 등은 내 재료를 안 넘겨 준다 → 칩이 전부 「부족」(점선)으로만 보였다(2026-12-08).
+  // 넘겨받은 게 없으면 패널이 직접 냉장고를 읽는다(사전을 기다렸다가 대표어로).
+  const [ownMine, setOwnMine] = React.useState<string[] | null>(null);
+  const hasGiven = !!givenMine && givenMine.length > 0;
+  React.useEffect(() => {
+    if (!isOpen || hasGiven) return;
+    let alive = true;
+    void preloadIngredientSynonymDict().catch(() => {}).then(() => {
+      if (!alive) return;
+      try { setOwnMine(getMyIngredientsAsKeywords()); } catch { setOwnMine([]); }
+    });
+    return () => { alive = false; };
+  }, [isOpen, recipeId, hasGiven]);
+  const myIngredients = hasGiven ? givenMine! : (ownMine ?? []);
   const [data, setData] = React.useState<CookData | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
