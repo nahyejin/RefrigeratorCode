@@ -32,6 +32,11 @@ const config: CapacitorConfig = {
     PushNotifications: {
       // iOS: 앱을 보고 있는 중에 온 알림도 배너·소리로 띄운다(기본값은 아무것도 안 보임)
       presentationOptions: ['badge', 'sound', 'alert']
+    },
+    // 휴대폰 예약 알림(utils/localNotif.ts) — 상태바 아이콘은 푸시와 같은 흰 단색 글리프
+    LocalNotifications: {
+      smallIcon: 'ic_stat_cookmatch',
+      iconColor: '#E0A800'
     }
   }
 };

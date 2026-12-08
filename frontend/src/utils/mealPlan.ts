@@ -181,6 +181,15 @@ export function savePlan(meals: PlannedMeal[], mode: PlanMode = 'overwrite'): vo
   }
 
   if (incoming.length === 0) return;
+  // 알림(components/NotifHost): 예약을 다시 하고, 알림이 꺼져 있으면 「그날 아침에 알려 드릴까요?」 한 줄.
+  // utils/localNotif 를 직접 부르지 않는 건 서로 import 하는 고리를 피하려고 — 이벤트 이름은 그쪽과 같아야 한다.
+  try {
+    const dates = [...new Set(incoming.map(m => m.date))];
+    window.dispatchEvent(new CustomEvent('cookmatch:plan-changed'));
+    window.dispatchEvent(new CustomEvent('cookmatch:notif-ask', {
+      detail: { kind: 'plan', date: dates.length === 1 ? dates[0] : undefined },
+    }));
+  } catch { /* 알림 쪽 실패는 저장과 무관 */ }
   const userId = currentUserId();
   const token = authToken();
   if (!userId || !token) return;
@@ -220,6 +229,7 @@ export function clearPlanOn(date: string): void {
   } catch {
     /* 무시 */
   }
+  window.dispatchEvent(new CustomEvent('cookmatch:plan-changed'));
 }
 
 /** 그 날의 **한 끼만** 지운다. 하루에 여러 개가 있을 수 있으므로 필요하다. */
@@ -232,6 +242,7 @@ export function clearPlanMeal(date: string, recipeId: number): void {
   } catch {
     /* 무시 */
   }
+  window.dispatchEvent(new CustomEvent('cookmatch:plan-changed'));
   const userId = currentUserId();
   const token = authToken();
   if (!userId || !token) return;
@@ -248,6 +259,7 @@ export function clearAllPlans(): void {
   } catch {
     /* 무시 */
   }
+  window.dispatchEvent(new CustomEvent('cookmatch:plan-changed'));
   const userId = currentUserId();
   const token = authToken();
   if (!userId || !token) return;

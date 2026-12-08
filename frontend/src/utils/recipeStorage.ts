@@ -219,6 +219,12 @@ export function addRecipeToLocalStorage(type: StorageType, recipe: Recipe): void
   // 어드민 행동 기록에서 보려는 것.
   if (isGuestNow()) track('recipe_action', `${type === 'done' ? 'complete' : type === 'write' ? 'record' : 'favorite'}_add`);
 
+  // 즐겨찾기도 어느 화면에서 누르든 여기를 지난다 — 알림이 꺼져 있으면 「4시에 다시 알려 드릴까요?」 한 줄(components/NotifHost).
+  // utils/localNotif 와 서로 import 하지 않으려고 이벤트 이름을 문자열로 쓴다.
+  if (type === 'favorite' && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cookmatch:notif-ask', { detail: { kind: 'fav' } }));
+  }
+
   // 완료는 어느 화면에서 누르든 여기를 지난다 — 「냉장고에서 다 쓴 재료」 시트(UsedUpHost)를 띄운다.
   // 이름은 components/UsedUpSheet 의 RECIPE_DONE_EVENT 와 같아야 한다(여기서 컴포넌트를 import 하지 않으려고 문자열로).
   if (type === 'done' && typeof window !== 'undefined' && !Number.isNaN(normalizedId)) {

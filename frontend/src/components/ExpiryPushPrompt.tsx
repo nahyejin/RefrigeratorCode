@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { pushSupported, isPushSubscribed, subscribeToPush, pushPermissionDecided, pushPermissionGranted } from '../utils/push';
 import { isExpiryPushPromptSeen, markExpiryPushPromptSeen } from '../utils/onboardingPrompts';
 import ExpiryPushSheet from './ExpiryPushSheet';
+import { isNotifOn, notifAvailable, turnNotifOn } from '../utils/localNotif';
 
 /**
  * "유통기한 임박 알림 켜시겠어요?" — 로그인한 사람에게 **딱 한 번** 묻는다.
@@ -39,6 +40,8 @@ const ExpiryPushPrompt: React.FC = () => {
       return;
     }
     if (!pushSupported() || isExpiryPushPromptSeen()) return;
+    // 앱은 「알림 받기」 스위치 하나로 합쳤다(utils/localNotif) — 이미 켰으면 묻지 않는다
+    if (notifAvailable() && isNotifOn()) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -55,7 +58,9 @@ const ExpiryPushPrompt: React.FC = () => {
         // 재설치·새 계정 로그인 기기는 권한은 허용인데 서버에 기기가 등록되지 않아 알림이 영영
         // 안 왔다. 이 컴포넌트는 기기당 한 번만 도니, 나중에 마이페이지에서 끈 사람을 다시 켜지는 않는다.
         if ((await pushPermissionGranted()) && !(await isPushSubscribed())) {
-          await subscribeToPush();
+          // 앱은 스위치 하나 — 켜면 휴대폰 예약 알림과 서버 푸시가 같이 켜진다
+          if (notifAvailable()) await turnNotifOn();
+          else await subscribeToPush();
         }
         return;
       }
@@ -79,7 +84,8 @@ const ExpiryPushPrompt: React.FC = () => {
     setVisible(false);
     // 실패(권한 거부 등)해도 여기서 따로 알릴 필요는 없다 — 마이페이지
     // 토글에서 언제든 다시 시도할 수 있고, 그쪽엔 실패 사유 안내가 있다.
-    await subscribeToPush();
+    if (notifAvailable()) await turnNotifOn();
+    else await subscribeToPush();
   };
 
   if (!visible) return null;

@@ -154,7 +154,9 @@ function loadIngredients() {
 function saveIngredients(
   frozen: Ingredient[],
   fridge: Ingredient[],
-  room: Ingredient[]
+  room: Ingredient[],
+  /** 사용자가 화면에서 고친 저장일 때만 true — 재료가 늘었으면 알림 권유 신호를 보낸다(서버에서 받은 목록·기본 재료 채우기는 제외) */
+  userEdit = false,
 ) {
   try {
     // 모바일 환경에서 localStorage 접근이 실패할 수 있으므로 안전하게 처리
@@ -162,7 +164,21 @@ function saveIngredients(
       console.warn('[Storage] localStorage를 사용할 수 없습니다.');
       return;
     }
-    
+
+    let before = -1;
+    if (userEdit) {
+      try {
+        const prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        before = prev ? (prev.frozen?.length || 0) + (prev.fridge?.length || 0) + (prev.room?.length || 0) : 0;
+      } catch { before = -1; }
+    }
+    const after = frozen.length + fridge.length + room.length;
+    if (before >= 0 && after > before) {
+      // 「재료 N개를 넣었어요 · 상하기 전에 알려 드릴까요?」 — 여러 번 넣어도 NotifHost 가 마지막에 한 번만 띄운다.
+      // 이벤트 이름은 utils/localNotif 의 NOTIF_ASK_EVENT 와 같아야 한다.
+      window.dispatchEvent(new CustomEvent('cookmatch:notif-ask', { detail: { kind: 'fridge', count: after - before } }));
+    }
+
     const data = { frozen, fridge, room };
     const jsonString = JSON.stringify(data);
     
@@ -1800,7 +1816,7 @@ const MyFridge: React.FC = () => {
     // 또한 빈 배열로 덮어쓰는 것을 방지 (데이터가 실제로 있을 때만 저장)
     if (!isInitialLoad.current && frozen !== null && fridge !== null && room !== null) {
       // localStorage 는 항상 저장 (비로그인 사용자용 + 백업용)
-      saveIngredients(frozen, fridge, room);
+      saveIngredients(frozen, fridge, room, true);
 
       // ⚠️ 예전에는 `hasData` 가 참일 때만 저장해서, 재료를 **전부 지우면 저장 자체를
       //    건너뛰었다.** 서버엔 예전 목록이 남아 다음 로그인 때 지운 재료가 되살아났음.

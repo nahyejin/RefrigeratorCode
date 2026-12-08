@@ -2,6 +2,7 @@ import React from 'react';
 import { pushSupported, isPushSubscribed, subscribeToPush, unsubscribeFromPush } from '../utils/push';
 import GroupTitle from './ui/GroupTitle';
 import ExpiryPushSheet from './ExpiryPushSheet';
+import { NOTIF_CHANGED_EVENT, isNotifOn, notifAvailable, turnNotifOff, turnNotifOn } from '../utils/localNotif';
 
 /**
  * 유통기한 임박 알림을 **마이페이지에 정착시킨다.**
@@ -30,7 +31,90 @@ import ExpiryPushSheet from './ExpiryPushSheet';
  * 실제로 마이페이지에 `알림 설정` 글자만 떠 있고 토글이 없었다(2026-10-08).
  * 제목과 내용은 같은 조건을 타야 한다.
  */
+/**
+ * 앱(안드로이드·iOS)에서는 **스위치 하나**(2026-12-08): 켜면 소비기한 임박·계획한 요리·즐겨찾기·저녁 추천이
+ * 다 켜진다(utils/localNotif.ts). 항목을 줄줄이 나누지 않고 제목 바로 아래 회색 한 줄로만 알린다.
+ * 웹은 휴대폰 예약 알림이 없어 아래 예전 토글(소비기한 웹 푸시)을 그대로 쓴다.
+ */
+const AppNotificationSwitch: React.FC<{ title?: React.ReactNode }> = ({ title }) => {
+  const [on, setOn] = React.useState(isNotifOn());
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const sync = () => setOn(isNotifOn());
+    window.addEventListener(NOTIF_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(NOTIF_CHANGED_EVENT, sync);
+  }, []);
+
+  const toggle = async () => {
+    setError(null);
+    setBusy(true);
+    if (on) {
+      await turnNotifOff();
+    } else {
+      const r = await turnNotifOn();
+      if (r === 'denied') setError('휴대폰 설정에서 쿡매치 알림을 허용해 주세요.');
+      else if (r === 'error') setError('지금은 켤 수 없어요. 잠시 후 다시 시도해 주세요.');
+    }
+    setOn(isNotifOn());
+    setBusy(false);
+  };
+
+  return (
+    <>
+      {title && <GroupTitle style={{ margin: '14px 0 6px' }}>{title}</GroupTitle>}
+      <section
+        style={{
+          border: '1px solid var(--line-200)', borderRadius: 14, padding: '12px 14px',
+          background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 8,
+        }}
+      >
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          disabled={busy}
+          onClick={toggle}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 12, width: '100%',
+            border: 'none', background: 'none', padding: 0, textAlign: 'left',
+            cursor: busy ? 'default' : 'pointer', WebkitTapHighlightColor: 'transparent',
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: 'var(--ink-900)' }}>알림 받기</span>
+            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--ink-500)', marginTop: 3, lineHeight: 1.5, wordBreak: 'keep-all' }}>
+              소비기한 임박 · 계획한 요리 · 즐겨찾기 · 저녁 추천
+            </span>
+          </span>
+          <span
+            aria-hidden
+            style={{
+              flexShrink: 0, width: 46, height: 26, borderRadius: 9999,
+              background: on ? '#FFD600' : 'var(--line-200)', position: 'relative', opacity: busy ? 0.5 : 1,
+            }}
+          >
+            <span
+              style={{
+                position: 'absolute', top: 3, left: on ? 23 : 3, width: 20, height: 20, borderRadius: '50%',
+                background: '#FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transition: 'left 0.15s',
+              }}
+            />
+          </span>
+        </button>
+        {error && <div style={{ fontSize: 12, color: '#B03A28', lineHeight: 1.5, wordBreak: 'keep-all' }}>{error}</div>}
+      </section>
+    </>
+  );
+};
+
 const NotificationSettings: React.FC<{ title?: React.ReactNode }> = ({ title }) => {
+  if (notifAvailable()) return <AppNotificationSwitch title={title} />;
+  return <WebNotificationSettings title={title} />;
+};
+
+const WebNotificationSettings: React.FC<{ title?: React.ReactNode }> = ({ title }) => {
   const [status, setStatus] = React.useState<'loading' | 'on' | 'off' | 'unsupported'>('loading');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);

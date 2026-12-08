@@ -7,6 +7,7 @@ import TopNavBar from '../components/TopNavBar';
 import ErrorBoundary from '../components/ErrorBoundary';
 import ExpiryPushPrompt from '../components/ExpiryPushPrompt';
 import NativePushBridge from '../components/NativePushBridge';
+import NotifHost from '../components/NotifHost';
 import NativeAuthBridge from '../components/NativeAuthBridge';
 import NativeShortcutBridge from '../components/NativeShortcutBridge';
 import RecipeChatWidget from '../components/RecipeChatWidget';
@@ -296,6 +297,8 @@ function AppContent() {
       <ExpiryPushPrompt />
       {/* 네이티브 앱 푸시 배선(알림 채널·알림 탭 → 화면 이동·토큰 갱신). 웹에선 아무것도 안 함. */}
       <NativePushBridge />
+      {/* 「알림 받기」 — 휴대폰 예약 알림(소비기한·계획·즐겨찾기·저녁 추천)과 계획·즐겨찾기·재료 넣기 뒤 한 줄 권유. 웹에선 아무것도 안 함. */}
+      <NotifHost />
       {/* 네이티브 앱 소셜 로그인 복귀(시스템 브라우저 → com.cookmatch.app://auth). 웹에선 아무것도 안 함. */}
       <NativeAuthBridge />
       <NativeShortcutBridge />
