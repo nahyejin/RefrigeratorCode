@@ -643,18 +643,28 @@ const CookModeSheet: React.FC<Props> = ({
           {(detail.length > 0 || names.length > 0 || !!thumbUrl) && (
             <section>
               {/* 음식 사진 — **재료 목록 바로 위, 가로는 꽉 채우고 높이는 낮게**(120px)(2026-11-05 사용자: 옆에 붙이면 어색하다). */}
-              {thumbUrl && (
-                <img
-                  src={thumbUrl}
-                  alt={data?.title || ''}
-                  className="img-fade-in"
-                  onError={() => setThumbFailed(true)}
-                  style={{
-                    display: 'block', width: '100%', height: 120, objectFit: 'cover',
-                    borderRadius: 12, background: 'var(--surface-sub)', marginBottom: 14,
-                  }}
-                />
-              )}
+              {/* 사진을 누르면 원문(블로그·유튜브)으로 간다(2026-12-08 사용자 요청). 아래 「원문에서 자세히 보기」와 같은 링크·같은 방식. */}
+              {thumbUrl && (() => {
+                const img = (
+                  <img
+                    src={thumbUrl}
+                    alt={data?.title || ''}
+                    className="img-fade-in"
+                    onError={() => setThumbFailed(true)}
+                    style={{
+                      display: 'block', width: '100%', height: 120, objectFit: 'cover',
+                      borderRadius: 12, background: 'var(--surface-sub)', marginBottom: 14,
+                    }}
+                  />
+                );
+                const href = data?.link || fallbackLink;
+                return href ? (
+                  <a href={href} target="_blank" rel="noopener noreferrer" onClick={stopSpeaking}
+                     aria-label="원문 보기" style={{ display: 'block', cursor: 'pointer' }}>
+                    {img}
+                  </a>
+                ) : img;
+              })()}
               <div>
               {(detail.length > 0 || names.length > 0) && (
               <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1A1A1E', margin: '0 0 8px' }}>
