@@ -53,8 +53,8 @@ const COOK: Shot[] = [
   { kind: "video", fast: true, src: "c8.mp4", from: 0, to: 7.2, step: "깻잎은 잘라서 얹고\n구운 고기도 올리고" },
   { kind: "video", fast: true, src: "c9.mp4", from: 0, to: 4.0, step: "마지막에 노른자 톡" },
 ];
-// 사용자 2026-12-08: 담음새가 안 예뻐서 이유를 괄호로(실제 상황)
-const PLATE: Shot[] = [{ kind: "photo", src: "done.jpg", len: f(5.2), origin: "50% 60%", lines: [
+// 사용자 2026-12-08: 담음새가 안 예뻐서 이유를 괄호로(실제 상황). 완성은 접시만 확대(간장 병 안 보이게) — done_zoom.jpg
+const PLATE: Shot[] = [{ kind: "photo", src: "done_zoom.jpg", len: f(5.2), origin: "50% 45%", lines: [
   { at: 0.2, len: 1.7, text: "들기름 들깨 파스타 완성!" },
   { at: 2.0, len: 3.1, text: "(아이가 배고프다고 보채서\n대충 담음 ㅋㅋ 실용주의..)" },
 ] }];
