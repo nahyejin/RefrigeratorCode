@@ -15028,3 +15028,15 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 
 ### [Android] 버전 1.0.16(17)
 - Play Console 이 「16 버전 코드는 이미 사용되었습니다」 — `frontend/android/app/build.gradle` versionCode 16 → 17, versionName 1.0.15 → 1.0.16, 서명된 AAB 다시 빌드(`jarsigner` 통과).
+
+## 2026-12-09
+
+### [Android] 16KB 페이지 기기 경고 대응 — CameraX·DataStore 버전 올림
+- Play Console 알림(2026-11-18) 「앱이 16KB 기기용으로 컴파일되었지만 일부 라이브러리가 이전 NDK 로 컴파일됨」.
+- 1.0.16(17) AAB 의 .so 3개(arm64·x86_64 등 4 ABI)를 ELF 로 열어 봄: LOAD 정렬은 이미 0x4000 이지만 셋 다 NDK r25c(clang 14), RELRO 끝이 16KB 경계가 아님(16KB 기기에서 SIGSEGV 가능 지점).
+  - `libimage_processing_util_jni.so`·`libsurface_util_jni.so` ← `androidx.camera:camera-core:1.4.2` ← `@capacitor/camera`(io.ionic.libs:ioncamera-android 1.0.2)
+  - `libdatastore_shared_counter.so` ← `androidx.datastore:*:1.1.7` ← `firebase-messaging:25.0.1`(푸시)
+- `frontend/android/app/build.gradle` 에 `constraints` 로 camera-core 1.7.0, datastore(-preferences) 1.3.0 강제. (1.5.3/1.2.1 도 시험 — DataStore 1.2.1 은 아직 옛 NDK 표기라 최신으로.)
+- `bundleRelease` 다시 빌드 후 확인: 셋 다 NDK r27·clang 18, RELRO 끝 0xc000/0x10000 정렬. surface_util 은 RELRO 끝 0x5000 이지만 쓰기 LOAD 구간(0x49b0–0x5000)이 RELRO 와 같아 마지막 페이지를 같이 쓰는 쓰기 데이터 없음 → 문서 기준 충족.
+- 다음 Android 빌드(1.0.17·18)에 들어감. 버전 번호는 아직 안 올림. 기기에서 카메라 촬영·푸시 수신 확인 필요.
+- 같은 날 Play 스토어 등록정보에서 10인치 태블릿 스크린샷 8장 삭제(7인치와 똑같은 이미지라 24장→16장), 사용자가 검토 제출.
