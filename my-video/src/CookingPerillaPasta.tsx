@@ -4,9 +4,9 @@ import { FONT_FAMILY, INK, WHITE, YELLOW, LINE, useCustomFont, CtaOutro, Caption
 import { Intro, INTRO, CTA_LEN, Mark } from "./ReelOverview";
 import { SearchBanner } from "./TalkReels";
 
-// 요리 릴스 6편 — 들기름 들깨 파스타(2026-12-08 아침). 사용자 이야기: 쿡매치에서 「들기름·들깨가루」를 꼭 넣을 재료로 「파스타」를 찾았는데
-// 집에 없는 재료가 있어서, 예전에 메모해 둔 레시피(메모 사진)로 만들었다.
-// ① 후킹(완성 사진) → ② 메모 사진 → ③ 요리(단계 자막 = 메모 순서) → ④ 완성 → ⑤ 먹는 아이(원래 소리, 엄마 말 자막 없음) → ⑥ 쿡매치(꼭 넣을 재료 → 검색 → 6/9·대체 → 레시피) → ⑦ 슬로건 → 그 밖에도.
+// 요리 릴스 6편 — 들기름 들깨 파스타(2026-12-08 아침). 쿡매치에서 꼭 넣을 재료 「들기름·들깨가루」로 「파스타」를 찾으니 깻잎 파스타가 내 재료 6/9.
+// 없는 재료는 있는 걸로 바꿔서 만들었다(사용자 2026-12-08: 「없는 재료 대신 있는 걸로 바꿨다는 게 눈에 띄어야 한다, 메모 레시피는 이상하다」 → 메모 사진 장면 뺌).
+// ① 후킹(완성 사진) → ② 쿡매치(꼭 넣을 재료 → 검색 → 6/9) → ③ 레시피 화면 + 「이렇게 바꿨어요」 카드 → ④ 요리 → ⑤ 완성 → ⑥ 먹는 아이 → ⑦ 슬로건(대체 재료) → 그 밖에도.
 // 원본은 public/cooking/들기름들깨파스타_20261208/ (git 제외). 작업본은 work/.
 
 const DIR = "cooking/들기름들깨파스타_20261208/work/";
@@ -24,21 +24,29 @@ type Shot =
 const shotLen = (s: Shot) => (s.kind === "video" ? Math.round((f(s.to) - f(s.from)) / ((s.rate ?? 1) * (s.fast ? FAST : 1))) : s.len);
 
 // 첫 장면 = 완성 접시 사진 + 큰 노란 후킹(썸네일 겸용)
-const HOOK = { at: 0, len: 3.4, text: "파스타에\n들기름이랑 들깨를\n넣는다고?", sub: "면 삶고 비비기만 하면 끝" };
-const OPEN: Shot[] = [
-  { kind: "photo", src: "hook.jpg", len: f(3.4), origin: "50% 55%" },
-  // 사용자 메모(블로그 주소는 흐리게)
-  { kind: "photo", src: "memo_card.jpg", len: f(6.2), origin: "50% 30%", lines: [
-    { at: 0.2, len: 2.9, text: "들기름이랑 들깨가루로\n쿡매치에서 찾아봤는데" },
-    { at: 3.2, len: 2.9, text: "집에 없는 재료가 있어서\n예전에 메모해 둔 레시피로!" },
-  ] },
+const HOOK = { at: 0, len: 3.4, text: "파스타에\n들기름이랑 들깨를\n넣는다고?", sub: "없는 재료는 있는 걸로 바꿔서" };
+const OPEN: Shot[] = [{ kind: "photo", src: "hook.jpg", len: f(3.4), origin: "50% 55%" }];
+
+// 쿡매치 앱 녹화(상태 표시줄 잘라 낸 작업본 884x1790, 원본과 같은 시각). 12.5~15.2초 알림 배너 구간은 쓰지 않는다
+const APP: Shot[] = [
+  { kind: "video", fast: true, src: "app_raw.mp4", from: 0.0, to: 2.4, app: true, step: "집에 들기름 · 들깨가루가 있어서\n꼭 넣을 재료로" },
+  { kind: "video", fast: true, src: "app_raw.mp4", from: 7.6, to: 11.6, app: true, step: "쿡매치에서 「파스타」 검색" },
+  { kind: "video", fast: true, src: "a3.mp4", from: 0, to: 4.5, app: true, step: "깻잎 파스타가 내 재료 6/9!" },
+];
+// 레시피 화면(재료 목록) 위에 「이렇게 바꿨어요」 — 실제로 쓴 재료 기준(사용자 메모·영상)
+const RECIPE: Shot[] = [
+  { kind: "video", src: "app_raw.mp4", from: 21.0, to: 27.8, app: true, list: { title: "없는 재료는 있는 걸로", bottom: true, small: true, items: [
+    { at: 0.3, text: "카펠리니 → 집에 있던 얇은 파스타면" },
+    { at: 1.1, text: "참치액 · 올리고당 · 레몬즙 → 없어서 빼고" },
+    { at: 1.9, text: "대신 구운 고기 · 노른자 · 방울토마토" },
+  ] } },
 ];
 
 // 요리 — 단계 자막은 사용자 메모 순서
 const COOK: Shot[] = [
-  { kind: "video", fast: true, src: "c1.mp4", from: 0, to: 5.5, step: "얇은 파스타면은\n소금 넣고 7분 삶기" },
+  { kind: "video", fast: true, src: "c1.mp4", from: 0, to: 5.5, step: "물에 소금 넣고 끓으면\n얇은 파스타면 7분 삶기" },
   { kind: "video", fast: true, src: "c2.mp4", from: 0, to: 4.0, step: "방울토마토도 같이 퐁당" },
-  { kind: "video", fast: true, src: "c3.mp4", from: 0, to: 4.0, step: "면수는 조금만 남기고 물 따라 내기" },
+  { kind: "video", fast: true, src: "c3.mp4", from: 0, to: 4.0, step: "면수는 조금만 남기고 물 빼기" },
   { kind: "video", fast: true, src: "c5.mp4", from: 0, to: 4.3, step: "간장 조금, 들기름 듬뿍" },
   { kind: "video", fast: true, src: "c6.mp4", from: 0, to: 6.2, step: "들깨가루도 듬뿍 넣고 비비기" },
   { kind: "video", fast: true, src: "c7.mp4", from: 0, to: 5.0, step: "아이 그릇에 먼저 덜어 주고" },
@@ -52,24 +60,17 @@ const EAT: Shot[] = [
   { kind: "video", src: "eb.mp4", from: 0, to: 8.0, audio: true, lines: [{ at: 1.0, len: 4.0, text: "아이도 잘 먹는 한식 파스타" }] },
 ];
 
-// 쿡매치 앱 녹화(상태 표시줄 잘라 낸 작업본 884x1790, 원본과 같은 시각). 12.5~14.5초 알림 배너 구간은 쓰지 않는다
-const APP: Shot[] = [
-  { kind: "video", fast: true, src: "app_raw.mp4", from: 0.0, to: 2.4, app: true, step: "꼭 넣을 재료에\n들기름 · 들깨가루" },
-  { kind: "video", fast: true, src: "app_raw.mp4", from: 7.6, to: 11.6, app: true, step: "「파스타」 검색" },
-  { kind: "video", fast: true, src: "a3.mp4", from: 0, to: 4.5, app: true, step: "내 재료 6/9 · 레몬 대신 사과\n없는 재료까지 바로 보여요" },
-  { kind: "video", fast: true, src: "app_raw.mp4", from: 21.0, to: 31.5, rate: 1.4, app: true, step: "재료 · 조리 순서도 한눈에" },
-];
 const OUTRO_LEN = INTRO + 75;
 const TAIL: Shot[] = [
   { kind: "cta", len: CTA_LEN },
   { kind: "transition", len: OUTRO_LEN },
 ];
-const SHOTS: Shot[] = [...OPEN, ...COOK, ...PLATE, ...EAT, ...APP, ...TAIL];
+const SHOTS: Shot[] = [...OPEN, ...APP, ...RECIPE, ...COOK, ...PLATE, ...EAT, ...TAIL];
 export const COOKING_PERILLA_PASTA_TOTAL = SHOTS.reduce((a, s) => a + shotLen(s), 0);
 const TITLE_LEN = f(4.2);
-const COOK_START = [...OPEN].reduce((a, s) => a + shotLen(s), 0);
-const BANNER_FROM = [...OPEN, ...COOK, ...PLATE, ...EAT].reduce((a, s) => a + shotLen(s), 0);
-const CTA_AT = BANNER_FROM + APP.reduce((a, s) => a + shotLen(s), 0);
+const COOK_START = [...OPEN, ...APP, ...RECIPE].reduce((a, s) => a + shotLen(s), 0);
+const BANNER_FROM = [...OPEN].reduce((a, s) => a + shotLen(s), 0);
+const CTA_AT = BANNER_FROM + [...APP, ...RECIPE].reduce((a, s) => a + shotLen(s), 0); // 검색 안내는 앱 장면 동안만
 
 const fadeInOut = (frame: number, len: number, k = 5) =>
   Math.min(
@@ -211,7 +212,7 @@ const RecipeTitle: React.FC = () => {
     <>
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 760, background: "linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0))", opacity: Math.min(p, out) }} />
       <div style={{ position: "absolute", top: 210, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 18, opacity: Math.min(p, out), transform: `translateY(${(1 - p) * -24}px)`, fontFamily: FONT_FAMILY }}>
-        <div style={{ backgroundColor: YELLOW, color: INK, fontSize: 52, fontWeight: 800, padding: "10px 34px", borderRadius: 999, boxShadow: "0 10px 26px rgba(0,0,0,0.25)" }}>메모해 둔 레시피로</div>
+        <div style={{ backgroundColor: YELLOW, color: INK, fontSize: 52, fontWeight: 800, padding: "10px 34px", borderRadius: 999, boxShadow: "0 10px 26px rgba(0,0,0,0.25)" }}>없는 재료는 있는 걸로</div>
         <div style={{ color: WHITE, fontSize: 92, fontWeight: 900, lineHeight: 1.15, textAlign: "center", whiteSpace: "pre-line", textShadow: "0 4px 18px rgba(0,0,0,0.7), 0 0 4px rgba(0,0,0,0.6)" }}>
           {"들기름\n들깨 파스타"}
         </div>
