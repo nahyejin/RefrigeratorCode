@@ -15023,3 +15023,6 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - [Android] 플러그인이 기본으로 넣는 `SCHEDULE_EXACT_ALARM` 을 매니페스트에서 제거(`tools:node="remove"`)하고 알림마다 `isExactNotification:false` — 기본값이면 예약할 때마다 「알람 및 리마인더」 설정 화면이 뜨고, 이 권한은 Play 심사에서 사유를 묻는다. 몇 분 늦게 와도 됨. 합쳐진 매니페스트에서 빠진 것 확인.
 - [iOS] `npx cap sync ios` 로 `CapApp-SPM/Package.swift` 에 플러그인 추가, 버전 1.0.12(19) → **1.0.13(20)**. Android 는 1.0.15(16) 그대로(옛 AAB 는 안 올렸으므로).
 - 확인: `tsc -p tsconfig.app.json` 통과, `npm run build`·`cap sync android/ios` 통과, `gradlew assembleDebug` 성공. 웹 미리보기 마이페이지 오류 없음(웹은 바뀐 게 없음). **실제 알림이 오는지·한 줄 권유는 앱에서만 보여 휴대폰 확인 필요.**
+
+### [Android] 버전 1.0.16(17)
+- Play Console 이 「16 버전 코드는 이미 사용되었습니다」 — `frontend/android/app/build.gradle` versionCode 16 → 17, versionName 1.0.15 → 1.0.16, 서명된 AAB 다시 빌드(`jarsigner` 통과).
