@@ -24,7 +24,7 @@ type Shot =
 const shotLen = (s: Shot) => (s.kind === "video" ? Math.round((f(s.to) - f(s.from)) / ((s.rate ?? 1) * (s.fast ? FAST : 1))) : s.len);
 
 // 첫 장면 = 완성 접시 사진 + 큰 노란 후킹(썸네일 겸용)
-const HOOK = { at: 0, len: 3.4, text: "파스타에\n들기름이랑 들깨를\n넣는다고?", sub: "없는 재료는 있는 걸로 바꿔서" };
+const HOOK = { at: 0, len: 3.4, text: "들깨가루 한 줌으로\n아이 입맛 잡은 날", sub: "없는 재료는 있는 걸로 바꿔서" };
 const OPEN: Shot[] = [{ kind: "photo", src: "hook.jpg", len: f(3.4), origin: "50% 55%" }];
 
 // 쿡매치 앱 녹화(상태 표시줄 잘라 낸 작업본 884x1790, 원본과 같은 시각). 12.5~15.2초 알림 배너 구간은 쓰지 않는다
