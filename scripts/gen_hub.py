@@ -182,7 +182,11 @@ def thread_items():
 
 def post_data():
     # k20261031(COOKING_REEL_CAPTIONS 의 캠핑 편)은 c3 과 같은 릴스라 c3 하나만 둔다
-    items = [COOKING_POSTS.get(it["id"], it) for it in plan_items()] + EXTRA_REELS + cooking_items() + talk_items() + thread_items() + THREADS_POSTS
+    plan = plan_items()
+    plan_ids = {it["id"] for it in plan}
+    # 계획표에 없는 직접 요리 편(c6~)도 카드로(2026-12-08)
+    extra_cooking = [v for k, v in COOKING_POSTS.items() if k not in plan_ids]
+    items = [COOKING_POSTS.get(it["id"], it) for it in plan] + extra_cooking + EXTRA_REELS + cooking_items() + talk_items() + thread_items() + THREADS_POSTS
     items = [it for it in items if it["id"] != "k20261031"]
     # 인스타 본문에는 URL 줄을 넣지 않는다(2026-11-01, REEL_FORMATS 공통 규칙) — 옛 원본(REEL_UPLOAD_PLAN.html)에 남은 줄도 여기서 뺀다
     for it in items:
