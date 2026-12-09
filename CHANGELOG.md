@@ -15054,3 +15054,4 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
   - 화면: `expandSameIngredients`·`includedSubstitutes`(ownedEquivalents.ts), IngredientPillGroup 이 포함 재료를 대체 칩으로 옮김, 쿡 모드 재료 목록의 노란 표시도 같음만. `getMyIngredientsAsKeywords` 는 다시 넓히지 않은 내 재료만 돌려줌(넓히는 건 서버·calculateMatchRate·칩이 각자) — 미리 넓히면 칩이 같음/포함을 구분 못 함. 저녁 추천 알림(localNotif)은 겹침 계산에 넓힌 목록 사용.
   - 웹 미리보기: 들깨버섯탕 창에서 다진마늘·대파·들깨가루 「있음」, `밥 → 쌀`·`버섯 → 표고버섯` 대체 칩. 코인육수·청양고추 vs 「다시마육수,고추,양파,두부」 50%.
 - 같은 날 08:56 앱 빌드: Android 1.0.17(versionCode 18) AAB → 바탕화면 `쿡매치_빌드_1.0.17/`(16KB 대응 + 같이 인정 표), iOS 번호 1.0.14(21)로 올림(맥에서 Archive).
+- 같은 날 Play Console 프로덕션 버전 12 「18 (1.0.17)」 검토 제출(AAB 업로드·제출은 사용자, 출시명·출시 노트 입력은 Claude).

@@ -13,7 +13,7 @@
 
 ## 다음 버전 — 쌓는 중 → iOS 1.0.14 · 빌드 21 / Android 1.0.17 · versionCode 18
 
-**[Android] 1.0.17(18) 빌드 2026-12-09 08:56** — 바탕화면 `쿡매치_빌드_1.0.17/`(AAB 9.0MB, 서명 확인, 출시 노트 `2_출시노트.txt`). 업로드는 사용자. **[iOS] 1.0.14(21)** — pbxproj 번호는 윈도우에서 올림(앱·위젯 4곳), 맥에서 pull → `npm run build` → `npx cap sync ios` → Archive.
+**[Android] 1.0.17(18) 빌드 2026-12-09 08:56** — 바탕화면 `쿡매치_빌드_1.0.17/`(AAB 9.0MB, 서명 확인, 출시 노트 `2_출시노트.txt`). **Play 프로덕션 출시명 「18 (1.0.17)」 검토 제출 2026-12-09**(출시 노트 3줄: 같은 재료 인정·고추→청양고추 대체 칩·안정성). **[iOS] 1.0.14(21)** — pbxproj 번호는 윈도우에서 올림(앱·위젯 4곳), 맥에서 pull → `npm run build` → `npx cap sync ios` → Archive.
 
 **이 빌드에 들어간 것**(기준: Android 1.0.16(17)·iOS 1.0.13(20), 2026-12-09 업로드):
 - (2026-12-09) **[Android] 16KB 메모리 페이지 기기 대응** — Play 알림 「16KB 기기에서 앱이 비정상 종료될 수 있음」(11-18). 앱에 든 .so 3개(CameraX `libimage_processing_util_jni`·`libsurface_util_jni`, DataStore `libdatastore_shared_counter`)가 옛 NDK r25c 로 빌드돼 있었음 → `app/build.gradle` constraints 로 CameraX 1.4.2→1.7.0, DataStore 1.1.7→1.3.0. 새 빌드에서 3개 모두 NDK r27·clang 18, LOAD 0x4000 정렬, RELRO 끝 16KB 정렬(surface_util 은 쓰기 데이터가 전부 RELRO 안이라 기준 충족) 확인. 사진 찍기(카메라)·푸시 알림이 기기에서 그대로 되는지 다음 빌드에서 확인할 것. 출시 노트에는 안 씀(안정성).
