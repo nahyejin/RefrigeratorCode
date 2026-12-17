@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import BackButton from '../components/ui/BackButton';
 import BottomNavBar from '../components/BottomNavBar';
+import RecipeSearchInput, { matchesRecipeQuery } from '../components/RecipeSearchInput';
 import { openCookMode } from '../utils/cookMode';
 import { getProxiedImageUrl } from '../utils/imageUtils';
 import {
@@ -61,6 +62,9 @@ const RecentRecipesPage: React.FC = () => {
   const navigate = useNavigate();
   const [items, setItems] = React.useState<RecentRecipe[]>(() => getRecentRecipes());
 
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const shown = items.filter(r => matchesRecipeQuery(searchQuery, r.title));
+
   React.useEffect(() => {
     const load = () => setItems(getRecentRecipes());
     load();
@@ -71,7 +75,7 @@ const RecentRecipesPage: React.FC = () => {
 
   // 날짜 머리글 아래로 묶는다(이미 최근 순이라 순서대로 훑으면 된다).
   const groups: Array<{ label: string; rows: RecentRecipe[] }> = [];
-  for (const r of items) {
+  for (const r of shown) {
     const label = dayLabel(r.at);
     const last = groups[groups.length - 1];
     if (last && last.label === label) last.rows.push(r);
@@ -96,6 +100,11 @@ const RecentRecipesPage: React.FC = () => {
             <BackButton onClick={() => navigate(-1)} style={{ left: 0, top: 0 }} />
             <div style={{ fontWeight: 700, fontSize: 18, textAlign: 'center', padding: '0 44px' }}>최근 본 레시피</div>
           </div>
+          {items.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <RecipeSearchInput value={searchQuery} onChange={setSearchQuery} placeholder="요리 검색" />
+            </div>
+          )}
         </div>
 
         {items.length === 0 ? (
@@ -106,7 +115,9 @@ const RecentRecipesPage: React.FC = () => {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4 }}>
             <div style={{ fontSize: 12, color: 'var(--ink-500)' }}>
-              최근 {RECENT_DAYS === 60 ? '2개월' : `${RECENT_DAYS}일`} 동안 본 레시피 {items.length}개
+              {searchQuery.trim()
+                ? (shown.length ? `검색 결과 ${shown.length}개` : '검색 결과가 없어요.')
+                : `최근 ${RECENT_DAYS === 60 ? '2개월' : `${RECENT_DAYS}일`} 동안 본 레시피 ${items.length}개`}
             </div>
             {groups.map(g => (
               <section key={g.label}>

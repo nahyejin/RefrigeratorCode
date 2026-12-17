@@ -21,6 +21,7 @@ import RecipeCard from '../components/RecipeCard';
 import VirtualizedRecipeList from '../components/VirtualizedRecipeList';
 import { Recipe, RecipeActionState } from '../types/recipe';
 import RecipeSortBar from '../components/RecipeSortBar';
+import RecipeSearchInput, { matchesRecipeQuery } from '../components/RecipeSearchInput';
 import TopNavBar from '../components/TopNavBar';
 import RecipeToast from '../components/RecipeToast';
 import axios from 'axios';
@@ -866,6 +867,17 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
     return arr;
   }, [recipes, myIngredients, sortType, selectedChannel, appliedExpiryIngredients, isMyPageRecipeList]);
 
+  // 마이페이지 목록 검색(2026-12-17 「완료한 것 중에서 제육볶음을 찾고 싶다」). 화면에 있는 목록에서만 고른다.
+  const [searchQuery, setSearchQuery] = useState('');
+  useEffect(() => { setSearchQuery(''); }, [location.pathname]);
+  const isSearching = isMyPageRecipeList && searchQuery.trim() !== '';
+  const shownRecipes = useMemo(
+    () => (isSearching
+      ? processedRecipes.filter(r => matchesRecipeQuery(searchQuery, r.title, r.used_ingredients))
+      : processedRecipes),
+    [processedRecipes, isSearching, searchQuery],
+  );
+
   // "우리 식구 모두 보기"로 넘어온 목록은 각 항목에 `acted_by`(누가 했는지
   // 닉네임 배열)가 붙어 있다. 마이페이지의 인라인 미리보기와 같은 규칙으로
   // 배지를 만든다(내 이름은 굳이 또 안 띄움).
@@ -949,7 +961,7 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
             {/* "우리 식구 모두 보기" 목록은 내 것만이 아니라 그룹원 전체 항목이
                 섞여 있어, "전체삭제"(내 localStorage만 지움)를 누르면 화면과
                 실제 결과가 어긋난다 — 이 모드에서는 숨긴다. */}
-            {isMyPageRecipeList && !isHouseholdView && processedRecipes.length > 0 && (
+            {isMyPageRecipeList && !isHouseholdView && !isSearching && processedRecipes.length > 0 && (
               <button
                 type="button"
                 onClick={() => setConfirmClearAllOpen(true)}
@@ -973,6 +985,11 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
               </button>
             )}
           </div>
+          {isMyPageRecipeList && processedRecipes.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <RecipeSearchInput value={searchQuery} onChange={setSearchQuery} />
+            </div>
+          )}
           <RecipeSortBar
             recipes={processedRecipes}
             myIngredients={myIngredients}
@@ -1000,16 +1017,21 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
             excludeInput={excludeInput}
             setExcludeInput={setExcludeInput}
           />
-          <IngredientLegend total={total > 0 ? total : processedRecipes.length} style={{ marginBottom: 6, marginTop: 8 }} />
+          <IngredientLegend total={total > 0 ? total : shownRecipes.length} style={{ marginBottom: 6, marginTop: 8 }} />
           </div>
           {/* /sticky */}
 
           <div className="mt-4 flex flex-col gap-2" style={{ marginTop: 0 }}>
             {/* 로딩 중에는 실제 카드와 같은 모양의 뼈대를 목록 자리에 보여준다 */}
             {loading && <RecipeCardSkeleton count={4} />}
-            {!loading && (
+            {!loading && isSearching && shownRecipes.length === 0 && (
+              <div style={{ padding: '48px 8px', textAlign: 'center', color: 'var(--ink-500)', fontSize: 14 }}>
+                검색 결과가 없어요.
+              </div>
+            )}
+            {!loading && !(isSearching && shownRecipes.length === 0) && (
             <VirtualizedRecipeList
-              recipes={processedRecipes}
+              recipes={shownRecipes}
               myIngredients={myIngredients}
               substituteTable={substituteTable}
               recipeActionStates={buttonStates}

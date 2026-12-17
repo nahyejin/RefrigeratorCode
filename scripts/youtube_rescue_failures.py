@@ -28,7 +28,7 @@ def main():
     last = {}
     with open(LOG, encoding='utf-8-sig', newline='') as f:
         for r in csv.DictReader(f):
-            last[int(r['id'])] = r['status']
+            last[int(r['id'])] = r['status'].split(':')[0]  # `error:<이름>` → error
     ids = [i for i, st in last.items() if st in FAIL]
     conn = pymysql.connect(**{**db_settings(), 'charset': 'utf8mb4', 'cursorclass': pymysql.cursors.DictCursor})
     cur = conn.cursor()

@@ -45,6 +45,20 @@ def load_done():
     return done
 
 
+def load_failed_before():
+    """지난번에 오류(`error…`·`llm_error`)로 끝난 글. 다시 하되 **아직 안 해 본 글 뒤에** 둔다(2026-12-17).
+
+    앞에 두면 같은 글 70여 건을 매일 먼저 다시 시도하느라, 유튜브가 막기 전(하루 약 85번)에 새 글은 13건쯤밖에 못 했다.
+    """
+    failed = set()
+    if os.path.exists(LOG):
+        with open(LOG, encoding='utf-8-sig', newline='') as f:
+            for r in csv.DictReader(f):
+                if r.get('status', '').startswith(('error', 'llm_error')):
+                    failed.add(int(r['id']))
+    return failed
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--limit', type=int, default=20)
@@ -72,7 +86,8 @@ def main():
                     "AND (cook_steps IS NULL OR cook_steps='') ORDER BY id")
     rows = cur.fetchall()
     if not args.ids:
-        rows = [r for r in rows if r['id'] not in done][:args.limit]
+        failed = load_failed_before()
+        rows = sorted((r for r in rows if r['id'] not in done), key=lambda r: r['id'] in failed)[:args.limit]
     print(f"처리할 글 {len(rows)}건 ({'DB 반영' if args.commit else '시험(DB 안 씀)'}), 요청 간격 {yt.MIN_INTERVAL_SEC:.0f}초")
 
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -106,7 +121,7 @@ def main():
             stopped = '유튜브가 요청을 막음(잠시 뒤 다시 실행)'
             break
         if text is None:
-            log(row, reason if reason in TERMINAL else 'error')
+            log(row, reason)  # 오류는 `error:<이름>` 그대로 남긴다(원인을 알 수 있게). TERMINAL 이 아니라 다음에 다시 한다.
             continue
         res, err = extractor.extract(yt.build_content(row['content'], text))
         if err:
