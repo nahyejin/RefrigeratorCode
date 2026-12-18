@@ -11,6 +11,7 @@ import StepLoading from './StepLoading';
 import ChatRecipeList from './ChatRecipeList';
 import { openCookMode } from '../utils/cookMode';
 import RecipeActCard, { type RecipeActState } from './RecipeActCard';
+import SortChoiceCard, { type SortChoiceState, type SortOption } from './SortChoiceCard';
 import { proposeRecipeActs, type ServerAct } from '../utils/recipeTool';
 import MealPlanCard, { type MealPlanState } from './MealPlanCard';
 import { planDates, planInputs } from '../utils/planTool';
@@ -178,6 +179,8 @@ type ChatMessage = {
   intent?: 'recipe' | 'cooking' | 'app' | 'fridge' | 'recipe_act' | 'meal_plan' | 'recipe_ask' | 'other';
   /** 「두부 넣어 줘」 같은 냉장고 바꾸기 제안의 확인 카드. 사용자가 누르기 전에는 아무것도 바뀌지 않는다. */
   fridgeCard?: FridgeCardState;
+  /** 「어떤 순서로 보여 드릴까요?」 — 결과를 보여 주기 전에 순서를 묻는 선택 카드. 고르면 같은 조건으로 바로 찾는다(크레딧은 다시 받지 않는다). */
+  sortChoice?: SortChoiceState;
   /** 「제육볶음 완료했어」 같은 요리 완료·기록·즐겨찾기·날짜 담기 제안의 확인 카드. 누르기 전에는 아무것도 바뀌지 않는다. */
   actCard?: RecipeActState;
   /** 「일주일 식단 짜 줘」의 확인·결과 카드. 확인 버튼을 눌러야 식단을 짜고(그때 크레딧이 든다), 「캘린더에 담기」를 눌러야 캘린더에 들어간다. */
@@ -544,7 +547,7 @@ const RecipeChatWidget: React.FC = () => {
     }
   };
 
-  const sendMessage = async (text: string) => {
+  const sendMessage = async (text: string, resumeSort?: SortOption['key'], base?: ChatMessage[]) => {
     const content = text.trim();
     if (!content || loading) return;
     // 이미 크레딧이 없는 비회원이면 서버에 보내지 않고 바로 확인창(질문을 쓴 뒤 눌러도 같은 안내).
@@ -553,7 +556,7 @@ const RecipeChatWidget: React.FC = () => {
       return;
     }
 
-    const nextMessages: ChatMessage[] = [...messages, { role: 'user', content }];
+    const nextMessages: ChatMessage[] = [...(base ?? messages), { role: 'user', content }];
     setMessages(nextMessages);
     setInput('');
     setError('');
@@ -562,7 +565,8 @@ const RecipeChatWidget: React.FC = () => {
     // 서버는 LLM 을 부르기 전에 이미 깎았다. 답이 5~10초 걸리는데 그때까지
     // 위쪽 숫자가 그대로면 "차감이 안 된다" 로 보인다 — 보내는 즉시 깎아
     // 보여 주고, 응답이 오면 아래에서 서버 값으로 덮는다.
-    spendOptimistically(chatCost);
+    // 순서 카드에서 고른 뒤의 요청은 앞서 낸 크레딧에 포함돼 있다(서버가 다시 받지 않는다).
+    if (!resumeSort) spendOptimistically(chatCost);
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
@@ -575,6 +579,7 @@ const RecipeChatWidget: React.FC = () => {
         headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json', ...usageHeaders() },
         body: JSON.stringify({
           session_id: threadId,
+          ...(resumeSort ? { resume_sort: resumeSort } : {}),
           // 이어 묻는 대화가 길어져도 최근 10개만 보낸다(서버도 10개만 쓴다) — 요청이 커지고 AI 입력이 길어지는 걸 막는다.
           messages: nextMessages.slice(-10).map(({ role, content: body }) => ({ role, content: body })),
           ingredients: getFridgeIngredientNames(),
@@ -642,6 +647,8 @@ const RecipeChatWidget: React.FC = () => {
                 ? '크레딧이 모자라서 답을 못 드렸어요.'
                 : '지금은 답을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.')),
           fridgeCard,
+          sortChoice: data.sort_choice && Array.isArray(data.sort_choice.options) && data.sort_choice.options.length
+            ? { options: data.sort_choice.options as SortOption[] } : undefined,
           actCard,
           planCard,
           askRecipe: data.intent === 'recipe_ask' && data.ask_recipe ? data.ask_recipe : undefined,
@@ -831,6 +838,17 @@ const RecipeChatWidget: React.FC = () => {
                       >
                         {msg.action.label} ›
                       </button>
+                    )}
+                    {!msg.typing && msg.sortChoice && (
+                      <SortChoiceCard
+                        state={msg.sortChoice}
+                        disabled={loading}
+                        onPick={(option) => {
+                          // 고른 표시를 남긴 채로 이어 보낸다(보내기 함수가 새 목록으로 덮어쓰므로 같이 넘긴다).
+                          const marked = messages.map((m, i) => (i === index && m.sortChoice ? { ...m, sortChoice: { ...m.sortChoice, picked: option.key } } : m));
+                          void sendMessage(`${option.label}으로 보여 줘`, option.key, marked);
+                        }}
+                      />
                     )}
                     {!msg.typing && msg.fridgeCard && (
                       <FridgeChangeCard

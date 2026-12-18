@@ -21,6 +21,7 @@ KST = timezone(timedelta(hours=9))
 MAX_HISTORY = 10
 MAX_INGREDIENTS = 40
 SEARCH_LIMIT = 15  # AI 가 뜻으로 가려 보여 주는 요리 수(쿡 AI 화면: 처음 5개 + 「요리 더 보기」로 5개씩)
+SORT_MATCH_FLOOR = 30  # 요리 찾기의 냉장고 매칭률 하한(%). 기본은 30~100%
 FRIDGE_MATCH_FLOOR = 25  # 냉장고 우선 모드에서 키워드 없이도 보여줄 최소 매칭률(%)
 MAX_KEYWORDS = 5         # 한 칸 안의 같은 뜻 낱말 개수 상한
 MAX_KEYWORD_GROUPS = 3   # 낱말 칸 개수 상한(칸마다 모두 있어야 한다)
@@ -478,6 +479,11 @@ def _basis(considered, picked, parsed, matched_names, page_context, reranked=Fal
         lines.append('찾은 말: ' + ', '.join(parsed['keywords'][:5]))
     if parsed.get('ignore_fridge'):
         lines.append('냉장고 재료는 따지지 않았어요')
+    elif parsed.get('sort') in ('popular', 'match'):
+        lines.append('인기순으로 정렬했어요' if parsed['sort'] == 'popular' else '내 냉장고와 맞는 순(매칭률 높은 순)으로 정렬했어요')
+        if parsed.get('match_floor'):
+            lines.append('내 냉장고 매칭률 %d%% 이상만 봤어요' % parsed['match_floor']
+                         if not parsed.get('match_relaxed') else '매칭률 %d%% 이상은 너무 적어서 조건을 풀었어요' % parsed['match_floor'])
     elif matched_names:
         lines.append('냉장고에서 겹친 재료: ' + ', '.join(matched_names))
         lines.append('만들 수 있는 정도(매칭률)가 높은 순으로 정렬했어요')
@@ -690,7 +696,7 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
    - `include_ingredients` — 사용자가 요리에 들어가야 한다고 말한 재료(「두부 요리」의 두부).
    - `keyword_groups` — 요리 이름·종류·맛. 재료 이름은 넣지 않는다.
    - `exclude_ingredients` — 사용자가 빼려는 재료.
-   - `expiry_ingredients` — 사용자가 임박 재료를 말했거나 네가 일부러 임박을 우선했을 때의 냉장고 재료(주재료만, 많아야 3개, 아래 목록의 이름 그대로). 사용자가 특정 재료를 직접 말했으면 그 말이 우선이니 비워 둔다.
+   - `expiry_ingredients` — **사용자가 유통기한·임박 재료를 직접 말했을 때만** 그 냉장고 재료(주재료만, 많아야 3개, 아래 목록의 이름 그대로). 그 밖에는 비운다 — 네가 임의로 골라 좁히지 마라.
 3. **확실한 것만 좁힌다.** 조건이 하나 늘 때마다 후보가 준다. 불확실하면 비워 두고, 맞는지는 다음 단계가 고르게 한다.
 4. **말과 조건은 같은 곳을 가리킨다.** `reply` 에서 짚은 재료·요리는 검색 조건에도 있어야 하고, 그 반대도 마찬가지다. 사용자의 조건을 거스르는 것은 어느 쪽에도 올리지 않는다.
 5. **사용자가 말한 것이 먼저고, 냉장고는 그다음이다.**
@@ -710,8 +716,7 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
   고를 것·단계·이유가 셋 이상이면 줄 앞에 '- ' 를 붙여 한 줄씩 나열하고, 둘 이하면 줄바꿈만 한다.
 - **굵게**: 핵심 낱말(재료 이름·요리 종류·수치)과 첫 문단의 「무엇을 찾아 줄지」 핵심 구절을 별표 두 개로 감싼다. 짧은 구절만, 한 문단에 1~3곳. 훑어만 봐도 요점이 보이게.
 - 제목이 필요하면 '## ' 로 시작하는 한 줄. 표·이모지·링크·URL 은 쓰지 않는다. 구체적인 레시피 제목을 단정하지 않는다.
-- **냉장고 재료를 이름으로 부를 때**는 이 요청에 도움이 되는 주재료를 고른다(양념보다 식재료, 급한 것부터). 아래 「냉장고 재료 상세」는 이 reply 문구를 고를 때만 쓰고, 검색 조건 판단에는 영향을 주지 않는다.
-  유통기한 임박이 실제로 재료를 고르는 데 **결정적이었다면** reply 끝에 한 문장으로 밝힌다(예: 「유통기한이 임박한 두부를 먼저 고려했어요.」). 영향이 없었다면 쓰지 마라.
+- 냉장고 재료는 reply 에서 이름으로 부르지 않는다. 사용자가 냉장고 기준을 말했을 때(「냉장고 재료로」)만 짧게 언급한다.
 
 
 {CONFIDENTIAL_RULES}
@@ -742,6 +747,7 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
   "exclude_ingredients": [],
   "expiry_ingredients": [],
   "ignore_fridge": false,
+  "sort": "",
   "fridge_add": [],
   "fridge_remove": [],
   "recipe_acts": [],
@@ -761,6 +767,7 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
 - `exclude_ingredients` — 사용자가 빼려는 재료. 피하려는 것이 특정 재료로 풀어 쓸 수 있으면 그 재료 이름.
 - `expiry_ingredients` — 위 2번 기준. 냉장고 재료 상세에 있는 이름 그대로, 많아야 3개.
 - `ignore_fridge` — 위 2번 5항 기준. 기본값 false.
+- `sort` — **사용자가 정렬 기준을 직접 말했을 때만.** `popular`(인기·많이 본·유명한) 또는 `match`(냉장고 재료로 만들기 쉬운 순·냉장고 재료를 많이 쓰는). 말하지 않았으면 빈 문자열 — 어느 쪽으로 보여 줄지는 서버가 사용자에게 따로 묻는다.
 - `fridge_add` — `{{"name": 재료 이름, "storage": "frozen | fridge | room | 빈 문자열"}}` 의 목록.
 - `fridge_remove` — 뺄 재료 이름의 목록.
 - `recipe_acts` — `{{"action": …, "title": 요리 이름 또는 빈 문자열, "ref": 번호 또는 0, "date": "YYYY-MM-DD 또는 빈 문자열"}}` 의 목록.
@@ -1000,7 +1007,8 @@ def _pick_expiry_ingredients(raw, fridge, include=None, exclude=None):
 
 
 def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingredients,
-                       my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None, params_out=None):
+                       my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None, params_out=None,
+                       sort=None):
     """**냉장고요리와 같은 검색**으로 후보를 모은다(2026-12-18). 규칙은 `app.get_filtered_recipes` 한 곳에 있다 —
     모든 낱말 포함·재료 사전 동의어·비슷한 재료 인정·역색인 매칭률이 그대로 적용된다.
 
@@ -1024,6 +1032,11 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         # 「재료 상관없이」는 매칭률로 거르거나 줄 세우지 않는다. 다만 카드에 보일 매칭률은 계산돼야 한다(하한 0 이 그 신호).
         params['sort_by'] = 'popular'
         params['match_rate_min'] = 0
+    elif sort in ('popular', 'match'):
+        # 사용자가 고른(또는 말한) 정렬. 냉장고 매칭률은 30~100% 로 거르고, 줄은 인기순 또는 매칭률순으로 세운다.
+        params['sort_by'] = 'popular' if sort == 'popular' else 'match_rate'
+        if mine:
+            params['match_rate_min'] = SORT_MATCH_FLOOR
     else:
         params['sort_by'] = 'match_rate'
         # 낱말도 꼭 넣을 재료도 없는 순수 「냉장고로 뭐 해먹지」일 때만 하한을 둔다(재료를 짚었으면 그 재료가 이미 범위를 좁힌다).
@@ -1034,6 +1047,12 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         params_out.clear()
         params_out.update(params)
     rows = filter_search(params) or []
+    if sort in ('popular', 'match') and params.get('match_rate_min') == SORT_MATCH_FLOOR and len(rows) < 5:
+        # 30% 이상으로는 너무 적다(재료를 짚으면 그 요리들은 내 냉장고와 덜 겹치는 일이 흔하다) — 하한만 풀고 같은 순서로 다시 찾는다.
+        params['match_rate_min'] = 0
+        if params_out is not None:
+            params_out.update(params)
+        rows = filter_search(params) or []
     recipes = []
     for row in rows:
         link = (row.get('link') or '').strip()
@@ -1460,6 +1479,33 @@ def _remember(session_id, messages, last_turn=None):
                 _sessions.pop(key, None)
 
 
+# ── 정렬을 묻는 중인 검색(2026-12-19) ─────────────────────────────────────────────
+# 처음 요리를 찾을 때는 AI 가 조건만 뽑고(크레딧 1) **결과를 보여 주기 전에** 「어떤 순서로?」 카드를 낸다. 사용자가 고르면 앱이 `resume_sort` 로
+# 다시 부르는데, 그 요청은 AI 를 또 부르지 않고 여기 맡겨 둔 조건으로 바로 찾는다(크레딧을 두 번 받지 않는다). 한 번만 쓸 수 있고 30분 뒤 사라진다.
+_PENDING_TTL = 30 * 60
+_pending_search = {}
+
+
+def _put_pending(session_id, data):
+    if not session_id:
+        return
+    with _sessions_lock:
+        _pending_search[session_id] = {**data, 'ts': time.time()}
+        if len(_pending_search) > 200:
+            for key in sorted(_pending_search, key=lambda k: _pending_search[k]['ts'])[:50]:
+                _pending_search.pop(key, None)
+
+
+def _take_pending(session_id):
+    if not session_id:
+        return None
+    with _sessions_lock:
+        entry = _pending_search.pop(session_id, None)
+    if entry and time.time() - entry['ts'] <= _PENDING_TTL:
+        return entry
+    return None
+
+
 def _answer_with_coach(ask, last_turn, messages, ingredients, get_db, filter_search, provider, api_key):
     """`recipe_ask` — 어느 요리인지 정하고 쿡 코치 프롬프트로 답한다. 못 찾거나 답을 못 만들면 None(부르는 쪽이 되묻는다)."""
     import recipe_coach
@@ -1595,7 +1641,19 @@ def handle_chat(get_db, filter_search=None):
     # "그냥 있는 걸로 뭐 해먹을 수 있어?" 식 광범위한 질문은 LLM에게 묻지 않고
     # 서버가 바로 keywords=[] 로 확정한다 (자세한 이유는 _is_broad_fridge_request 주석 참고).
     # LLM을 안 부르므로 오늘 호출 한도도 쓰지 않는다.
-    is_broad = _is_broad_fridge_request(last_user)
+    # 정렬 카드에서 고른 뒤의 두 번째 요청이면 앞에서 맡겨 둔 조건을 꺼낸다(AI 를 다시 부르지 않고 크레딧도 다시 받지 않는다).
+    resume_sort = str(body.get('resume_sort') or '').strip()
+    if resume_sort not in ('popular', 'match'):
+        resume_sort = ''
+    pending = _take_pending(session_id) if resume_sort else None
+    if resume_sort and not pending:
+        return jsonify({
+            'reply': '조금 오래돼서 앞의 요청을 잊었어요. 처음부터 다시 말씀해 주세요. (크레딧은 쓰지 않았어요)',
+            'recipes': [], 'keywords': [], 'keyword': '', 'ignore_fridge': False, 'intent': 'recipe',
+            'help_title': '', 'thread_title': '', 'action': None, 'provider': provider,
+            'usage': None, 'remaining': 0,
+        })
+    is_broad = False if resume_sort else _is_broad_fridge_request(last_user)
 
     # ── 「일주일치 짜 줘」 는 여기서 짜지 않는다(2026-12-18: 대신 확인 카드) ────────────────
     #
@@ -1610,7 +1668,7 @@ def handle_chat(get_db, filter_search=None):
     #
     # 카드도 붙이지 않는다. LLM 없이 낱말로만 고르면 「아이」가 「아이스크림」에
     # 걸리던 그 방식으로 돌아간다 — 공짜라도 틀린 카드는 안 내놓는 게 낫다.
-    if _wants_meal_plan(last_user):
+    if not resume_sort and _wants_meal_plan(last_user):
         try:
             peek = usage_quota.status(get_db, user_id=quota_user_id,
                                       device_id=quota_device_id)
@@ -1656,11 +1714,17 @@ def handle_chat(get_db, filter_search=None):
         'reply_from_llm': False,
         'ask_recipe': {'ref': 0, 'title': ''},
         'topic': '',
+        # 어떤 순서로 보여 줄지(popular | match). 사용자가 말했거나 카드에서 고른 값이다.
+        'sort': '',
         # 레시피 검색이 필요한 요청인지. `intent` 에서 유도한다(예전 필드).
         'recipe_search': True,
     }
+    resumed = pending is not None
+    if resumed:
+        parsed = pending['parsed']
+        usage = pending['usage']
 
-    if not is_broad:
+    if not is_broad and not resumed:
         # 한도는 **사용자별**이다. 예전엔 프로세스 전역 카운터 하나를 모든
         # 사용자가 나눠 썼다 (usage_quota 모듈 머리말 참고).
         try:
@@ -1725,6 +1789,8 @@ def handle_chat(get_db, filter_search=None):
                 extracted.get('expiry_ingredients'), ingredients, parsed['include_ingredients'],
                 parsed['exclude_ingredients'])
             parsed['ignore_fridge'] = bool(extracted.get('ignore_fridge'))
+            _sort = str(extracted.get('sort') or '').strip().lower()
+            parsed['sort'] = _sort if _sort in ('popular', 'match') else ''
             intent = str(extracted.get('intent') or '').strip().lower()
             if intent in ('recipe', 'cooking', 'app', 'fridge', 'recipe_act', 'recipe_ask', 'other'):
                 parsed['intent'] = intent
@@ -1814,6 +1880,35 @@ def handle_chat(get_db, filter_search=None):
             parsed['recipe_search'] = False
             parsed['reply'] = '어느 요리를 말씀하시는지 모르겠어요. 요리 이름을 알려 주세요. 예: 「제육볶음 5배로 하면 양념은?」'
 
+    # ── 정렬: 사용자가 말했거나 앞서 고른 게 있으면 그대로, 없으면 **결과를 보여 주기 전에 카드로 묻는다**(2026-12-19) ──
+    # 냉장고 재료가 없거나 「재료 상관없이」면 매칭률로 줄 세울 이유가 없으니 묻지 않고 인기순으로 간다.
+    sort_mode = None
+    if parsed['recipe_search'] and not is_broad:
+        sort_mode = (resume_sort if resumed else '') or parsed.get('sort') or (last_turn or {}).get('sort') or ''
+        fridge_free = parsed['ignore_fridge'] or not ingredients
+        if not sort_mode:
+            if fridge_free or not session_id:
+                sort_mode = 'popular'
+            else:
+                _put_pending(session_id, {'parsed': parsed, 'usage': usage})
+                _ask = '어떤 순서로 보여 드릴까요?'
+                _stored = [m for m in messages if m.get('role') in ('user', 'assistant')] + [{'role': 'assistant', 'content': _ask}]
+                _remember(session_id, _stored, last_turn)
+                print(f"[chat][timing] 전체 {time.time() - t_start:.2f}초 (정렬을 묻는 중)", flush=True)
+                return jsonify({
+                    'reply': _ask, 'recipes': [], 'basis': None, 'keywords': parsed['keywords'], 'keyword_heads': [], 'keyword': '',
+                    'include_ingredients': [], 'exclude_ingredients': [], 'expiry_ingredients': [], 'ignore_fridge': False,
+                    'intent': 'recipe', 'fridge_changes': None, 'recipe_acts': None, 'off_topic': False, 'ask_recipe': None, 'next': [],
+                    'help_title': '', 'thread_title': parsed.get('thread_title') or '', 'follow_ups': [], 'more_params': None, 'action': None,
+                    'sort': '', 'sort_choice': {'options': [
+                        {'key': 'popular', 'label': '인기순', 'hint': '많이 찾는 요리부터'},
+                        {'key': 'match', 'label': '내 냉장고와 맞는 순', 'hint': '냉장고 재료로 만들기 쉬운 요리부터'},
+                    ]},
+                    'provider': provider, 'usage': usage, 'remaining': (usage or {}).get('balance', 0),
+                })
+        parsed['sort'] = sort_mode
+        parsed['match_floor'] = 0 if fridge_free else SORT_MATCH_FLOOR
+
     more_params = [None]  # 「요리 더 보기」 가 쓸 검색 조건(냉장고요리 검색을 탄 경우에만)
     if parsed['recipe_search']:
         t_search = time.time()
@@ -1832,9 +1927,10 @@ def handle_chat(get_db, filter_search=None):
                     used = {}
                     found = _search_via_filter(filter_search, groups, include, exclude,
                                                ingredients, ignore, want=RERANK_CANDIDATES,
-                                               expiry_ingredients=expiry, params_out=used)
+                                               expiry_ingredients=expiry, params_out=used, sort=sort_mode or None)
                     if found:
                         more_params[0] = used
+                        parsed['match_relaxed'] = bool(sort_mode and parsed.get('match_floor') and used.get('match_rate_min') == 0)
                     return found
                 except Exception as e:  # noqa: BLE001
                     print(f"[chat] 냉장고요리 검색 실패(예전 검색으로 갑니다): {e}", flush=True)
@@ -1913,6 +2009,10 @@ def handle_chat(get_db, filter_search=None):
                     ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
                                               want=SEARCH_LIMIT, my_ingredients=ingredients, common=common,
                                               exempt=parsed['include_ingredients'])
+            if ranked and sort_mode:
+                # AI 는 어떤 요리가 맞는지만 가린다. 보여 주는 **순서는 사용자가 고른 정렬**(후보가 이미 그 순서다)을 그대로 따른다.
+                _order = {r.get('id'): i for i, r in enumerate(recipes)}
+                ranked.sort(key=lambda r: _order.get(r.get('id'), 10 ** 6))
             reranked_ok = ranked is not None
             _progress('고른 이유를 정리하는 중이에요')
             recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common, exempt=parsed['include_ingredients'])
@@ -1956,10 +2056,12 @@ def handle_chat(get_db, filter_search=None):
             parsed['reply']
             + '\n\n조건에 맞는 글을 바로 찾지는 못했어요. 맛이나 재료를 조금만 더 구체적으로 말해 줄래요?'
         )
-    elif matched_phrase:
-        # LLM 경로: LLM이 검색 전에 쓴 답변 뒤에, 검색이 끝난 지금 알 수 있는
-        # "실제로 뭘 근거로 골랐는지 · 어떻게 정렬했는지"를 서버가 덧붙인다.
-        parsed['reply'] = parsed['reply'].rstrip() + f'\n\n가지고 계신 재료 중 {matched_phrase} 골랐고, 매칭률 높은 순으로 정렬했어요.'
+    elif sort_mode:
+        # LLM 경로: 검색이 끝난 지금 알 수 있는 「어떻게 정렬했는지」를 서버가 덧붙인다(재료를 임의로 짚어 말하지 않는다).
+        _tail = '인기순으로 정렬했어요.' if sort_mode == 'popular' else '내 냉장고와 맞는 순으로 정렬했어요.'
+        if parsed.get('match_relaxed'):
+            _tail += f' 냉장고 매칭률 {SORT_MATCH_FLOOR}% 이상은 너무 적어서 조건을 풀었어요.'
+        parsed['reply'] = parsed['reply'].rstrip() + '\n\n' + _tail
 
     basis = None
     if parsed['recipe_search'] and recipes:
@@ -1997,6 +2099,7 @@ def handle_chat(get_db, filter_search=None):
             'exclude_ingredients': parsed['exclude_ingredients'],
             'expiry_ingredients': parsed['expiry_ingredients'],
             'ignore_fridge': parsed['ignore_fridge'],
+            'sort': sort_mode or '',
             'recipes': [
                 {'id': r.get('id'), 'title': r.get('title') or '', 'used_ingredients': r.get('used_ingredients') or '',
                  'link': r.get('link') or '', 'thumbnail': r.get('thumbnail') or '', 'platform': r.get('platform') or ''}
@@ -2052,6 +2155,8 @@ def handle_chat(get_db, filter_search=None):
         'follow_ups': [] if off_topic else (parsed.get('follow_ups') or []),
         # 채팅 안에서 요리를 더 받아 갈 때 쓰는 검색 조건(`/api/recipes/filter` 쿼리). 없으면 더 보기를 안 보인다.
         'more_params': more_params[0] if (parsed['recipe_search'] and recipes) else None,
+        'sort': (sort_mode or '') if parsed['recipe_search'] else '',
+        'sort_choice': None,
         'action': parsed.get('action') or None,
         'provider': provider,
         'usage': usage,
