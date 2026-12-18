@@ -218,3 +218,32 @@ export async function applyRecipeActs(rows: ActRow[]): Promise<ApplyActsResult> 
   }
   return { ok: true, done, serverSaved };
 }
+
+/** 이 레시피가 내 즐겨찾기에 있는지 — 채팅 목록 카드의 ☆ 가 쓴다. */
+export function isFavoriteNow(id: number | string): boolean {
+  const want = normalizeRecipeId(id);
+  return getRecipesFromLocalStorage('favorite').some(r => normalizeRecipeId(r.id) === want);
+}
+
+/**
+ * 카드의 ☆ 를 눌렀을 때 — 사용자가 **직접 누른** 한 건이라 확인 카드 없이 바로 바꾼다(말로 시킨 건 확인 카드를 거친다).
+ * 규칙은 다른 즐겨찾기 버튼과 같다: 비회원 3개 한도(`guardGuestSave`), 로그인했으면 서버에도 반영.
+ */
+export async function toggleFavoriteNow(c: ActCandidate): Promise<{ ok: boolean; on: boolean }> {
+  const uid = userIdNow();
+  const was = isFavoriteNow(c.id);
+  try {
+    if (was) {
+      removeRecipeFromLocalStorage('favorite', c.id);
+      if (uid) await removeRecipeActionFromDB('favorite', uid, c.id);
+    } else {
+      if (!guardGuestSave('favorite', c.id)) return { ok: false, on: false };
+      addRecipeToLocalStorage('favorite', asStorageRecipe(c));
+      if (uid) await addRecipeActionToDB('favorite', uid, c.id);
+    }
+  } catch {
+    return { ok: false, on: isFavoriteNow(c.id) };
+  }
+  window.dispatchEvent(new CustomEvent('recipe-action-synced', { detail: { type: 'favorite', id: c.id, removed: was } }));
+  return { ok: true, on: !was };
+}

@@ -4,16 +4,13 @@ import { openLoginGate } from '../utils/loginGate';
 import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../utils/usage';
 import { UsageLine, useUsage } from './UsageMeter';
 import BackButton from './ui/BackButton';
-import KebabMenu from './ui/KebabMenu';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import { UtensilsIcon } from './ui/Icons';
+import { CameraIcon, UtensilsIcon } from './ui/Icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import StepLoading from './StepLoading';
-import { getProxiedImageUrl } from '../utils/imageUtils';
-import { useCloseOnBack } from '../utils/closeOnBack';
-import { openCookMode, subscribeCookMode } from '../utils/cookMode';
-import { getPageContext } from '../utils/pageContext';
+import ChatRecipeList from './ChatRecipeList';
+import { openCookMode } from '../utils/cookMode';
 import RecipeActCard, { type RecipeActState } from './RecipeActCard';
 import { proposeRecipeActs, type ServerAct } from '../utils/recipeTool';
 import MealPlanCard, { type MealPlanState } from './MealPlanCard';
@@ -31,7 +28,22 @@ const STORAGE_THREADS = 'cookmatch_chat_threads';
 const HISTORY_RETENTION_DAYS = 30;
 const MAX_STORED_THREADS = 30;
 
+/**
+ * 새 대화의 시작 카드 세 장(store/CHAT_TAB_PLAN.md 7절). 누르면 **예시 문장을 입력칸에 채워** 고칠 수 있게 하고(보내기는 사용자가 직접 —
+ * 크레딧이 드니 눌렀는데 바로 나가면 안 된다), 사진은 지금 앱의 촬영 창으로 간다. 요리와 상관없는 질문에 대한 거절 답에도 같은 세 개를 붙인다.
+ */
+const STARTERS: { title: string; hint: string; text?: string; camera?: boolean }[] = [
+  { title: '요리 찾기', hint: '“안 매운 두부 요리 알려 줘”', text: '안 매운 두부 요리 알려 줘' },
+  { title: '냉장고 정리', hint: '“두부랑 계란 넣어 줘”', text: '두부랑 계란 넣어 줘' },
+  { title: '사진으로 담기', hint: '영수증·음식 사진 올리기', camera: true },
+];
+
 /** 첫 진입 시 보여주는 예시 질문 (맛 / 냉장고 / 대상 / 목적 / 상황을 고루 커버). 8개는 알약 더미로 보여 5개로 줄였다(2026-11-06). */
+const headerLinkStyle: React.CSSProperties = {
+  height: 36, padding: '0 8px', border: 'none', background: 'transparent', cursor: 'pointer',
+  fontSize: 14, fontWeight: 600, color: 'var(--ink-500)',
+};
+
 const SUGGESTIONS = [
   '오늘 매운 거 먹고 싶어',
   '있는 재료로 뭐 해먹을 수 있어?',
@@ -83,6 +95,10 @@ type ChatMessage = {
   /** 쿡 코치 프롬프트로 답한 요리 한 건(「이 요리 열기」)과 이어 물을 만한 질문. 레시피 서랍을 열지 않고 채팅 안에서 답한다. */
   askRecipe?: { id: number; title: string; link: string };
   nextQuestions?: string[];
+  /** 같은 조건으로 냉장고요리 화면을 열 때 넘기는 검색 조건(이번에 서버가 쓴 것). */
+  searchCond?: { keywords: string[]; include: string[]; exclude: string[] };
+  /** 요리·앱과 상관없는 질문이었다(크레딧은 서버가 돌려줬다) — 시작 버튼을 붙인다. */
+  offTopic?: boolean;
   /** 앱 사용법 답에 붙는 제목과, 그 화면으로 바로 가는 버튼. */
   helpTitle?: string;
   action?: { path: string; label: string } | null;
@@ -225,17 +241,10 @@ function threadTitle(thread: ChatThread): string {
 
 const RecipeChatWidget: React.FC = () => {
   const location = useLocation();
-  const [open, setOpen] = useState(false);
-  /** 지금 대화를 나눈 화면 주소. 다른 화면에서 다시 열면 새 대화를 시작한다(`openWidget`). */
-  const convoPathRef = useRef<string | null>(null);
-  /** 열기 동작(새 대화 판단 포함) — 아래 `openWidget` 이 채운다. 숨겨진 화면에서는 기본 동작(그냥 열기). */
-  const openFreshRef = useRef<() => void>(() => setOpen(true));
-  // 요리 드로어가 열려 있는 동안은 둥근 AI 버튼을 숨긴다 — 드로어 안에 요리 한 건 전용 「쿡 코치」가 따로 있어서
-  // 둘이 한 화면에 뜨면 어느 쪽에 물어야 하는지 헷갈린다(2026-11-06).
-  const [cookOpen, setCookOpen] = useState(false);
-  useEffect(() => subscribeCookMode(t => setCookOpen(!!t)), []);
-  // 안드로이드 폰 「뒤로」로 대화창 닫기(utils/closeOnBack) — 대화 내용은 그대로 남는다
-  useCloseOnBack(open, () => setOpen(false));
+  // **쿡 AI 탭**(2026-12-18): 떠 있는 「쿡 픽」 버튼이 사라지고 하단 여섯 번째 탭이 됐다. 이 컴포넌트는 앱 전역에 한 번만 심겨 있어
+  // 다른 탭에 갔다 와도 하던 대화가 그대로 남는다(탭은 닫는 게 아니라 옮기는 것이라 새 대화로 갈아엎지 않는다 — 새 대화는 머리줄 버튼).
+  // 이 경로일 때만 화면에 그린다.
+  const open = location.pathname === '/cook-ai';
   // 앱 사용법 답에 붙는 `바로 가기` 버튼이 쓴다. 말로만 알려 주면
   // 그 화면을 다시 찾아 헤맨다.
   const navigate = useNavigate();
@@ -252,6 +261,18 @@ const RecipeChatWidget: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState('');
+  const [navHeight, setNavHeight] = useState(64);
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const el = document.querySelector('[data-bottom-nav]');
+      if (el) setNavHeight(Math.round(el.getBoundingClientRect().height) || 64);
+    };
+    measure();
+    const t = setTimeout(measure, 300); // 탭은 화면 그려진 뒤에 붙는다
+    window.addEventListener('resize', measure);
+    return () => { clearTimeout(t); window.removeEventListener('resize', measure); };
+  }, [open]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [viewportInfo, setViewportInfo] = useState<{ height: number; keyboardInset: number } | null>(null);
@@ -278,10 +299,9 @@ const RecipeChatWidget: React.FC = () => {
 
   // 쿡 픽은 **내냉장고·냉장고요리·요즘인기**에서만 뜬다(2026-11-06 사용자 결정 — 마이캘린더·마이페이지·식단 짜기 등에서는 안 뜬다).
   // 예전엔 로그인 화면 몇 곳만 빼고 모든 화면에 떴다. 빼는 목록이 아니라 **뜨는 목록**으로 둬야 새 화면이 생겨도 저절로 안 뜬다.
-  const hideOnAuth = !['/', '/my-fridge', '/recipe-list', '/popular'].includes(location.pathname);
-  /** 지금 어느 화면에서 묻는지 — 서버가 조언의 기준을 화면에 맞춘다. */
-  const pageKind: 'fridge' | 'recipe-list' | 'popular' =
-    location.pathname === '/recipe-list' ? 'recipe-list' : location.pathname === '/popular' ? 'popular' : 'fridge';
+  const hideOnAuth = !open;
+  /** 탭에서는 어느 화면 기준도 아니라 내 냉장고 기준이다(서버의 기본 기준). */
+  const pageKind: 'fridge' = 'fridge';
 
   // 현재 대화창(threadId)의 메시지를 히스토리 목록에 계속 반영 (빈 대화는 저장 안 함)
   useEffect(() => {
@@ -374,16 +394,6 @@ const RecipeChatWidget: React.FC = () => {
     }
   }, [open, view]);
 
-  // 홈 화면 위젯의 「쿡 픽」 버튼 → NativeShortcutBridge 가 이 이벤트를 쏜다.
-  // (훅이라 아래 `if (hideOnAuth) return null` 보다 위에 있어야 한다 — 아래 있으면 로그인 화면을 드나들 때
-  //  훅 개수가 바뀌어 React 오류가 난다.)
-  // 이 컴포넌트는 AppRouter 에 한 번만 심겨 앱 어디서나 떠 있으므로, 화면을 옮기지 않고 열기만 하면 된다.
-  React.useEffect(() => {
-    const onOpen = () => openFreshRef.current();
-    window.addEventListener('cookmatch-open-chat', onOpen);
-    return () => window.removeEventListener('cookmatch-open-chat', onOpen);
-  }, []);
-
   // 비회원이 체험 크레딧을 다 쓴 채로 챗봇을 열면 **열리는 순간** 로그인 확인창을 띄운다(2026-10-22 사용자 지적:
   // 질문을 보내고 나서야 떠서 헛걸음이었다). 훅이라 아래 `hideOnAuth` 분기보다 위에 둔다.
   const guestOut = !!usageNow && usageNow.is_guest && !usageNow.can_use_ai;
@@ -394,6 +404,13 @@ const RecipeChatWidget: React.FC = () => {
 
   if (hideOnAuth) return null;
 
+  /** 시작 카드: 문장은 입력칸에 채우고(고쳐서 보내게), 사진은 촬영 창이 있는 내냉장고로. */
+  const startWith = (st: { text?: string; camera?: boolean }) => {
+    if (st.camera) { navigate('/my-fridge?camera=1'); return; }
+    setInput(st.text || '');
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
   const startNewThread = () => {
     setThreadId(createThreadId());
     setMessages([]);
@@ -401,20 +418,6 @@ const RecipeChatWidget: React.FC = () => {
     setView('chat');
   };
 
-  const openWidget = () => {
-    // 이 컴포넌트는 페이지를 옮겨도 앱 전체에 계속 떠 있는 채로 마운트돼 있다
-    // (AppRouter 에 한 번만 심어짐). 그래서 `messages` 는 다른 화면에 갔다 와도 메모리에 남는다.
-    //   · 같은 화면에서 내렸다 다시 열면 → 대화를 **그대로** 보여 준다(질문을 던지고 다른 화면을 봤다가 돌아왔더니 방금 그
-    //     대화가 사라졌다는 실사용 보고가 있었다).
-    //   · **다른 화면으로 옮긴 뒤** 다시 열면 → 새 대화(2026-11-06 사용자: 「쿡 픽 내렸다가 페이지 이동한 뒤 다시 켜면 새 대화창이
-    //     떠야지」). 화면마다 조언의 기준이 다르고(냉장고요리 조건·요즘인기 구역), 앞 대화는 한 번 묻고 닫혀 있어서다.
-    //     지난 대화는 `⋯ → 지난 대화` 에 그대로 남는다.
-    if (messages.length > 0 && convoPathRef.current && convoPathRef.current !== location.pathname) {
-      startNewThread();
-    }
-    setOpen(true);
-  };
-  openFreshRef.current = openWidget;
 
 
   const openThread = (thread: ChatThread) => {
@@ -458,7 +461,6 @@ const RecipeChatWidget: React.FC = () => {
       return;
     }
 
-    convoPathRef.current = location.pathname;
     const nextMessages: ChatMessage[] = [...messages, { role: 'user', content }];
     setMessages(nextMessages);
     setInput('');
@@ -480,8 +482,8 @@ const RecipeChatWidget: React.FC = () => {
           messages: nextMessages.slice(-10).map(({ role, content: body }) => ({ role, content: body })),
           ingredients: getFridgeIngredientNames(),
           ingredient_expiry: getFridgeIngredientExpiry(),
-          // 보고 있는 화면과 그 화면에 걸어 둔 조건(검색어·매칭률·임박 재료·정렬 / 요즘인기의 구역)을 함께 보낸다.
-          page_context: { page: pageKind, lines: getPageContext()?.page === pageKind ? getPageContext()!.lines : [] },
+          // 탭에서는 어느 화면의 조건도 없다 — 내 냉장고 기준(서버 기본).
+          page_context: { page: pageKind, lines: [] },
         }),
       });
       const data = await response.json();
@@ -534,6 +536,14 @@ const RecipeChatWidget: React.FC = () => {
           planCard,
           askRecipe: data.intent === 'recipe_ask' && data.ask_recipe ? data.ask_recipe : undefined,
           nextQuestions: data.intent === 'recipe_ask' && Array.isArray(data.next) ? data.next.slice(0, 2) : undefined,
+          offTopic: data.off_topic === true,
+          searchCond: Array.isArray(data.recipes) && data.recipes.length > 0
+            ? {
+                keywords: Array.isArray(data.keywords) ? data.keywords.map(String) : [],
+                include: Array.isArray(data.include_ingredients) ? data.include_ingredients.map(String) : [],
+                exclude: Array.isArray(data.exclude_ingredients) ? data.exclude_ingredients.map(String) : [],
+              }
+            : undefined,
           typing: true,
           recipes: Array.isArray(data.recipes) ? data.recipes : [],
           basis: data.basis || null,
@@ -568,42 +578,28 @@ const RecipeChatWidget: React.FC = () => {
   };
 
   const keyboardOpen = !!viewportInfo && viewportInfo.keyboardInset > 60;
-  // 거의 전체 높이(2026-11-06 「창이 너무 작다, 핸드폰으로 본다」): 아래는 하단 메뉴 자리까지 내려오고 위·아래 여백만 남긴다.
-  // 열려 있는 동안 떠 있는 알약은 숨고, 접는 길은 머리줄의 ⌄ · 바깥 어두운 곳 · 휴대폰 뒤로가기다.
-  const panelBottom = keyboardOpen ? viewportInfo!.keyboardInset + 8 : 12;
-  const panelHeight = viewportInfo
-    ? Math.min(Math.max(320, viewportInfo.height - panelBottom - 24), 760)
-    : 'min(calc(100dvh - 36px), 760px)';
+  // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
+  // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.
+  const panelBottom = keyboardOpen ? viewportInfo!.keyboardInset : navHeight;
 
   return (
     <>
       {open && (
-        <div
-          className="fixed inset-0 bg-black/40 z-[var(--z-overlay)]"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-      {open && (
         <section
-          className="fixed left-3 right-3 z-[var(--z-modal)] flex flex-col bg-white overflow-hidden"
+          aria-label="쿡 AI"
+          className="fixed left-0 right-0 flex flex-col overflow-hidden"
           style={{
+            top: 0,
             bottom: panelBottom,
-            maxWidth: 420,
+            maxWidth: 560,
             margin: '0 auto',
-            height: panelHeight,
-            // 팝업 공통 규격에 맞춤 (Dialog / Sheet 와 동일한 모서리·그림자)
-            borderRadius: 20,
-            boxShadow: '0 16px 48px rgba(0,0,0,0.22)',
-            transition: 'bottom 120ms ease-out, height 120ms ease-out',
+            background: '#F5F5F7',
+            zIndex: 'var(--z-modal)' as any,
           }}
-          onClick={(e) => e.stopPropagation()}
         >
-          {/* 머리말 한 줄(2026-11-06 「타이틀 영역이 너무 높다·글자가 크다·크레딧을 줄바꿈할 필요가 있나」): 제목은 앱의 다른
-              제목(섹션 15px/700)과 같은 크기로 줄이고, 크레딧은 제목 옆 같은 줄에 둔다. 아바타도 36 → 28. */}
           <header
-            className="flex items-center justify-between pl-3 pr-1.5"
-            style={{ borderBottom: '1px solid var(--line-200)', minHeight: 48 }}
+            className="flex items-center justify-between px-4"
+            style={{ borderBottom: '1px solid var(--line-200)', minHeight: 52, background: '#FFFFFF', paddingTop: 'env(safe-area-inset-top)', boxSizing: 'content-box' }}
           >
             <div className="flex items-center gap-2 min-w-0">
               {view === 'history' ? (
@@ -613,57 +609,23 @@ const RecipeChatWidget: React.FC = () => {
                     absolute={false}
                     label="대화로 돌아가기"
                   />
-                  <p className="text-sm font-bold text-gray-900">
+                  <p className="text-base font-bold text-gray-900">
                     지난 대화
                   </p>
                 </>
               ) : (
-                <>
-                  <div
-                    className="ai-avatar-mark flex items-center justify-center flex-shrink-0"
-                    style={{ width: 28, height: 28 }}
-                  >
-                    <UtensilsIcon size={16} strokeWidth={2.2} style={{ color: '#1A1A1E' }} />
-                  </div>
-                  <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink-900)', whiteSpace: 'nowrap' }}>쿡 픽</span>
-                  <span className="ai-tag" style={{
-                    fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '1.5px 6px',
-                    borderRadius: 6, background: '#1A1A1E', color: '#FFD600', flexShrink: 0,
-                  }}>AI</span>
-                  {/* 쿡 코치와 같은 짜임(2026-11-06 「쿡 코치처럼 상단엔 이 AI 가 뭔지 짧게 한 줄, 크레딧은 하단」): 제목 옆에 소개 한 줄,
-                      잔여 크레딧·오늘 남은 양·이번 질문 값은 맨 아래 보내기 줄 위로 내렸다. */}
-                  <span style={{
-                    fontSize: 11.5, color: 'var(--ink-500)', minWidth: 0,
-                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                  }}>레시피를 골라 드려요</span>
-                </>
+                <span style={{ fontSize: 19, fontWeight: 800, color: 'var(--ink-900)', whiteSpace: 'nowrap' }}>쿡 AI</span>
               )}
             </div>
-            <div className="flex items-center gap-0.5 flex-shrink-0">
-              {/* 지난 대화·새 대화는 자주 안 누르는 보조 동작이라 `⋯` 뒤로 물렸다(2026-11-06). 전엔 회색 원 버튼
-                  셋(지난 대화·새 대화·닫기)이 머리말에 나란히 있어 무거웠다. 닫기만 밖에 남긴다. */}
-              <KebabMenu
-                ariaLabel="대화 메뉴"
-                items={[
-                  ...(view === 'chat' ? [{ label: '지난 대화', onClick: () => setView('history') }] : []),
-                  { label: '새 대화', onClick: startNewThread },
-                ]}
-              />
-              {/* 닫기(×)가 아니라 **접기(⌄)** — 접어도 대화는 그대로이고 쿡 코치와 같은 모양이다. */}
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="접기"
-                style={{
-                  width: 36, height: 36, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
-                  color: 'var(--ink-500)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-                  <path d="M6 9.5l6 6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            </div>
+            {view === 'chat' && (
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {/* 글자 버튼 — 이 탭에서는 자주 쓰는 동작이라 ⋯ 뒤로 숨기지 않는다. */}
+                <button type="button" onClick={() => setView('history')} style={headerLinkStyle}>지난 대화</button>
+                {messages.length > 0 && (
+                  <button type="button" onClick={startNewThread} style={headerLinkStyle}>새 대화</button>
+                )}
+              </div>
+            )}
           </header>
 
           {view === 'history' ? (
@@ -719,20 +681,24 @@ const RecipeChatWidget: React.FC = () => {
           ) : (
             <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3" style={{ minHeight: 0 }}>
               {messages.length === 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs text-gray-500">
-                    뭐 먹을지 고민될 때, 냉장고 재료로 딱 맞는 레시피를 찾아드릴게요.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {SUGGESTIONS.map((hint) => (
+                <div className="flex flex-col items-center" style={{ paddingTop: '9vh' }}>
+                  <div className="ai-avatar-mark flex items-center justify-center" style={{ width: 60, height: 60 }}>
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="#1A1A1E" aria-hidden>
+                      <path d="M12 2c.6 5.4 4.6 9.4 10 10-5.4.6-9.4 4.6-10 10-.6-5.4-4.6-9.4-10-10 5.4-.6 9.4-4.6 10-10Z" />
+                    </svg>
+                  </div>
+                  <p style={{ fontSize: 20, fontWeight: 800, color: 'var(--ink-900)', margin: '14px 0 18px' }}>무엇을 해 드릴까요?</p>
+                  <div className="w-full flex flex-col gap-2.5">
+                    {STARTERS.map((st) => (
                       <button
-                        key={hint}
+                        key={st.title}
                         type="button"
-                        className="text-xs px-3 py-2 rounded-full bg-gray-100 text-gray-700"
-                        style={{ border: 'none', cursor: 'pointer' }}
-                        onClick={() => void sendMessage(hint)}
+                        onClick={() => startWith(st)}
+                        className="w-full text-left"
+                        style={{ background: '#FFFFFF', border: 'none', borderRadius: 16, padding: '14px 16px', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
                       >
-                        {hint}
+                        <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--ink-900)' }}>{st.title}</div>
+                        <div style={{ fontSize: 13.5, color: 'var(--ink-500)', marginTop: 2 }}>{st.hint}</div>
                       </button>
                     ))}
                   </div>
@@ -783,7 +749,7 @@ const RecipeChatWidget: React.FC = () => {
                     {!msg.typing && msg.action && (
                       <button
                         type="button"
-                        onClick={() => { setOpen(false); navigate(msg.action!.path); }}
+                        onClick={() => navigate(msg.action!.path)}
                         className="mt-2 h-9 px-3 rounded-lg text-[13px] font-bold"
                         style={{ background: '#FFD600', color: '#1A1A1E', border: 'none', cursor: 'pointer' }}
                       >
@@ -794,7 +760,7 @@ const RecipeChatWidget: React.FC = () => {
                       <FridgeChangeCard
                         state={msg.fridgeCard}
                         onChange={(next) => setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, fridgeCard: next } : m)))}
-                        onOpenFridge={() => { setOpen(false); navigate('/my-fridge'); }}
+                        onOpenFridge={() => navigate('/my-fridge')}
                       />
                     )}
                     {!msg.typing && msg.askRecipe && (
@@ -834,79 +800,44 @@ const RecipeChatWidget: React.FC = () => {
                           if (threadIdRef.current !== threadId) return;
                           setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, planCard: next } : m)));
                         }}
-                        onOpen={(path) => { setOpen(false); navigate(path); }}
+                        onOpen={(path) => navigate(path)}
                       />
                     )}
                     {!msg.typing && msg.actCard && (
                       <RecipeActCard
                         state={msg.actCard}
                         onChange={(next) => setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, actCard: next } : m)))}
-                        onOpen={(path) => { setOpen(false); navigate(path); }}
+                        onOpen={(path) => navigate(path)}
                       />
                     )}
                     {!msg.typing && msg.recipes && msg.recipes.length > 0 && (
-                      <div className="mt-2 space-y-2">
-                        {msg.recipes.map((recipe) => (
-                          <div
-                            key={recipe.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              track('recipe_open', String(recipe.id));
-                              openCookMode({
-                                id: recipe.id,
-                                title: recipe.title,
-                                link: recipe.link,
-                                myIngredients: getFridgeItems().map(i => i.name),
-                              });
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                (e.currentTarget as HTMLElement).click();
-                              }
-                            }}
-                            className="flex gap-2 items-center bg-white border border-gray-200 rounded-xl overflow-hidden"
-                            style={{ textDecoration: 'none', cursor: 'pointer' }}
+                      <ChatRecipeList
+                        recipes={msg.recipes}
+                        onOpen={(recipe) => {
+                          track('recipe_open', String(recipe.id));
+                          openCookMode({
+                            id: recipe.id,
+                            title: recipe.title,
+                            link: recipe.link,
+                            myIngredients: getFridgeItems().map(i => i.name),
+                          });
+                        }}
+                        onMoreInList={msg.searchCond ? () => navigate('/recipe-list', { state: { chatSearch: msg.searchCond } }) : undefined}
+                      />
+                    )}
+                    {/* 요리와 상관없는 질문 — 거절만 하고 막다른 길로 끝내지 않는다(시작 버튼 세 개). */}
+                    {!msg.typing && msg.offTopic && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {STARTERS.map((st) => (
+                          <button
+                            key={st.title}
+                            type="button"
+                            className="text-xs px-3 py-2 rounded-full bg-gray-100 text-gray-700"
+                            style={{ border: 'none', cursor: 'pointer' }}
+                            onClick={() => startWith(st)}
                           >
-                            {recipe.thumbnail ? (
-                              <img
-                                src={getProxiedImageUrl(recipe.thumbnail)}
-                                alt=""
-                                className="w-16 h-16 object-cover flex-shrink-0"
-                              />
-                            ) : (
-                              <div className="w-16 h-16 bg-gray-200 flex-shrink-0" />
-                            )}
-                            <div className="min-w-0 pr-2 py-1">
-                              <p
-                                className="text-[13px] font-semibold text-gray-900 truncate"
-                              >
-                                {recipe.title}
-                              </p>
-                              {/* 왜 이게 나왔는지. 사용자가 카드를 보고
-                                  "이건 왜 골랐지" 를 그 자리에서 알 수 있게. */}
-                              {recipe.reason && (
-                                <p className="text-[11.5px] text-gray-500 truncate mt-0.5">
-                                  {recipe.reason}
-                                </p>
-                              )}
-                              <div
-                                className="inline-flex items-center gap-1 rounded mt-1 px-1.5 py-0.5"
-                                style={{ background: 'rgba(68,68,68,0.85)' }}
-                              >
-                                <span className="text-[12px] text-white font-medium">
-                                  재료 매칭률
-                                </span>
-                                <span
-                                  className="text-[12px] font-bold"
-                                  style={{ color: '#FFD600', letterSpacing: '0.3px' }}
-                                >
-                                  {recipe.match_rate}%
-                                </span>
-                              </div>
-                            </div>
-                          </div>
+                            {st.title}
+                          </button>
                         ))}
                       </div>
                     )}
@@ -967,17 +898,6 @@ const RecipeChatWidget: React.FC = () => {
                 머리말에도 있지만 거기는 폭이 좁아 값을 못 적는다. 누르기
                 직전이 알아야 할 때다. */}
             <div style={{ padding: '6px 12px 0', background: '#F5F5F7' }}>
-              {/* 쿡 픽이 무엇인지 한 줄 — 쿡 코치가 「이 요리를 도와드려요」 를 달고 있는 것처럼(2026-11-06). */}
-              {/* **한 줄**이어야 한다(넘치면 말줄임). 「이 화면 기준」이라는 것과 **화면에 보이는 것만이 아니라 전체 레시피에서**
-                  찾는다는 것을 함께 말한다 — 목록은 스크롤해야 20개 넘게 보이지만 쿡 픽은 보이는 20개만 보지 않는다. */}
-              <div style={{
-                fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', textAlign: 'center', marginBottom: 2,
-                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              }}>
-                {pageKind === 'recipe-list' ? '이 화면의 조건을 참고해 전체 레시피에서 골라요'
-                  : pageKind === 'popular' ? '보고 있는 구역을 참고해 전체 레시피에서 골라요'
-                  : '내 냉장고 재료를 기준으로 전체 레시피에서 골라요'}
-              </div>
               <UsageLine style={{ justifyContent: 'center' }} cost={chatCost} />
             </div>
             <form
@@ -985,11 +905,21 @@ const RecipeChatWidget: React.FC = () => {
               className="flex items-center gap-2 p-3"
               style={{ background: '#F5F5F7' }}
             >
+              {/* 사진으로 담기 — 지금 앱의 촬영 창(영수증·음식 사진)으로 간다. */}
+              <button
+                type="button"
+                onClick={() => navigate('/my-fridge?camera=1')}
+                aria-label="사진으로 재료 담기"
+                className="flex-shrink-0"
+                style={{ width: 40, height: 40, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink-700)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <CameraIcon size={22} />
+              </button>
               <input
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="먹고 싶은 걸 편하게 말해보세요"
+                placeholder="재료 넣기·요리 찾기"
                 // min-w-0: 입력창은 기본으로 약 20글자 폭을 고집해서, 휴대폰 글꼴을 키우면 그 폭도
                 // 같이 커져 "보내기" 버튼을 화면 밖으로 밀어냈다(어르신 폰 실사용 지적, 2026-09-21).
                 // 남는 폭만큼만 차지하고 줄어들 수 있게 한다 — 기본 글꼴에선 보이는 모습 그대로.
@@ -1018,23 +948,6 @@ const RecipeChatWidget: React.FC = () => {
         </section>
       )}
 
-      {!open && !cookOpen && (
-        <div className="ai-fab-outer" data-guide-target="chat-fab">
-          <button
-            type="button"
-            aria-label="쿡 픽 열기"
-            className="ai-fab-pill y"
-            onClick={openWidget}
-          >
-            {/* 글자가 붙은 가로 알약(2026-11-07 「동그라미(아이콘만)의 포크·나이프는 이상하다, 이전처럼 가로 배지형으로 쿡 픽 글자도」): 선 아이콘 + 이름.
-                설명 줄은 붙이지 않는다(너무 주절주절하다는 지적) — 열면 머리줄이 설명한다. 오른쪽 위 「✦AI」 배지는 아래 형제. */}
-            <UtensilsIcon size={20} />
-            <span>쿡 픽</span>
-          </button>
-          {/* AI 가 붙은 자리는 어디서나 같은 「AI」 배지(2026-11-06 사용자: 배지를 왜 없앴나 — AI 가 붙은 건 다 붙이기로 했다). */}
-          <span className="ai-fab-badge">AI</span>
-        </div>
-      )}
     </>
   );
 };

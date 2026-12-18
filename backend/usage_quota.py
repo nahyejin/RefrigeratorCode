@@ -762,6 +762,59 @@ def consume(get_db, kind, user_id=None, device_id=None, detail=None):
     return st
 
 
+# 요리와 상관없는 질문을 하루에 이만큼까지만 공짜로 돌려준다. 그 이상은 크레딧이 그대로 든다 —
+# AI 를 공짜로 계속 부르게 두면 하루 한도(무료 키)를 엉뚱한 말로 다 쓰는 길이 열린다.
+OFFTOPIC_REFUNDS_PER_DAY = 10
+
+
+def refund(get_db, usage, kind, reason="offtopic"):
+    """방금 `consume` 한 크레딧을 돌려준다(그 행의 credits 를 0 으로). 토큰 기록은 남는다.
+
+    **값을 안 준 호출**에만 쓴다 — 요리·앱과 상관없는 질문처럼. 하루 `OFFTOPIC_REFUNDS_PER_DAY` 번까지만 돌려주고, 넘으면
+    돌려주지 않는다(None). 돌려줬으면 `usage` 를 같은 모양으로 고쳐서 돌려준다(앱이 남은 크레딧을 바로 맞춘다).
+    """
+    usage_id = (usage or {}).get("usage_id")
+    if not usage_id:
+        return None
+    cost = CREDITS.get(kind, 1)
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        try:
+            cursor.execute("SELECT user_id, device_id FROM llm_usage WHERE id = %s", (usage_id,))
+            row = cursor.fetchone()
+            if not row:
+                return None
+            uid = row["user_id"] if isinstance(row, dict) else row[0]
+            did = row["device_id"] if isinstance(row, dict) else row[1]
+            since = day_start(datetime.now(KST)).replace(tzinfo=None)
+            if uid is not None:
+                cursor.execute(
+                    "SELECT COUNT(*) FROM llm_usage WHERE user_id = %s AND detail = %s AND credits = 0 AND created_at >= %s",
+                    (uid, reason, since))
+            else:
+                cursor.execute(
+                    "SELECT COUNT(*) FROM llm_usage WHERE user_id IS NULL AND device_id = %s AND detail = %s AND credits = 0 AND created_at >= %s",
+                    (did, reason, since))
+            if _scalar(cursor.fetchone()) >= OFFTOPIC_REFUNDS_PER_DAY:
+                return None
+            cursor.execute("UPDATE llm_usage SET credits = 0, detail = %s WHERE id = %s", (str(reason)[:64], usage_id))
+            db.commit()
+        finally:
+            cursor.close()
+            db.close()
+    except Exception as e:  # noqa: BLE001
+        print(f"[usage] 환불 실패(무시): {e}", flush=True)
+        return None
+    out = dict(usage)
+    out["used"] = max(0, int(out.get("used", 0)) - cost)
+    out["balance"] = int(out.get("balance", 0)) + cost
+    out["daily_used"] = max(0, int(out.get("daily_used", 0)) - cost)
+    out["daily_remaining"] = max(0, int(out.get("daily_cap", 0)) - out["daily_used"])
+    out["can_use_ai"] = out["balance"] > 0 and out["daily_remaining"] > 0
+    return out
+
+
 def denied_message(exc):
     """막힌 이유와 **다음에 할 일**을 함께 말한다. 막다른 길로 끝내지 않는다."""
     st = exc.status

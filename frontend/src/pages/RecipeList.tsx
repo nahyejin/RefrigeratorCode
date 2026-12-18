@@ -694,6 +694,27 @@ const RecipeList: React.FC = () => {
   }, [location.key]);
 
 
+  /**
+   * 쿡 AI 의 「냉장고요리에서 더 보기」 — 채팅에서 쓴 검색 조건(낱말·넣을/뺄 재료)을 그대로 걸고 연다(2026-12-18).
+   * 아래 저장 복원 effect 가 먼저 돌아 조건을 기본값으로 비운 **다음에** 걸려야 해서 한 박자 늦춘다.
+   */
+  useEffect(() => {
+    const cs = (location.state as { chatSearch?: { keywords?: string[]; include?: string[]; exclude?: string[] } } | null)?.chatSearch;
+    if (!cs) return;
+    const t = setTimeout(() => {
+      const keyword = (cs.keywords || []).slice(0, 3).join(' ').trim();
+      setPage(1);
+      setKeywordSearchInput(keyword);
+      setIncludeKeyword(keyword);
+      setIncludeIngredients((cs.include || []).slice(0, 8));
+      setExcludeIngredients((cs.exclude || []).slice(0, 8));
+      // 새로고침·뒤로가기로 다시 걸리지 않게 이동 기록에서 지운다.
+      try { window.history.replaceState({ ...window.history.state, usr: null }, ''); } catch { /* 무시 */ }
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
   // 페이지 상태 저장/복원을 위한 키
   const STORAGE_KEY_RECIPE_LIST = 'recipe_list_state';
   const STORAGE_KEY_INGREDIENTS_HASH = 'recipe_list_ingredients_hash';
@@ -1616,10 +1637,10 @@ const RecipeList: React.FC = () => {
       ),
       position: 'bottom' as const,
     },
-    // 마지막 — 오른쪽 아래 AI 챗봇 쿡 픽(앱 전역 FAB). 다음 단계부터는 요리 캘린더로 넘어간다.
+    // 마지막 — 하단 「쿡 AI」 탭. 다음 단계부터는 요리 캘린더로 넘어간다.
     {
-      targetSelector: '[data-guide-target="chat-fab"]',
-      message: '먹고 싶은 걸 편하게 물어보세요.\nAI가 내 냉장고 재료에 맞는\n레시피를 찾아 드려요.',
+      targetSelector: '[data-guide-target="cook-ai-tab"]',
+      message: '말로 편하게 시켜 보세요.\nAI가 재료를 넣고, 요리를 찾고,\n식단까지 짜 드려요.',
       position: 'top' as const,
     },
   ];

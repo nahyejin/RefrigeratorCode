@@ -9,6 +9,7 @@ import popularityWhite from '../assets/navigator_popularity_white.png';
 import popularityBlack from '../assets/navigator_popularity_black.png';
 import mypageWhite from '../assets/navigator_mypage_white.png';
 import mypageBlack from '../assets/navigator_mypage_black.png';
+import { UtensilsIcon } from './ui/Icons';
 
 // 요리 캘린더는 PNG 아이콘 세트가 없어 인라인 SVG로 그린다.
 // 다른 탭 PNG(navigator_popularity_black/white.png 등)를 직접 열어서 비교해
@@ -70,6 +71,16 @@ const NAVIGATION_ITEMS = [
     icon: recipeBlack,
     iconInactive: recipeWhite,
     path: '/recipe-list'
+  },
+  {
+    // 쿡 AI — 말로 시키는 탭(2026-12-18). 이름이 AI 라 아이콘에 AI 배지는 따로 안 단다.
+    // 다른 탭과 같은 규칙: 비활성은 얇은 선, 활성은 굵게.
+    key: 'cook-ai',
+    label: '쿡 AI',
+    renderIcon: (active: boolean) => (
+      <UtensilsIcon size={22} strokeWidth={active ? 2.4 : 1.1} style={{ color: '#1A1A1E' }} />
+    ),
+    path: '/cook-ai'
   },
   {
     key: 'popularity',
@@ -145,6 +156,7 @@ const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab }) => {
     <div aria-hidden style={{ height: 64, flexShrink: 0 }} />
     <nav
       ref={navRef}
+      data-bottom-nav
       style={{
         position: 'fixed',
         bottom: 0,
@@ -169,6 +181,7 @@ const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab }) => {
         return (
           <button
             key={nav.key}
+            data-guide-target={nav.key === 'cook-ai' ? 'cook-ai-tab' : undefined}
             onClick={() => navigate(nav.path)}
             onMouseDown={(e) => e.preventDefault()}
             aria-current={isActive ? 'page' : undefined}

@@ -66,8 +66,8 @@ const NativeShortcutBridge: React.FC = () => {
         return;
       }
       if (host === CHAT_URL_HOST) {
-        // 쿡 픽 위젯은 앱 어디서 열리든 그 자리에서 대화창만 띄운다(RecipeChatWidget 이 전역).
-        window.dispatchEvent(new CustomEvent('cookmatch-open-chat'));
+        // 쿡 AI 는 하단 탭이다(2026-12-18) — 어디서 열리든 그 탭으로 간다.
+        navigate('/cook-ai');
       }
     };
 

@@ -456,7 +456,7 @@ export const UsageGauge: React.FC = () => {
       <div style={{ display: detail ? 'flex' : 'none', flexWrap: 'wrap', gap: 6 }}>
         {[
           ['재료 담기', (usage.credits as any)?.vision ?? 2],
-          ['쿡 픽', (usage.credits as any)?.chat ?? 1],
+          ['쿡 AI', (usage.credits as any)?.chat ?? 1],
           ['쿡 코치', (usage.credits as any)?.coach ?? 1],
           ['식단 짜기', (usage.credits as any)?.plan ?? 3],
         ].map(([label, cost]) => (

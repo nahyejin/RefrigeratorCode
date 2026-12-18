@@ -68,6 +68,7 @@ const ROUTES = {
 // =====================
 
 const Popular = lazy(() => import('../pages/Popular'));
+const CookAI = lazy(() => import('../pages/CookAI'));
 const MyFridge = lazy(() => import('../pages/MyFridge'));
 const RecipeDetail = lazy(() => import('../pages/RecipeDetail'));
 const WeeklyPlan = lazy(() => import('../pages/WeeklyPlan'));
@@ -249,6 +250,9 @@ function AppContent() {
             path="/plan"
             element={<WeeklyPlan />}
           />
+
+          {/* 쿡 AI 탭 — 대화 화면은 전역 RecipeChatWidget 이 그린다(이 경로일 때만 보임) */}
+          <Route path="/cook-ai" element={<CookAI />} />
 
           {/* 인기 레시피 페이지 */}
           <Route 
