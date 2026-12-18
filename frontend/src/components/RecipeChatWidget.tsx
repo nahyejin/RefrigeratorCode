@@ -29,6 +29,8 @@ const MAX_STORED_THREADS = 30;
 
 /** 맨 위 앱 머리줄(GNB) 높이. 쿡 AI 화면은 그 바로 아래부터 그린다. */
 const TOP_NAV_HEIGHT = 56;
+// 서버가 AI 를 두 번 부르므로 보통 5~15초. 이보다 오래 소식이 없으면 멈춘 것으로 보고 끊는다(끊지 않으면 「거의 다 됐어요」 카드가 영원히 남는다).
+const CHAT_TIMEOUT_MS = 60_000;
 
 /**
  * 새 대화 첫 화면에 **보여만 주는** 할 수 있는 일 네 가지(2026-12-18). 누르는 카드가 아니다 — 눌렀더니 아래 칩만 뜬다는 지적이 있었다.
@@ -489,9 +491,12 @@ const RecipeChatWidget: React.FC = () => {
     // 보여 주고, 응답이 오면 아래에서 서버 값으로 덮는다.
     spendOptimistically(chatCost);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
     try {
       const response = await fetch(`${API_BASE_URL}/api/chat`, {
         method: 'POST',
+        signal: controller.signal,
         // 사용량 한도는 사용자별이다. 로그인했으면 토큰으로, 아니면 기기 식별자로 센다.
         headers: { 'Content-Type': 'application/json', ...usageHeaders() },
         body: JSON.stringify({
@@ -548,7 +553,11 @@ const RecipeChatWidget: React.FC = () => {
         {
           role: 'assistant',
           content: '',
-          fullContent: data.reply || '레시피를 찾아봤어요.',
+          // 서버가 빈 답을 줄 때가 있다. 카드도 없는데 「찾아봤어요」만 보이면 성공한 것처럼 읽힌다.
+          fullContent: data.reply
+            || (Array.isArray(data.recipes) && data.recipes.length > 0
+              ? '레시피를 찾아봤어요.'
+              : '답을 만들지 못했어요. 다른 말로 다시 물어봐 주세요.'),
           fridgeCard,
           actCard,
           planCard,
@@ -575,15 +584,18 @@ const RecipeChatWidget: React.FC = () => {
       ]);
     } catch (err) {
       // 서버에 닿지 못하면 브라우저가 영어 `Failed to fetch` 를 준다 — 사람 말로 바꾼다(2026-11-06 서버가 내려갔을 때 그대로 보였다).
-      const message = err instanceof TypeError
-        ? '서버에 연결하지 못했어요. 잠시 뒤 다시 물어봐 주세요.'
-        : err instanceof Error ? err.message : '채팅 요청에 실패했습니다.';
+      const message = err instanceof DOMException && err.name === 'AbortError'
+        ? '답이 너무 오래 걸려요. 잠시 뒤 다시 물어봐 주세요.'
+        : err instanceof TypeError
+          ? '서버에 연결하지 못했어요. 잠시 뒤 다시 물어봐 주세요.'
+          : err instanceof Error ? err.message : '채팅 요청에 실패했습니다.';
       setError(message);
       setMessages((prev) => [
         ...prev,
         { role: 'assistant', content: message, failed: true },
       ]);
     } finally {
+      window.clearTimeout(timeoutId);
       setLoading(false);
       // 위의 `applyUsage(data?.usage)` 로 보통은 즉시 맞춰진다. 다만 서버가
       // 사용량을 안 실어 보내는 길이 있다 — 광범위한 질문("있는 걸로 뭐 해먹지")
