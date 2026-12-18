@@ -16,6 +16,9 @@ import { openCookMode, subscribeCookMode } from '../utils/cookMode';
 import { getPageContext } from '../utils/pageContext';
 import RecipeActCard, { type RecipeActState } from './RecipeActCard';
 import { proposeRecipeActs, type ServerAct } from '../utils/recipeTool';
+import MealPlanCard, { type MealPlanState } from './MealPlanCard';
+import { planDates, planInputs } from '../utils/planTool';
+import { toDateKey } from '../utils/mealPlan';
 import FridgeChangeCard, { type FridgeCardState } from './FridgeChangeCard';
 import { proposeFridgeChanges } from '../utils/fridgeTool';
 
@@ -70,11 +73,16 @@ type ChatMessage = {
    * 앱을 어떻게 쓰는지 묻기도 한다. 다 레시피 검색으로 받으면 엉뚱한 목록이
    * 뜨고, 두어 번 헛물을 켠 사람은 다시 안 연다.
    */
-  intent?: 'recipe' | 'cooking' | 'app' | 'fridge' | 'recipe_act' | 'other';
+  intent?: 'recipe' | 'cooking' | 'app' | 'fridge' | 'recipe_act' | 'meal_plan' | 'recipe_ask' | 'other';
   /** 「두부 넣어 줘」 같은 냉장고 바꾸기 제안의 확인 카드. 사용자가 누르기 전에는 아무것도 바뀌지 않는다. */
   fridgeCard?: FridgeCardState;
   /** 「제육볶음 완료했어」 같은 요리 완료·기록·즐겨찾기·날짜 담기 제안의 확인 카드. 누르기 전에는 아무것도 바뀌지 않는다. */
   actCard?: RecipeActState;
+  /** 「일주일 식단 짜 줘」의 확인·결과 카드. 확인 버튼을 눌러야 식단을 짜고(그때 크레딧이 든다), 「캘린더에 담기」를 눌러야 캘린더에 들어간다. */
+  planCard?: MealPlanState;
+  /** 쿡 코치 프롬프트로 답한 요리 한 건(「이 요리 열기」)과 이어 물을 만한 질문. 레시피 서랍을 열지 않고 채팅 안에서 답한다. */
+  askRecipe?: { id: number; title: string; link: string };
+  nextQuestions?: string[];
   /** 앱 사용법 답에 붙는 제목과, 그 화면으로 바로 가는 버튼. */
   helpTitle?: string;
   action?: { path: string; label: string } | null;
@@ -234,8 +242,11 @@ const RecipeChatWidget: React.FC = () => {
   // 이 대화창에서 한 번 물으면 몇 크레딧이 나가는지. 서버가 정한 값.
   const usageNow = useUsage();
   const chatCost = (usageNow?.credits as any)?.chat ?? 1;
+  const planCost = (usageNow?.credits as any)?.plan ?? 3;
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [threadId, setThreadId] = useState<string>(createThreadId);
+  const threadIdRef = useRef(threadId);
+  threadIdRef.current = threadId;
   const [threads, setThreads] = useState<ChatThread[]>(loadThreads);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -413,6 +424,14 @@ const RecipeChatWidget: React.FC = () => {
       let next = m;
       if (next.fridgeCard?.phase === 'pending') next = { ...next, fridgeCard: { ...next.fridgeCard, phase: 'expired' as const } };
       if (next.actCard?.phase === 'pending') next = { ...next, actCard: { ...next.actCard, phase: 'expired' as const } };
+      const pc = next.planCard;
+      if (pc) {
+        if (pc.phase === 'confirm') next = { ...next, planCard: { ...pc, phase: 'expired' as const } };
+        // 짜는 중에 대화를 떠났다 — 결과를 못 받았다. 다시 짜게 한다(크레딧은 다시 든다는 걸 버튼에 적는다).
+        else if (pc.phase === 'loading') next = { ...next, planCard: { ...pc, phase: 'failed' as const, error: '짜는 중에 화면을 나갔어요. 식단 짜기 화면의 「지난 식단」에서 확인하거나 다시 짜 주세요.' } };
+        // 날짜가 지난 식단은 담지 않는다(첫 칸이 내일이었다).
+        else if (pc.phase === 'result' && (pc.dates[0] || '') <= toDateKey(new Date())) next = { ...next, planCard: { ...pc, phase: 'expired' as const } };
+      }
       return next;
     }));
     setError('');
@@ -493,6 +512,17 @@ const RecipeChatWidget: React.FC = () => {
           if (rows.length) actCard = { rows, phase: 'pending' };
         } catch { /* 카드를 못 만들면 말풍선 문구만 보인다 */ }
       }
+      // 식단 짜 달라는 말이면 확인 카드(크레딧은 버튼을 눌러야 든다).
+      let planCard: MealPlanState | undefined;
+      if (data.intent === 'meal_plan' && data.meal_plan) {
+        const days = Math.max(1, Math.min(14, Number(data.meal_plan.days) || 7));
+        let ingredientCount = 0;
+        try { ingredientCount = (await planInputs()).ingredients.length; } catch { /* 0이면 재료부터 넣으라고 안내한다 */ }
+        planCard = {
+          phase: 'confirm', request: String(data.meal_plan.request || ''), days,
+          dates: planDates(days), ingredientCount,
+        };
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -501,6 +531,9 @@ const RecipeChatWidget: React.FC = () => {
           fullContent: data.reply || '레시피를 찾아봤어요.',
           fridgeCard,
           actCard,
+          planCard,
+          askRecipe: data.intent === 'recipe_ask' && data.ask_recipe ? data.ask_recipe : undefined,
+          nextQuestions: data.intent === 'recipe_ask' && Array.isArray(data.next) ? data.next.slice(0, 2) : undefined,
           typing: true,
           recipes: Array.isArray(data.recipes) ? data.recipes : [],
           basis: data.basis || null,
@@ -762,6 +795,46 @@ const RecipeChatWidget: React.FC = () => {
                         state={msg.fridgeCard}
                         onChange={(next) => setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, fridgeCard: next } : m)))}
                         onOpenFridge={() => { setOpen(false); navigate('/my-fridge'); }}
+                      />
+                    )}
+                    {!msg.typing && msg.askRecipe && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          track('recipe_open', String(msg.askRecipe!.id));
+                          openCookMode({ id: msg.askRecipe!.id, title: msg.askRecipe!.title, link: msg.askRecipe!.link, myIngredients: getFridgeItems().map(i => i.name) });
+                        }}
+                        className="mt-2 h-9 px-3 rounded-lg text-[13px] font-bold"
+                        style={{ background: '#F2F3F6', color: '#17181C', border: 'none', cursor: 'pointer', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      >
+                        {msg.askRecipe.title} 열기 ›
+                      </button>
+                    )}
+                    {!msg.typing && index === messages.length - 1 && !loading && msg.nextQuestions && msg.nextQuestions.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {msg.nextQuestions.map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            className="text-xs px-3 py-2 rounded-full bg-gray-100 text-gray-700"
+                            style={{ border: 'none', cursor: 'pointer' }}
+                            onClick={() => void sendMessage(q)}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {!msg.typing && msg.planCard && (
+                      <MealPlanCard
+                        state={msg.planCard}
+                        cost={planCost}
+                        // 짜는 데 10초 넘게 걸리므로 그 사이 다른 대화로 넘어가면 결과를 엉뚱한 말풍선에 붙이지 않는다.
+                        onChange={(next) => {
+                          if (threadIdRef.current !== threadId) return;
+                          setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, planCard: next } : m)));
+                        }}
+                        onOpen={(path) => { setOpen(false); navigate(path); }}
                       />
                     )}
                     {!msg.typing && msg.actCard && (

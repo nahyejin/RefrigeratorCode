@@ -94,6 +94,45 @@ def _build_prompt(recipe, messages, fridge):
 위 마지막 사용자 질문에 답해. 반드시 JSON 한 개로만 답해: {{"reply": "답변", "next": ["다음 질문1", "다음 질문2"]}}"""
 
 
+def load_recipe(get_db, recipe_id):
+    """쿡 코치가 읽을 레시피 한 건(없으면 None). 쿡 AI(챗봇)도 같은 자료를 읽는다."""
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute(
+            "SELECT id, title, link, thumbnail, platform, used_ingredients, ingredients_detail, cook_steps "
+            "FROM recipes WHERE id = %s",
+            (recipe_id,),
+        )
+        return cursor.fetchone()
+    finally:
+        cursor.close()
+        db.close()
+
+
+def has_steps(recipe):
+    return bool(_lines((recipe or {}).get('cook_steps')))
+
+
+def coach_answer(recipe, messages, fridge, provider, api_key):
+    """쿡 코치 프롬프트로 한 번 답한다 → (reply, next 질문 목록). 실패하면 예외(부르는 쪽이 처리).
+
+    **크레딧은 여기서 깎지 않는다** — 부르는 쪽이 한다(쿡 코치 화면은 `coach`, 쿡 AI 는 이미 낸 `chat` 한 번으로).
+    """
+    prompt = _build_prompt(recipe, messages, fridge)
+    raw = _call_gemini(api_key, prompt) if provider == 'gemini' else _call_groq(api_key, prompt)
+    parsed = _extract_json(raw) or {}
+    reply = scrub_reply(str(parsed.get('reply') or '').strip())
+    # 다음 질문 추천(같은 호출 안에서 같이 받는다 — 추가 비용·크레딧 없음). 모양이 틀리면 그냥 비운다.
+    next_q = []
+    if isinstance(parsed.get('next'), list):
+        for q in parsed['next']:
+            q = str(q or '').strip().strip('"').strip("'")
+            if 2 <= len(q) <= 30 and q not in next_q:
+                next_q.append(q)
+    return reply[:MAX_REPLY_LEN], next_q[:2]
+
+
 def handle_recipe_ask(get_db, recipe_id):
     import usage_quota
 
@@ -158,21 +197,10 @@ def handle_recipe_ask(get_db, recipe_id):
 
     t0 = time.time()
     try:
-        prompt = _build_prompt(recipe, messages, fridge)
-        raw = _call_gemini(api_key, prompt) if provider == 'gemini' else _call_groq(api_key, prompt)
+        reply, next_q = coach_answer(recipe, messages, fridge, provider, api_key)
         print(f"[coach][timing] recipe={recipe_id} {time.time() - t0:.2f}초", flush=True)
         if usage:
             usage_quota.attach_tokens(get_db, usage.get('usage_id'))
-        parsed = _extract_json(raw) or {}
-        reply = scrub_reply(str(parsed.get('reply') or '').strip())
-        # 다음 질문 추천(같은 호출 안에서 같이 받는다 — 추가 비용·크레딧 없음). 모양이 틀리면 그냥 비운다.
-        next_q = []
-        if isinstance(parsed.get('next'), list):
-            for q in parsed['next']:
-                q = str(q or '').strip().strip('"').strip("'")
-                if 2 <= len(q) <= 30 and q not in next_q:
-                    next_q.append(q)
-        next_q = next_q[:2]
     except Exception as e:  # noqa: BLE001
         print(f"[coach] LLM 호출 실패: {e}", flush=True)
         return jsonify({
