@@ -688,6 +688,7 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
 3. **확실한 것만 좁힌다.** 조건이 하나 늘 때마다 후보가 준다. 불확실하면 비워 두고, 맞는지는 다음 단계가 고르게 한다.
 4. **말과 조건은 같은 곳을 가리킨다.** `reply` 에서 짚은 재료·요리는 검색 조건에도 있어야 하고, 그 반대도 마찬가지다. 사용자의 조건을 거스르는 것은 어느 쪽에도 올리지 않는다.
 5. **보유 재료는 기본으로 활용하는 쪽을 우선한다.** 다만 사용자가 「재료 상관없이」「냉장고에 없어도」처럼 보유 재료를 무시해도 된다고 **명시적으로** 말했을 때만 `ignore_fridge` 를 true 로 둔다.
+6. **사용자가 말한 재료는 냉장고에 있든 없든 그대로 존중한다.** 말한 재료는 `include_ingredients` 에 넣고, 냉장고에 없다고 다른 재료로 바꾸거나 `reply` 에서 없다고 짚지 마라. 없는 재료를 냉장고에 넣을지는 앱이 카드로 따로 묻는다.
 
 ## 직전 결과가 있을 때
 새 말이 그 결과를 **고쳐 달라는 것**인지 **새 주제**인지부터 가린다.
@@ -791,6 +792,28 @@ def _parse_fridge_changes(raw_add, raw_remove):
         seen.add(key)
         remove.append(name)
     return add, remove
+
+
+def _missing_from_fridge(include, fridge, last_include=None):
+    """사용자가 요리에 넣어 달라고 한 재료 중 냉장고에 없는 것 — 「냉장고에 넣을까요?」 카드 후보.
+
+    검색은 이 재료를 냉장고에 있든 없든 꼭 넣어 찾는다. 이 목록은 **제안**일 뿐이다.
+    직전 검색에도 있던 재료는 이미 한 번 물었으니 다시 묻지 않는다(이어 묻는 말마다 카드가 뜨면 성가시다).
+    """
+    def norm(s):
+        return re.sub(r'\s+', '', str(s or ''))
+    have = [norm(f) for f in (fridge or []) if norm(f)]
+    before = {norm(x) for x in (last_include or [])}
+    out, seen = [], set()
+    for name in include or []:
+        key = norm(name)
+        if len(key) < 2 or key in seen or key in before:
+            continue
+        seen.add(key)
+        if any(key == h or (len(h) >= 2 and (key in h or h in key)) for h in have):
+            continue
+        out.append({'name': str(name).strip()[:20], 'storage': ''})
+    return out[:3]
 
 
 def _parse_recipe_acts(raw):
@@ -1978,6 +2001,14 @@ def handle_chat(get_db, filter_search=None):
         last_turn_record = last_turn
     _remember(session_id, stored, last_turn_record)
 
+    # 요리에 꼭 넣어 달라고 한 재료가 냉장고에 없으면 「넣을까요?」 카드를 함께 낸다(검색은 이미 그 재료를 꼭 넣어 했다).
+    fridge_suggest = None
+    if parsed['recipe_search'] and not parsed['ignore_fridge']:
+        _missing = _missing_from_fridge(parsed['include_ingredients'], ingredients,
+                                        (last_turn or {}).get('include_ingredients'))
+        if _missing:
+            fridge_suggest = {'add': _missing, 'remove': []}
+
     print(f"[chat][timing] 전체 {time.time() - t_start:.2f}초", flush=True)
     return jsonify({
         'reply': parsed['reply'],
@@ -1999,7 +2030,7 @@ def handle_chat(get_db, filter_search=None):
         'intent': parsed['intent'],
         # 냉장고 넣기·빼기 제안. 서버는 바꾸지 않는다 — 앱이 확인 카드를 보여 주고 사용자가 누르면 앱이 바꾼다.
         'fridge_changes': ({'add': parsed['fridge_add'], 'remove': parsed['fridge_remove']}
-                           if parsed['intent'] == 'fridge' else None),
+                           if parsed['intent'] == 'fridge' else fridge_suggest),
         # 요리 일 제안(완료·기록·즐겨찾기·담기와 그 반대). 서버는 바꾸지 않는다.
         'recipe_acts': parsed['recipe_acts'] if parsed['intent'] == 'recipe_act' else None,
         # 요리·앱과 상관없는 질문이었나(앱이 시작 버튼을 보인다). 크레딧은 돌려줬다.

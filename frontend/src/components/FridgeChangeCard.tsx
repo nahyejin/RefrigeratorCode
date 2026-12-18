@@ -18,6 +18,8 @@ export type FridgeCardState = {
   summary?: string;
   /** 로그인했는데 서버 저장이 안 됐을 때 */
   warn?: string;
+  /** 요리 찾기 답에 붙은 「찾는 재료를 냉장고에 넣을까요?」 제안(사용자가 시킨 일이 아니다) */
+  suggest?: boolean;
 };
 
 const BOX_LABEL: Record<StorageKind, string> = { frozen: '냉동', fridge: '냉장', room: '실온' };
@@ -143,8 +145,8 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
 
   return (
     <div style={{ marginTop: 8, background: '#fff', borderRadius: 22, padding: '20px 18px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.08)', border: `1px solid ${C.g100}` }}>
-      <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-.4px', color: C.g900 }}>
-        {nothing ? '바꿀 재료를 찾지 못했어요' : '냉장고를 이렇게 바꿀까요?'}
+      <div style={{ fontSize: state.suggest ? 16 : 18, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-.4px', color: C.g900 }}>
+        {nothing ? '바꿀 재료를 찾지 못했어요' : state.suggest ? '찾으신 재료를 냉장고에 넣어 둘까요?' : '냉장고를 이렇게 바꿀까요?'}
       </div>
       <div style={{ fontSize: 13, color: C.g500, marginTop: 4 }}>
         {nothing ? '재료 이름을 다시 말해 주세요.' : '누르기 전에는 바뀌지 않아요'}
@@ -235,7 +237,7 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
             onClick={() => void confirm()}
             style={{ flex: 2, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : C.g900, fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
           >
-            {busy ? '바꾸는 중…' : count === 0 ? '고른 게 없어요' : `${count}개 바꾸기`}
+            {busy ? '바꾸는 중…' : count === 0 ? '고른 게 없어요' : `${count}개 ${state.suggest ? '넣기' : '바꾸기'}`}
           </button>
         )}
       </div>

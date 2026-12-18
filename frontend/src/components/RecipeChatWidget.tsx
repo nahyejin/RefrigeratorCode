@@ -616,10 +616,14 @@ const RecipeChatWidget: React.FC = () => {
       }
       // 냉장고 넣기·빼기 제안이면 앱의 재료 사전·보관 기간으로 카드 모양을 만든다(아무것도 바꾸지 않는다).
       let fridgeCard: FridgeCardState | undefined;
-      if (data.intent === 'fridge' && data.fridge_changes) {
+      // 요리 찾기 답에도 올 수 있다: 「꼭 넣어 달라」고 한 재료가 냉장고에 없으면 서버가 넣을지 묻는 제안을 붙인다.
+      if (data.fridge_changes) {
+        const suggest = data.intent !== 'fridge';
         try {
           const proposal = await proposeFridgeChanges(data.fridge_changes);
-          if (proposal.adds.length || proposal.removes.length) fridgeCard = { proposal, phase: 'pending' };
+          // 제안일 때는 실제로 넣을 수 있는 재료(이미 있거나 사전에 없는 이름은 뺀다)가 있어야 카드를 띄운다.
+          const worth = suggest ? proposal.adds.some((a) => a.status === 'ok') : (proposal.adds.length || proposal.removes.length);
+          if (worth) fridgeCard = { proposal, phase: 'pending', suggest };
         } catch { /* 카드를 못 만들면 말풍선 문구만 보인다 */ }
       }
       // 요리 완료·기록·즐겨찾기·담기 제안이면 내 목록과 맞춰 카드를 만든다(아무것도 바꾸지 않는다).
