@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { hasNativeDictation, isNativeApp, startDictation, type DictationSession } from '../../utils/dictation';
 
 /**
  * 말로 입력하는 마이크 버튼. 눌러서 켜고, 다시 누르면 멈춘다.
@@ -9,9 +10,9 @@ import * as React from 'react';
  * **들은 말은 입력창에 채우기만 한다. 보내기는 직접 누른다** — 잘못 알아들은 말이 자동으로 나가면 크레딧이 나간다.
  * 듣는 동안은 말이 들리는 대로 입력창이 바뀌고(`interimResults`), 멈추면 마지막 글자가 남는다.
  *
- * 브라우저가 음성인식을 지원하지 않으면 **버튼 자체를 그리지 않는다**(눌러도 아무 일도 없는 버튼을 두지 않는다).
- * 설치 앱의 웹뷰(안드로이드 WebView·iOS WKWebView)는 지원하지 않아서 앱에서는 아직 안 보인다 — 앱은 음성인식 플러그인과
- * 마이크 권한을 넣은 빌드가 따로 필요하다.
+ * 음성인식을 쓸 수 없으면 **버튼 자체를 그리지 않는다**(눌러도 아무 일도 없는 버튼을 두지 않는다).
+ * 웹은 브라우저 음성인식, 설치 앱은 폰의 음성인식 플러그인(`utils/dictation.ts`, 2026-12-18)을 쓴다 — 앱의 웹뷰에서는
+ * 브라우저 방식이 동작하지 않는다. 아래 주석의 시작 신호 감시는 웹에만 해당한다.
  *
  * **켜진 채로 안 꺼지던 문제(2026-11-06 사용자 보고).** 일부 환경(Electron 기반 앱·마이크가 막힌 브라우저)은 음성인식 객체는 있는데
  * `start()` 를 불러도 **아무 이벤트도 안 오고 오류도 없다.** 예전 코드는 「끝났다」는 신호(`onend`)가 와야 꺼진 걸로 쳐서, 버튼은
@@ -20,7 +21,7 @@ import * as React from 'react';
  *  2) 켠 뒤 **시작 신호가 한참 안 오면** 이 환경에서는 안 되는 것으로 보고 끄고 안내한다(마이크 허용창이 떠 있을 때는 오래 기다린다).
  */
 const getRecognition = (): any =>
-  typeof window === 'undefined'
+  typeof window === 'undefined' || isNativeApp()
     ? null
     : (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
 
@@ -50,6 +51,21 @@ const VoiceInputButton: React.FC<{
   valueRef.current = value;
   const watchRef = React.useRef<number | null>(null);
 
+  // ── 설치 앱 ──
+  const native = hasNativeDictation();
+  const sessionRef = React.useRef<DictationSession | null>(null);
+  /** 마지막으로 우리가 입력창에 넣은 글자. 입력창이 이와 달라지면 남이(보내기·직접 타이핑) 바꾼 것이다. */
+  const wroteRef = React.useRef<string | null>(null);
+  const cancelNative = React.useCallback(() => {
+    if (!sessionRef.current) return;
+    sessionRef.current.cancel();
+    sessionRef.current = null;
+    setListening(false);
+  }, []);
+  React.useEffect(() => {
+    if (sessionRef.current && value !== wroteRef.current) cancelNative();
+  }, [value, cancelNative]);
+
   const clearWatch = () => {
     if (watchRef.current !== null) {
       window.clearTimeout(watchRef.current);
@@ -71,11 +87,12 @@ const VoiceInputButton: React.FC<{
 
   // 화면을 떠나거나 입력이 막히면(보내는 중 등) 듣기를 끈다.
   React.useEffect(() => {
-    if (disabled) stop();
-  }, [disabled, stop]);
+    if (disabled) { cancelNative(); stop(); }
+  }, [disabled, stop, cancelNative]);
   React.useEffect(() => () => {
     clearWatch();
     try { recRef.current?.abort(); } catch { /* ignore */ }
+    sessionRef.current?.cancel();
   }, []);
 
   const startRef = React.useRef<(() => void) | null>(null);
@@ -87,9 +104,29 @@ const VoiceInputButton: React.FC<{
     }
   }, [disabled]);
 
-  if (!Recognition) return null;
+  if (!Recognition && !native) return null;
+
+  const startNative = () => {
+    baseRef.current = valueRef.current;
+    wroteRef.current = valueRef.current;
+    setListening(true);
+    const session = startDictation({
+      onText: said => {
+        const next = join(baseRef.current, said);
+        wroteRef.current = next;
+        onText(next);
+      },
+      onError: message => onError?.(message),
+      onEnd: () => {
+        if (sessionRef.current === session) sessionRef.current = null;
+        setListening(false);
+      },
+    });
+    sessionRef.current = session;
+  };
 
   const start = () => {
+    if (native) { startNative(); return; }
     if (recRef.current) stop();
     const rec = new Recognition();
     rec.lang = 'ko-KR';
@@ -153,7 +190,12 @@ const VoiceInputButton: React.FC<{
   return (
     <button
       type="button"
-      onClick={() => (listening ? stop() : start())}
+      onClick={() => {
+        if (!listening) { start(); return; }
+        // 앱: 마지막 말을 마저 받고 꺼진다(onEnd). 웹: 바로 끈다.
+        if (native) sessionRef.current?.stop();
+        else stop();
+      }}
       disabled={disabled}
       aria-pressed={listening}
       aria-label={listening ? '듣는 중이에요. 누르면 멈춰요' : '말로 입력하기'}
