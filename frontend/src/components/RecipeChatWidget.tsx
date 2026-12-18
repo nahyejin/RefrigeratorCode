@@ -122,12 +122,21 @@ async function fetchMoreRecipes(params: Record<string, string | number>, page: n
   if (!res.ok) throw new Error('more failed');
   const data = await res.json();
   const rows: any[] = Array.isArray(data?.recipes) ? data.recipes : [];
+  // 처음 3~5개에는 AI 가 쓴 이유가 붙는다. 더 보기로 받는 것은 AI 를 거치지 않으니, 데이터에서 알 수 있는 사실로 한 줄을 채워
+  // 카드 모양을 맞춘다: 사용자가 꼭 넣으라고 한 재료와 내 냉장고 재료 중 이 요리에 들어 있는 것.
+  const wanted = String(params.include_ingredients || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const mine = getFridgeIngredientNames();
   return rows
     .filter((r) => r?.link)
-    .map((r) => ({
-      id: r.id, title: r.title || '', thumbnail: r.thumbnail || '', platform: r.platform || '',
-      link: r.link, match_rate: Number(r.match_rate) || 0,
-    }));
+    .map((r) => {
+      const have = String(r.used_ingredients || '').replace(/\s+/g, '');
+      const hit = [...new Set([...wanted, ...mine])].filter((n) => n.replace(/\s+/g, '').length >= 2 && have.includes(n.replace(/\s+/g, ''))).slice(0, 3);
+      return {
+        id: r.id, title: r.title || '', thumbnail: r.thumbnail || '', platform: r.platform || '',
+        link: r.link, match_rate: Number(r.match_rate) || 0,
+        reason: hit.length ? `${hit.join('·')} 들어가요` : undefined,
+      };
+    });
 }
 
 const iconButtonStyle: React.CSSProperties = {
