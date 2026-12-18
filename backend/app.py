@@ -1063,6 +1063,14 @@ def get_filtered_recipes():
     else:
         order_by = "post_time DESC"
 
+    # 쿡 AI 가 후보를 **매칭률순으로 뽑고 나서** 인기순으로 다시 세울 수 있게, 요청이 원하면 인기 점수를 열로 같이 준다(`with_popularity=1`).
+    # 식은 위 인기순과 같다. 정렬만 바꿨는데 후보 자체가 달라지지 않게 하려는 것이다(2026-12-19).
+    if request.args.get('with_popularity') == '1':
+        extra_select += (
+            ", (1.0*COALESCE(likes,0) + 2.0*COALESCE(comments,0) + 0.5*COALESCE(hits,0))"
+            " / GREATEST(DATEDIFF(collected_at, post_time), 1) AS popularity"
+        )
+
     # COUNT 쿼리 최적화: match_rate 필터가 없으면 간단한 COUNT만 실행
     # match_rate 필터가 있을 때만 서브쿼리 사용
     #

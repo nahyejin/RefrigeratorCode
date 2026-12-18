@@ -1033,8 +1033,11 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         params['sort_by'] = 'popular'
         params['match_rate_min'] = 0
     elif sort in ('popular', 'match'):
-        # 사용자가 고른(또는 말한) 정렬. 냉장고 매칭률은 30~100% 로 거르고, 줄은 인기순 또는 매칭률순으로 세운다.
-        params['sort_by'] = 'popular' if sort == 'popular' else 'match_rate'
+        # 사용자가 고른(또는 말한) 정렬. **후보는 정렬과 상관없이 늘 같은 방식(매칭률 높은 순)으로 뽑는다.**
+        # 인기순으로 뽑으면 후보 40개가 인기 있는 것만 모여 요청과 상관없는 요리가 섞이고, 정렬만 바꿨는데 결과 범위가 달라진다(2026-12-19 사용자).
+        # 줄 세우기는 AI 가 맞는 것을 가린 뒤 `handle_chat` 에서 한다(인기 점수는 `with_popularity` 로 같이 받는다).
+        params['sort_by'] = 'match_rate'
+        params['with_popularity'] = 1
         if mine:
             params['match_rate_min'] = SORT_MATCH_FLOOR
     else:
@@ -1066,6 +1069,7 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
             'link': link,
             'match_rate': int(row.get('match_rate') or 0),
             'used_ingredients': row.get('used_ingredients') or '',
+            'popularity': float(row.get('popularity') or 0),
         })
     return _diversify(recipes, want)
 
@@ -2009,14 +2013,19 @@ def handle_chat(get_db, filter_search=None):
                     ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
                                               want=SEARCH_LIMIT, my_ingredients=ingredients, common=common,
                                               exempt=parsed['include_ingredients'])
-            if ranked and sort_mode:
-                # AI 는 어떤 요리가 맞는지만 가린다. 보여 주는 **순서는 사용자가 고른 정렬**(후보가 이미 그 순서다)을 그대로 따른다.
-                _order = {r.get('id'): i for i, r in enumerate(recipes)}
-                ranked.sort(key=lambda r: _order.get(r.get('id'), 10 ** 6))
+            _pool = list(recipes)  # 후보를 뽑은 순서(정렬 기준과 상관없이 매칭률 높은 순)
             reranked_ok = ranked is not None
             _progress('고른 이유를 정리하는 중이에요')
             recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common, exempt=parsed['include_ingredients'])
                        if ranked is None else ranked)
+            if recipes and sort_mode:
+                # AI 는 어떤 요리가 맞는지만 가린다(후보는 정렬과 상관없이 같다). **보여 주는 순서는 사용자가 고른 정렬대로** 여기서 세운다.
+                #  - 매칭순: 후보를 뽑은 순서(매칭률 높은 순)
+                #  - 인기순: 인기 점수 높은 순(점수가 같으면 그 순서 유지 — `sorted` 는 안정 정렬이다)
+                _order = {r.get('id'): i for i, r in enumerate(_pool)}
+                recipes = sorted(recipes, key=lambda r: _order.get(r.get('id'), 10 ** 6))
+                if sort_mode == 'popular':
+                    recipes = sorted(recipes, key=lambda r: -float(r.get('popularity') or 0))
     else:
         # 지식/조언성 질문("다이어트용 양념이 뭐야?" 등) — 레시피를 찾아달라는 요청이
         # 아니므로 검색 자체를 안 한다. reply가 이미 질문에 직접 답했으니, 여기서 억지로
