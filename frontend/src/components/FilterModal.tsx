@@ -80,7 +80,7 @@ function parseCSVLine(line: string): string[] {
 }
 
 // CSV 파싱 및 트리 구조 변환 함수
-function parseFilterKeywordsCSV(csv: string): Record<string, Record<string, { keyword: string, synonyms: string[] }[]>> {
+export function parseFilterKeywordsCSV(csv: string): Record<string, Record<string, { keyword: string, synonyms: string[] }[]>> {
   const lines = csv.split('\n').filter(Boolean);
   const header = parseCSVLine(lines[0]);
   const idxMap = {

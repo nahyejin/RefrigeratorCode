@@ -10,7 +10,8 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import searchIcon from '../assets/navigator_search.png';
 import BottomNavBar from '../components/BottomNavBar';
-import FilterModal from '../components/FilterModal';
+import FilterModal, { parseFilterKeywordsCSV } from '../components/FilterModal';
+import { applyMyListView } from '../utils/myListView';
 import doneIcon from '../assets/done.svg';
 import shareIcon from '../assets/share.svg';
 import writeIcon from '../assets/write.svg';
@@ -32,7 +33,6 @@ import {
   getRecipesFromLocalStorage,
   copyRecipeUrlToClipboard,
   getMyFridgeIngredients,
-  sortRecipesByUserSavedAtDesc,
   buildRecipeActionStatesForRecipes,
   getRecipeActionState,
   clearRecipesFromLocalStorage,
@@ -301,7 +301,10 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
   const [buttonStates, setButtonStates] = useState<{ [id: number]: RecipeActionState }>({});
   const [toast, setToast] = useState('');
   const [includeKeyword, setIncludeKeyword] = useState('');
-  const [matchRange, setMatchRange] = useState<[number, number]>([DEFAULT_MATCH_MIN, 100]); // 매칭도 기본 하한 30→10%(2026-10-08) — 냉장고요리와 같은 값
+  // 매칭도 기본 하한은 냉장고요리와 같은 10%(2026-10-08). 단 마이페이지 목록(즐겨찾기·기록·완료)은 0 — 내가 담은 것을 기본으로 숨기면 안 된다(2026-12-18).
+  const [matchRange, setMatchRange] = useState<[number, number]>([isMyPageRecipeList ? 0 : DEFAULT_MATCH_MIN, 100]);
+  /** 임박 재료를 「하나라도」/「모두」 중 무엇으로 걸지 — 정렬 바가 알려 준다. */
+  const [expiryMode, setExpiryMode] = useState<'and' | 'or'>('or');
   const [maxLack, setMaxLack] = useState<number | 'unlimited'>('unlimited');
   const [selectedExpiryIngredients, setSelectedExpiryIngredients] = useState<string[]>([]);
   const [appliedExpiryIngredients, setAppliedExpiryIngredients] = useState<string[]>([]);
@@ -740,7 +743,16 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
   // 정렬/필터 상태 복원
   useEffect(() => {
     if (isMyPageRecipeList) {
+      // 목록을 처음 열거나 다른 목록(즐겨찾기→완료)으로 가면 조건을 모두 비우고 담은 날짜순으로 시작한다.
       setSortType('latest');
+      setMatchRange([0, 100]);
+      setMaxLack('unlimited');
+      setAppliedExpiryIngredients([]);
+      setIncludeKeyword('');
+      setIncludeIngredients([]);
+      setExcludeIngredients([]);
+      setSelectedChannel([]);
+      setSelectedFilter(getInitialFilterState());
       return;
     }
 
@@ -751,7 +763,7 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
       if (saved.maxLack !== undefined) setMaxLack(saved.maxLack);
       if (saved.appliedExpiryIngredients) setAppliedExpiryIngredients(saved.appliedExpiryIngredients);
     }
-  }, [isMyPageRecipeList]);
+  }, [myPageRecipeStorageType]);
 
   // 정렬/필터 상태 저장
   useEffect(() => {
@@ -855,7 +867,20 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
 
     // 정렬
     if (isMyPageRecipeList) {
-      arr = sortRecipesByUserSavedAtDesc(arr);
+      // 정렬 바의 조건(매칭도·부족 재료·임박 재료·필터)과 정렬을 여기서 건다 — utils/myListView.ts
+      arr = applyMyListView(arr, {
+        sortType,
+        matchRange,
+        maxLack,
+        expiryIngredients: appliedExpiryIngredients,
+        expiryMode,
+        includeKeyword,
+        includeIngredients,
+        excludeIngredients,
+        categoryKeywords: selectedFilter as unknown as Record<string, unknown>,
+        keywordTree: filterKeywordTree,
+        myIngredients,
+      });
     } else if (sortType === 'match') {
       arr.sort(compareByMatchRateThenLatest);
     } else if (sortType === 'expiry') {
@@ -865,12 +890,31 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
     }
 
     return arr;
-  }, [recipes, myIngredients, sortType, selectedChannel, appliedExpiryIngredients, isMyPageRecipeList]);
+  }, [recipes, myIngredients, sortType, selectedChannel, appliedExpiryIngredients, isMyPageRecipeList,
+      matchRange, maxLack, expiryMode, includeKeyword, includeIngredients, excludeIngredients, selectedFilter, filterKeywordTree]);
+
+  /** 마이페이지 목록에 정렬 바 조건이 하나라도 걸려 있는가 — 걸려 있으면 보이는 것은 일부라 「전체삭제」를 숨긴다. */
+  const isNarrowed = isMyPageRecipeList && (
+    matchRange[0] > 0 || matchRange[1] < 100 || maxLack !== 'unlimited' || appliedExpiryIngredients.length > 0
+    || includeKeyword.trim() !== '' || includeIngredients.length > 0 || excludeIngredients.length > 0
+    || selectedChannel.length > 0
+    || Object.values(selectedFilter as unknown as Record<string, unknown>).some(v => Array.isArray(v) && v.length > 0)
+  );
+
+  // 분류 키워드(효능·대상 …)의 동의어 표 — 마이페이지 목록에서 분류를 골랐을 때만 한 번 받는다.
+  useEffect(() => {
+    if (!isMyPageRecipeList || filterKeywordTree) return;
+    if (!Object.values(selectedFilter as unknown as Record<string, unknown>).some(v => Array.isArray(v) && v.length > 0)) return;
+    fetchCsvOnce('/Filter_Keywords.csv')
+      .then(csv => setFilterKeywordTree(parseFilterKeywordsCSV(csv)))
+      .catch(() => setFilterKeywordTree({}));
+  }, [isMyPageRecipeList, selectedFilter, filterKeywordTree]);
 
   // 마이페이지 목록 검색(2026-12-17 「완료한 것 중에서 제육볶음을 찾고 싶다」). 화면에 있는 목록에서만 고른다.
   const [searchQuery, setSearchQuery] = useState('');
   useEffect(() => { setSearchQuery(''); }, [location.pathname]);
   const isSearching = isMyPageRecipeList && searchQuery.trim() !== '';
+  const isFiltering = isSearching || isNarrowed;
   const shownRecipes = useMemo(
     () => (isSearching
       ? processedRecipes.filter(r => matchesRecipeQuery(searchQuery, r.title, r.used_ingredients))
@@ -961,7 +1005,7 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
             {/* "우리 식구 모두 보기" 목록은 내 것만이 아니라 그룹원 전체 항목이
                 섞여 있어, "전체삭제"(내 localStorage만 지움)를 누르면 화면과
                 실제 결과가 어긋난다 — 이 모드에서는 숨긴다. */}
-            {isMyPageRecipeList && !isHouseholdView && !isSearching && processedRecipes.length > 0 && (
+            {isMyPageRecipeList && !isHouseholdView && !isFiltering && recipes.length > 0 && (
               <button
                 type="button"
                 onClick={() => setConfirmClearAllOpen(true)}
@@ -985,7 +1029,7 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
               </button>
             )}
           </div>
-          {isMyPageRecipeList && processedRecipes.length > 0 && (
+          {isMyPageRecipeList && recipes.length > 0 && (
             <div style={{ marginBottom: 10 }}>
               <RecipeSearchInput value={searchQuery} onChange={setSearchQuery} />
             </div>
@@ -1016,6 +1060,8 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
             setIncludeInput={setIncludeInput}
             excludeInput={excludeInput}
             setExcludeInput={setExcludeInput}
+            persist={!isMyPageRecipeList}
+            onExpiryModeChange={setExpiryMode}
           />
           <IngredientLegend total={total > 0 ? total : shownRecipes.length} style={{ marginBottom: 6, marginTop: 8 }} />
           </div>
@@ -1024,12 +1070,12 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
           <div className="mt-4 flex flex-col gap-2" style={{ marginTop: 0 }}>
             {/* 로딩 중에는 실제 카드와 같은 모양의 뼈대를 목록 자리에 보여준다 */}
             {loading && <RecipeCardSkeleton count={4} />}
-            {!loading && isSearching && shownRecipes.length === 0 && (
+            {!loading && isFiltering && shownRecipes.length === 0 && (
               <div style={{ padding: '48px 8px', textAlign: 'center', color: 'var(--ink-500)', fontSize: 14 }}>
-                검색 결과가 없어요.
+                {isSearching ? '검색 결과가 없어요.' : '조건에 맞는 요리가 없어요.'}
               </div>
             )}
-            {!loading && !(isSearching && shownRecipes.length === 0) && (
+            {!loading && !(isFiltering && shownRecipes.length === 0) && (
             <VirtualizedRecipeList
               recipes={shownRecipes}
               myIngredients={myIngredients}

@@ -89,6 +89,13 @@ interface RecipeSortBarProps {
    * 찾아가야 하므로, 알림과 해결을 한 자리에 둔다.
    */
   onToast?: (msg: string, action?: { label: string; onClick: () => void }) => void;
+  /**
+   * 조건을 기기 저장소(`recipe_sortbar_state_fridge`, 냉장고요리가 되살릴 때 읽는 곳)에 적을지. 기본은 적는다.
+   * 마이페이지 목록은 끈다 — 거기서 바꾼 정렬·매칭도가 냉장고요리 화면에 섞여 들어가지 않게.
+   */
+  persist?: boolean;
+  /** 임박 재료를 「하나라도」/「모두」로 바꿀 때 알려 준다(목록이 같은 규칙으로 걸러야 해서). */
+  onExpiryModeChange?: (mode: 'and' | 'or') => void;
 }
 
 // 스타일 상수
@@ -608,7 +615,9 @@ const RecipeSortBar = ({
   setIncludeInput,
   excludeInput,
   setExcludeInput,
-  onToast
+  onToast,
+  persist = true,
+  onExpiryModeChange
 }: RecipeSortBarProps) => {
   // 기한을 넣어 둔 재료가 하나도 없을 때 내냉장고로 보내 주려고 쓴다.
   const navigate = useNavigate();
@@ -626,7 +635,7 @@ const RecipeSortBar = ({
   // 접게 했었는데 평소 화면에서도 접혀 버려 되돌렸다.
   const [tempMatchRange, setTempMatchRange] = useState<[number, number]>(matchRange); // 임시 매칭도 범위
   const [expiryIngredientMode, setExpiryIngredientMode] = useState<'and'|'or'>(() => {
-    const saved = localStorage.getItem('recipe_sortbar_state_fridge');
+    const saved = persist ? localStorage.getItem('recipe_sortbar_state_fridge') : null;
     if (saved) {
       try {
         const state = JSON.parse(saved);
@@ -770,10 +779,15 @@ const RecipeSortBar = ({
 
   // localStorage 저장
   useEffect(() => {
+    if (!persist) return;
     localStorage.setItem('recipe_sortbar_state_fridge', JSON.stringify({
       sortType, matchRange, maxLack, appliedExpiryIngredients, expiryIngredientMode
     }));
-  }, [sortType, matchRange, maxLack, appliedExpiryIngredients, expiryIngredientMode]);
+  }, [persist, sortType, matchRange, maxLack, appliedExpiryIngredients, expiryIngredientMode]);
+
+  useEffect(() => {
+    onExpiryModeChange?.(expiryIngredientMode);
+  }, [expiryIngredientMode, onExpiryModeChange]);
 
   // 드롭다운 외부 클릭 감지
   useEffect(() => {
