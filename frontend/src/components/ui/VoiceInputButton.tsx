@@ -31,6 +31,18 @@ const join = (base: string, said: string) => [base.trim(), said.trim()].filter(B
 const WAIT_START_MS = 5000;
 const WAIT_START_PROMPT_MS = 25000;
 
+/**
+ * 듣는 동안 보이는 **음성 파형**(2026-12-18 사용자: 쿡 AI·식단 짜기·쿡 코치 마이크가 같은 모양이어야 한다).
+ * 이 부품을 세 곳이 함께 쓰므로 여기 한 곳에서 맞춘다. 실제 소리 크기를 재는 게 아니라 「듣고 있다」를 보여 주는 움직임이다 —
+ * 소리 크기를 재려면 마이크를 한 번 더 열어야 하는데, 음성 인식과 겹치면 폰에서 인식이 끊긴다.
+ */
+const WAVE_BARS = [0.45, 0.7, 1, 0.6, 0.85, 0.5, 0.95, 0.65, 0.4];
+const WAVE_CSS = `
+@keyframes cm-wave { 0%, 100% { transform: scaleY(.28); } 50% { transform: scaleY(1); } }
+.cm-wave i { display: block; width: 3px; border-radius: 2px; background: currentColor; transform-origin: center; animation: cm-wave 0.9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .cm-wave i { animation: none; transform: scaleY(.7); } }
+`;
+
 const VoiceInputButton: React.FC<{
   /** 지금 입력창에 들어 있는 글자. 듣기 시작할 때의 값 뒤에 들은 말을 이어 붙인다. */
   value: string;
@@ -188,41 +200,57 @@ const VoiceInputButton: React.FC<{
   startRef.current = start;
 
   return (
-    <button
-      type="button"
-      onClick={() => {
-        if (!listening) { start(); return; }
-        // 앱: 마지막 말을 마저 받고 꺼진다(onEnd). 웹: 바로 끈다.
-        if (native) sessionRef.current?.stop();
-        else stop();
-      }}
-      disabled={disabled}
-      aria-pressed={listening}
-      aria-label={listening ? '듣는 중이에요. 누르면 멈춰요' : '말로 입력하기'}
-      style={{
-        flex: 'none', width: size, height: size, borderRadius: size / 2, padding: 0,
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        // 듣는 동안은 앱의 AI 아이콘과 같은 검정+노랑으로 켜진 걸 알린다(어두운 바탕에서는 노란 바탕+검정 아이콘).
-        border: dark
-          ? (listening ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.12)')
-          : (listening ? '1px solid #1A1A1E' : '1px solid var(--line-200)'),
-        background: dark
-          ? (listening ? '#FFFFFF' : '#2B2B31')
-          : (listening ? '#1A1A1E' : 'var(--surface)'),
-        color: dark
-          ? (listening ? '#1A1A1E' : '#FFFFFF')
-          : (listening ? '#FFD600' : 'var(--ink-700)'),
-        boxShadow: listening ? (dark ? '0 0 0 3px rgba(255,255,255,.35)' : '0 0 0 3px rgba(255,214,0,.45)') : 'none',
-        cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1,
-        transition: 'background .15s ease, color .15s ease, box-shadow .15s ease',
-      }}
-    >
-      <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none" aria-hidden="true"
-           stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="9" y="3" width="6" height="11" rx="3" />
-        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
-      </svg>
-    </button>
+    <>
+      <style>{WAVE_CSS}</style>
+      <button
+        type="button"
+        onClick={() => {
+          if (!listening) { start(); return; }
+          // 앱: 마지막 말을 마저 받고 꺼진다(onEnd). 웹: 바로 끈다.
+          if (native) sessionRef.current?.stop();
+          else stop();
+        }}
+        disabled={disabled}
+        aria-pressed={listening}
+        aria-label={listening ? '듣는 중이에요. 누르면 멈춰요' : '말로 입력하기'}
+        style={{
+          flex: 'none', height: size, borderRadius: size / 2, padding: listening ? '0 14px 0 12px' : 0,
+          width: listening ? 'auto' : size, minWidth: size,
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          // 듣는 동안은 앱의 AI 아이콘과 같은 검정+노랑으로 켜진 걸 알린다(어두운 바탕에서는 흰 바탕+검정).
+          border: dark
+            ? (listening ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.12)')
+            : (listening ? '1px solid #1A1A1E' : '1px solid var(--line-200)'),
+          background: dark
+            ? (listening ? '#FFFFFF' : '#2B2B31')
+            : (listening ? '#1A1A1E' : 'var(--surface)'),
+          color: dark
+            ? (listening ? '#1A1A1E' : '#FFFFFF')
+            : (listening ? '#FFD600' : 'var(--ink-700)'),
+          boxShadow: listening ? (dark ? '0 0 0 3px rgba(255,255,255,.35)' : '0 0 0 3px rgba(255,214,0,.45)') : 'none',
+          cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1,
+          transition: 'background .15s ease, color .15s ease, box-shadow .15s ease',
+        }}
+      >
+        {listening ? (
+          <>
+            {/* ■ 정지 — 누르면 멈춘다는 것을 글자 없이 말한다 */}
+            <span aria-hidden="true" style={{ width: 11, height: 11, borderRadius: 3, background: 'currentColor', flex: 'none' }} />
+            <span className="cm-wave" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: Math.round(size * 0.5) }}>
+              {WAVE_BARS.map((h, i) => (
+                <i key={i} style={{ height: Math.round(size * 0.5 * h), animationDelay: `${(i % 5) * 0.12}s`, animationDuration: `${0.75 + (i % 4) * 0.12}s` }} />
+              ))}
+            </span>
+          </>
+        ) : (
+          <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none" aria-hidden="true"
+               stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+          </svg>
+        )}
+      </button>
+    </>
   );
 };
 
