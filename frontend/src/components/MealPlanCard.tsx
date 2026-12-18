@@ -184,7 +184,7 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
               <span style={{ minWidth: 0, flex: 1 }}>
                 <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
                 <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 15, fontWeight: 700, color: C.g900, lineHeight: 1.3, marginTop: 1, wordBreak: 'keep-all' }}>{r.title}</span>
-                {r.why && <span style={{ display: 'block', fontSize: 12.5, color: C.g500, marginTop: 2, lineHeight: 1.4 }}><InlineBold text={r.why} /></span>}
+                {r.why && <span style={{ display: 'block', fontSize: 12.5, color: C.g500, marginTop: 2, lineHeight: 1.4, wordBreak: 'keep-all' }}><InlineBold text={r.why} /></span>}
               </span>
             </div>
           ))}
