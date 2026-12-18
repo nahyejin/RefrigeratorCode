@@ -842,11 +842,9 @@ def get_filtered_recipes():
             where_clauses.append(f"({' OR '.join(expiry_conditions)})")
 
     # 인기순은 "게시일 대비 반응 속도"로 줄을 세운다 (아래 order_by 참고).
-    # 게시일이 없으면 그 계산 자체가 안 되므로, 인기순을 고른 동안은 그런
-    # 레시피를 아예 뺀다(뒤로 보내지 않는다 — 실사용자 확인: "빼는 게 맞다").
-    # 전체 42,000여 건 중 약 8% 가 게시일이 없다.
-    if sort_by == 'popular':
-        where_clauses.append("post_time IS NOT NULL")
+    # 게시일이 없으면 그 점수를 못 매기는데(전체의 약 7%), 예전엔 인기순을 고른 동안 그런 레시피를 아예 뺐다(2026-09-13 「빼는 게 맞다」).
+    # 그러면 **정렬만 바꿨는데 결과 범위가 달라진다**(47,640건 → 44,451건). 정렬은 줄만 세우고 범위는 같아야 한다는 사용자 지적(2026-12-19)에 따라
+    # 이제 뺀 게 아니라 **맨 뒤에 둔다**(점수가 NULL 이면 DESC 정렬에서 저절로 맨 뒤).
 
     where_sql = " AND ".join(where_clauses) if where_clauses else "1=1"
 
@@ -1058,7 +1056,7 @@ def get_filtered_recipes():
         # 맞춘다 — 앱 안에서 "인기" 의 기준이 두 가지면 안 된다.
         order_by = (
             "(1.0*COALESCE(likes,0) + 2.0*COALESCE(comments,0) + 0.5*COALESCE(hits,0)) "
-            "/ GREATEST(DATEDIFF(collected_at, post_time), 1) DESC"
+            "/ GREATEST(DATEDIFF(collected_at, post_time), 1) DESC, recipes.id DESC"
         )
     else:
         order_by = "post_time DESC"
