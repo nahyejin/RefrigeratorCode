@@ -96,7 +96,15 @@ const ChatRecipeList: React.FC<{
               <div className="flex-shrink-0" style={{ width: 62, height: 62, borderRadius: 12, background: '#ECECEF' }} />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate" style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>{r.title}</p>
+              {/* 제목은 두 줄까지 보여 준다 — 한 줄로 자르면 긴 제목은 무슨 요리인지 알 수 없다(2026-12-19 사용자). */}
+              <p
+                style={{
+                  fontSize: 15, fontWeight: 800, color: 'var(--ink-900)', lineHeight: 1.3, wordBreak: 'keep-all',
+                  display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                }}
+              >
+                {r.title}
+              </p>
               {r.reason && <p className="truncate" style={{ fontSize: 12.5, color: 'var(--ink-500)', marginTop: 1 }}>{r.reason}</p>}
               <span
                 className="inline-flex items-center"
