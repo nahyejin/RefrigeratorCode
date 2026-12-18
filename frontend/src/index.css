@@ -705,6 +705,9 @@ div[style*="overflow"]:not([style*="layout: horizontal"]):not([style*="overflow-
   scrollbar-width: thin;
   scrollbar-color: #D2D2D8 transparent;
 }
+/* 쿡 AI 입력창 위 추천 질문 칩 줄 — 옆으로 밀리되 스크롤바는 숨김 */
+.ai-suggest-row::-webkit-scrollbar { display: none; }
+
 .ai-chat-scroll::-webkit-scrollbar {
   width: 6px;
 }

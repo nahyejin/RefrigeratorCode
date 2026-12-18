@@ -43,12 +43,17 @@ const CAPABILITIES: { key: string; title: string; hint: string; Icon: React.FC<{
   { key: 'plan', title: '식단 짜기', hint: '일주일 식단 짜 줘', Icon: CalendarCheckIcon },
 ];
 
-/** 요리와 상관없는 질문에 거절 답과 함께 붙는 시작 칩. 누르면 예시 문장을 입력칸에 채운다(보내는 건 직접 — 크레딧이 든다). */
-const STARTERS: { title: string; text: string }[] = [
-  { title: '요리 찾기', text: '안 매운 두부 요리 알려 줘' },
-  { title: '냉장고 정리', text: '두부랑 계란 넣어 줘' },
-  { title: '식단 짜기', text: '일주일 식단 짜 줘' },
+/**
+ * 입력창 위 **추천 질문 칩**(2026-12-18 사용자: 「질문마다 추천 질문이 계속 하단에 나오게 — 처음 들어왔을 때도, 대화를 이어갈 때도」).
+ * 누르면 그 말을 바로 보낸다(크레딧은 직접 쓴 질문과 같다). 서버가 방금 답에 맞춰 준 `follow_ups` 가 있으면 그것을, 없으면 아래 기본 칩을 쓴다.
+ */
+const START_QUESTIONS = [
+  '안 매운 두부 요리 알려 줘',
+  '유통기한 임박한 재료로 뭐 해 먹지?',
+  '일주일 식단 짜 줘',
+  '두부랑 계란 넣어 줘',
 ];
+const FOLLOW_UP_FALLBACK = ['다른 요리도 보여 줘', '더 간단한 걸로 골라 줘', '국물 있는 걸로 보여 줘'];
 
 const iconButtonStyle: React.CSSProperties = {
   width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
@@ -122,6 +127,8 @@ type ChatMessage = {
   /** 쿡 코치 프롬프트로 답한 요리 한 건(「이 요리 열기」)과 이어 물을 만한 질문. 레시피 서랍을 열지 않고 채팅 안에서 답한다. */
   askRecipe?: { id: number; title: string; link: string };
   nextQuestions?: string[];
+  /** 서버가 방금 답에 맞춰 준 추천 질문(하단 칩). */
+  followUps?: string[];
   /** 같은 조건으로 냉장고요리 화면을 열 때 넘기는 검색 조건(이번에 서버가 쓴 것). */
   searchCond?: { keywords: string[]; include: string[]; exclude: string[]; expiry?: string[] };
   /** 요리·앱과 상관없는 질문이었다(크레딧은 서버가 돌려줬다) — 시작 버튼을 붙인다. */
@@ -433,12 +440,6 @@ const RecipeChatWidget: React.FC = () => {
 
   if (hideOnAuth) return null;
 
-  /** 시작 칩: 예시 문장을 입력칸에 채워 고쳐서 보내게 한다. */
-  const startWith = (st: { text?: string }) => {
-    setInput(st.text || '');
-    setTimeout(() => inputRef.current?.focus(), 0);
-  };
-
   const startNewThread = () => {
     setThreadId(createThreadId());
     setMessages([]);
@@ -572,6 +573,7 @@ const RecipeChatWidget: React.FC = () => {
           planCard,
           askRecipe: data.intent === 'recipe_ask' && data.ask_recipe ? data.ask_recipe : undefined,
           nextQuestions: data.intent === 'recipe_ask' && Array.isArray(data.next) ? data.next.slice(0, 2) : undefined,
+          followUps: Array.isArray(data.follow_ups) ? data.follow_ups.map(String).slice(0, 3) : undefined,
           offTopic: data.off_topic === true,
           searchCond: Array.isArray(data.recipes) && data.recipes.length > 0
             ? {
@@ -626,6 +628,14 @@ const RecipeChatWidget: React.FC = () => {
     ? '쿡 AI'
     : titleOfMessages(messages, 20);
   const keyboardOpen = !!viewportInfo && viewportInfo.keyboardInset > 60;
+  // 입력창 위 추천 질문: 처음엔 시작 질문, 이어갈 땐 방금 답에 맞춘 다음 질문(서버가 못 줬으면 기본 칩).
+  const lastMsg = messages[messages.length - 1];
+  const suggestions: string[] = !lastMsg || lastMsg.role !== 'assistant' || lastMsg.failed || lastMsg.offTopic
+    ? START_QUESTIONS
+    : (lastMsg.nextQuestions?.length ? lastMsg.nextQuestions
+      : lastMsg.followUps?.length ? lastMsg.followUps
+      : lastMsg.recipes && lastMsg.recipes.length > 0 ? FOLLOW_UP_FALLBACK : START_QUESTIONS);
+  const suggestionsBusy = loading || !!lastMsg?.typing;
   // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
   // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.
   const panelBottom = keyboardOpen ? viewportInfo!.keyboardInset : navHeight;
@@ -762,21 +772,6 @@ const RecipeChatWidget: React.FC = () => {
                         {msg.askRecipe.title} 열기 ›
                       </button>
                     )}
-                    {!msg.typing && index === messages.length - 1 && !loading && msg.nextQuestions && msg.nextQuestions.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        {msg.nextQuestions.map((q) => (
-                          <button
-                            key={q}
-                            type="button"
-                            className="text-xs px-3 py-2 rounded-full bg-gray-100 text-gray-700"
-                            style={{ border: 'none', cursor: 'pointer' }}
-                            onClick={() => void sendMessage(q)}
-                          >
-                            {q}
-                          </button>
-                        ))}
-                      </div>
-                    )}
                     {!msg.typing && msg.planCard && (
                       <MealPlanCard
                         state={msg.planCard}
@@ -810,22 +805,6 @@ const RecipeChatWidget: React.FC = () => {
                         }}
                         onMoreInList={msg.searchCond ? () => navigate('/recipe-list', { state: { chatSearch: msg.searchCond } }) : undefined}
                       />
-                    )}
-                    {/* 요리와 상관없는 질문 — 거절만 하고 막다른 길로 끝내지 않는다(시작 버튼 세 개). */}
-                    {!msg.typing && msg.offTopic && (
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        {STARTERS.map((st) => (
-                          <button
-                            key={st.title}
-                            type="button"
-                            className="text-xs px-3 py-2 rounded-full bg-gray-100 text-gray-700"
-                            style={{ border: 'none', cursor: 'pointer' }}
-                            onClick={() => startWith(st)}
-                          >
-                            {st.title}
-                          </button>
-                        ))}
-                      </div>
                     )}
                     {/* 맨 아래 「왜 이렇게 골랐나」 — 서버가 실제로 쓴 조건 그대로(후보 몇 개 → 몇 개). 접어 두고 필요할 때만 편다. */}
                     {!msg.typing && msg.basis && msg.basis.picked > 0 && (
@@ -883,6 +862,32 @@ const RecipeChatWidget: React.FC = () => {
             {/* 남은 양과 **이번에 얼마 나가는지**를 보내기 직전 자리에 둔다.
                 머리말에도 있지만 거기는 폭이 좁아 값을 못 적는다. 누르기
                 직전이 알아야 할 때다. */}
+            {!keyboardOpen && (
+              <div
+                aria-label="추천 질문"
+                className="ai-suggest-row"
+                style={{
+                  display: 'flex', gap: 8, overflowX: 'auto', padding: '8px 12px 2px', background: '#F5F5F7',
+                  opacity: suggestionsBusy ? 0.45 : 1, pointerEvents: suggestionsBusy ? 'none' : 'auto',
+                  transition: 'opacity .15s ease', scrollbarWidth: 'none',
+                }}
+              >
+                {suggestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void sendMessage(q)}
+                    style={{
+                      flex: 'none', height: 34, padding: '0 13px', borderRadius: 17, whiteSpace: 'nowrap',
+                      background: '#FFFFFF', border: '1px solid var(--line-300)', color: 'var(--ink-700)',
+                      fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                    }}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
             <div style={{ padding: '6px 12px 0', background: '#F5F5F7' }}>
               <UsageLine style={{ justifyContent: 'center' }} cost={chatCost} asks />
             </div>

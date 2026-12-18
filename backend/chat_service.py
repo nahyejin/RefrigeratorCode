@@ -731,6 +731,7 @@ reply 문장에서 냉장고 재료를 구체적인 이름으로 언급할 때�
   "fridge_remove": ["뺄 재료 이름"],
   "recipe_acts": [{{"action": "done | undone | record | unrecord | favorite | unfavorite | plan | unplan", "title": "요리 이름 또는 빈 문자열", "ref": 0, "date": "YYYY-MM-DD 또는 빈 문자열"}}],
   "ask_recipe": {{"ref": 0, "title": ""}},
+  "follow_ups": ["사용자가 이어서 누를 만한 다음 질문 2~3개. 사용자가 그대로 보낼 말투의 짧은 구어체(18자 이내, 예: 더 간단한 걸로 보여 줘 / 국물 있는 걸로 / 두부 대신 닭가슴살은?). 방금 답과 냉장고 재료에 맞는 것으로, 방금 한 질문을 되풀이하지 마라. 요리·앱과 상관없는 질문(intent other)이면 빈 배열"],
   "thread_title": "이 대화의 제목. 8~14자 명사구로 주제만 요약(예: 두부 요리 찾기, 감자조림 간 줄이기, 냉장고 재료 넣기). 질문을 그대로 베끼지 말고, 인사말·존댓말·물음표 없이.",
   "intent": "recipe | cooking | app | fridge | recipe_act | recipe_ask | other 중 하나",
   "topic": "intent가 app일 때만. {topics} 중 하나, 없으면 빈 문자열"
@@ -1597,6 +1598,16 @@ def handle_chat(get_db, filter_search=None):
             if isinstance(extracted.get('reply'), str) and extracted['reply'].strip():
                 parsed['reply'] = extracted['reply'].strip()
                 parsed['reply_from_llm'] = True
+            _fu = extracted.get('follow_ups')
+            if isinstance(_fu, list):
+                # 하단 추천 질문 칩. 문장이 길거나 겹치면 버린다(칩 한 줄에 서너 개가 들어가야 한다).
+                _seen, _clean = set(), []
+                for _q in _fu:
+                    _q = _q.strip().rstrip('.。') if isinstance(_q, str) else ''
+                    if _q and len(_q) <= 24 and _q not in _seen:
+                        _seen.add(_q)
+                        _clean.append(_q)
+                parsed['follow_ups'] = _clean[:3]
             if isinstance(extracted.get('thread_title'), str):
                 # 대화 목록·머리줄에 쓰는 짧은 제목. 길거나 문장이면 앱이 첫 질문으로 대신한다.
                 _tt = re.sub(r'[\s?？!！.。]+$', '', extracted['thread_title'].strip())
@@ -1895,6 +1906,7 @@ def handle_chat(get_db, filter_search=None):
         'next': ask_result['next'] if ask_result else [],
         'help_title': parsed.get('help_title') or '',
         'thread_title': parsed.get('thread_title') or '',
+        'follow_ups': [] if off_topic else (parsed.get('follow_ups') or []),
         'action': parsed.get('action') or None,
         'provider': provider,
         'usage': usage,
