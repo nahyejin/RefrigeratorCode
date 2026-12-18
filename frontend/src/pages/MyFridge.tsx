@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import DefaultIngredientsDialog from '../components/DefaultIngredientsDialog';
 import { GUEST_SAVE_LIMIT, isSeedIngredientId, openLoginGate } from '../utils/loginGate';
+import { FRIDGE_CHANGED_EVENT } from '../utils/fridgeTool';
 import GuideOverlay from '../components/GuideOverlay';
 import CoupangDynamicBanner from '../components/CoupangDynamicBanner';
 import CameraCaptureSheet, { type CaptureMode } from '../components/CameraCaptureSheet';
@@ -1143,6 +1144,31 @@ const MyFridge: React.FC = () => {
       window.removeEventListener('focus', refreshOnResume);
     };
   }, [isLoggedIn, user?.id, loading, isSaving, hasChanges]);
+
+  // 쿡 AI(채팅)가 이 화면 위에서 재료를 넣거나 뺐을 때(2026-12-18). 이 화면은 자기 상태를 들고 있어서, 모르는 채로 두면 다음 자동 저장이
+  // 옛 목록으로 방금 바뀐 것을 되돌린다. 로그인했으면 서버 목록을, 비회원이면 기기 목록을 다시 읽어 맞춘다.
+  React.useEffect(() => {
+    const onExternalChange = async () => {
+      if (loading) return;
+      let data: { frozen: Ingredient[]; fridge: Ingredient[]; room: Ingredient[] } | null = null;
+      if (isLoggedIn && user?.id) {
+        data = await loadIngredientsFromDB();
+      } else {
+        try {
+          const raw = JSON.parse(localStorage.getItem('myfridge_ingredients') || 'null');
+          if (raw) data = { frozen: raw.frozen || [], fridge: raw.fridge || [], room: raw.room || [] };
+        } catch { /* 깨졌으면 그대로 둔다 */ }
+      }
+      if (!data) return;
+      localEditPendingRef.current = false;
+      setFrozen(data.frozen);
+      setFridge(data.fridge);
+      setRoom(data.room);
+      lastSavedDataRef.current = { frozen: [...data.frozen], fridge: [...data.fridge], room: [...data.room] };
+    };
+    window.addEventListener(FRIDGE_CHANGED_EVENT, onExternalChange);
+    return () => window.removeEventListener(FRIDGE_CHANGED_EVENT, onExternalChange);
+  }, [isLoggedIn, user?.id, loading]);
 
   React.useEffect(() => {
     let isMounted = true; // 컴포넌트가 마운트되어 있는지 추적

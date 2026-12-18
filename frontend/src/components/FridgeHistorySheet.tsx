@@ -117,10 +117,10 @@ function headline(l: Line): string {
     if (l.action === 'remove') return `식구 그룹 정리로 ${what} 뺌`;
   }
   if (l.action === 'add') {
-    const how = l.source === 'photo' ? '사진으로 ' : l.source === 'shopping' ? '장보기에서 ' : '';
+    const how = l.source === 'photo' ? '사진으로 ' : l.source === 'shopping' ? '장보기에서 ' : l.source === 'ai' ? '쿡 AI로 ' : '';
     return `${how}${what} 담음`;
   }
-  if (l.action === 'remove') return l.source === 'cooked' ? `요리하고 ${what} 다 씀` : `${what} 뺌`;
+  if (l.action === 'remove') return l.source === 'cooked' ? `요리하고 ${what} 다 씀` : l.source === 'ai' ? `쿡 AI로 ${what} 뺌` : `${what} 뺌`;
   if (l.action === 'move') return `${what} 옮김`;
   return `${what} 날짜 바꿈`;
 }

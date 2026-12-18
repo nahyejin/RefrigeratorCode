@@ -14,6 +14,8 @@ import { getProxiedImageUrl } from '../utils/imageUtils';
 import { useCloseOnBack } from '../utils/closeOnBack';
 import { openCookMode, subscribeCookMode } from '../utils/cookMode';
 import { getPageContext } from '../utils/pageContext';
+import FridgeChangeCard, { type FridgeCardState } from './FridgeChangeCard';
+import { proposeFridgeChanges } from '../utils/fridgeTool';
 
 const API_BASE_URL =
   (import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
@@ -66,7 +68,9 @@ type ChatMessage = {
    * 앱을 어떻게 쓰는지 묻기도 한다. 다 레시피 검색으로 받으면 엉뚱한 목록이
    * 뜨고, 두어 번 헛물을 켠 사람은 다시 안 연다.
    */
-  intent?: 'recipe' | 'cooking' | 'app' | 'other';
+  intent?: 'recipe' | 'cooking' | 'app' | 'fridge' | 'other';
+  /** 「두부 넣어 줘」 같은 냉장고 바꾸기 제안의 확인 카드. 사용자가 누르기 전에는 아무것도 바뀌지 않는다. */
+  fridgeCard?: FridgeCardState;
   /** 앱 사용법 답에 붙는 제목과, 그 화면으로 바로 가는 버튼. */
   helpTitle?: string;
   action?: { path: string; label: string } | null;
@@ -400,7 +404,10 @@ const RecipeChatWidget: React.FC = () => {
 
   const openThread = (thread: ChatThread) => {
     setThreadId(thread.id);
-    setMessages(thread.messages);
+    // 예전 대화의 확인 카드는 그새 냉장고가 달라졌을 수 있다 — 누르지 않은 것은 만료로 바꿔 다시 누를 수 없게 한다.
+    setMessages(thread.messages.map((m) => (
+      m.fridgeCard?.phase === 'pending' ? { ...m, fridgeCard: { ...m.fridgeCard, phase: 'expired' as const } } : m
+    )));
     setError('');
     setView('chat');
   };
@@ -463,12 +470,21 @@ const RecipeChatWidget: React.FC = () => {
         }
         throw new Error(data.error || '채팅 요청에 실패했습니다.');
       }
+      // 냉장고 넣기·빼기 제안이면 앱의 재료 사전·보관 기간으로 카드 모양을 만든다(아무것도 바꾸지 않는다).
+      let fridgeCard: FridgeCardState | undefined;
+      if (data.intent === 'fridge' && data.fridge_changes) {
+        try {
+          const proposal = await proposeFridgeChanges(data.fridge_changes);
+          if (proposal.adds.length || proposal.removes.length) fridgeCard = { proposal, phase: 'pending' };
+        } catch { /* 카드를 못 만들면 말풍선 문구만 보인다 */ }
+      }
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
           content: '',
           fullContent: data.reply || '레시피를 찾아봤어요.',
+          fridgeCard,
           typing: true,
           recipes: Array.isArray(data.recipes) ? data.recipes : [],
           basis: data.basis || null,
@@ -724,6 +740,13 @@ const RecipeChatWidget: React.FC = () => {
                       >
                         {msg.action.label} ›
                       </button>
+                    )}
+                    {!msg.typing && msg.fridgeCard && (
+                      <FridgeChangeCard
+                        state={msg.fridgeCard}
+                        onChange={(next) => setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, fridgeCard: next } : m)))}
+                        onOpenFridge={() => { setOpen(false); navigate('/my-fridge'); }}
+                      />
                     )}
                     {!msg.typing && msg.recipes && msg.recipes.length > 0 && (
                       <div className="mt-2 space-y-2">
