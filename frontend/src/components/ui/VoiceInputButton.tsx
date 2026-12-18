@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { hasNativeDictation, isNativeApp, startDictation, type DictationSession } from '../../utils/dictation';
+import { isPWAInstalled } from '../../utils/pwa';
 
 /**
  * 말로 입력하는 마이크 버튼. 눌러서 켜고, 다시 누르면 멈춘다.
@@ -30,6 +31,16 @@ const join = (base: string, said: string) => [base.trim(), said.trim()].filter(B
 /** 시작 신호를 기다리는 시간. 마이크 허용창이 떠 있으면 사람이 고르는 시간을 더 준다. */
 const WAIT_START_MS = 5000;
 const WAIT_START_PROMPT_MS = 25000;
+
+/**
+ * 아이폰의 홈 화면 웹앱(2026-12-19 사용자 보고): 마이크를 켤 때마다 허용창이 다시 뜨고, 권한 조회(`permissions.query`)는
+ * 「이미 허용」이라고 답하면서도 창을 또 띄운다. 그래서 5초만 기다리면 사용자가 허용창을 누르기 전에
+ * 「이 화면에서는 음성 입력이 안 돼요」가 먼저 나왔다. 이 환경에서는 허용창이 떠 있을 수 있다고 보고 오래 기다린다.
+ */
+const maybeAsksEveryTime = (): boolean =>
+  typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent) && (() => {
+    try { return isPWAInstalled(); } catch { return false; }
+  })();
 
 /**
  * 듣는 동안 보이는 **음성 파형**(2026-12-18 사용자: 쿡 AI·식단 짜기·쿡 코치 마이크가 같은 모양이어야 한다).
@@ -156,6 +167,7 @@ const VoiceInputButton: React.FC<{
   const start = () => {
     if (native) { startNative(); return; }
     if (recRef.current) stop();
+    onError?.(''); // 지난번 안내 문구가 남아 있으면 지운다(다시 눌렀는데 옛 오류가 그대로 보이던 문제)
     const rec = new Recognition();
     rec.lang = 'ko-KR';
     rec.interimResults = true;
@@ -216,7 +228,7 @@ const VoiceInputButton: React.FC<{
         if (recRef.current !== rec) return;
         stop();
         onError?.('이 화면에서는 음성 입력이 안 돼요. 크롬이나 사파리에서 열거나 글자로 적어 주세요.');
-      }, state === 'prompt' ? WAIT_START_PROMPT_MS : WAIT_START_MS);
+      }, state === 'prompt' || maybeAsksEveryTime() ? WAIT_START_PROMPT_MS : WAIT_START_MS);
     })();
   };
   startRef.current = start;
