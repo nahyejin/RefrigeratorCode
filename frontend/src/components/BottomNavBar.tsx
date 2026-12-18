@@ -9,7 +9,6 @@ import popularityWhite from '../assets/navigator_popularity_white.png';
 import popularityBlack from '../assets/navigator_popularity_black.png';
 import mypageWhite from '../assets/navigator_mypage_white.png';
 import mypageBlack from '../assets/navigator_mypage_black.png';
-import { UtensilsIcon } from './ui/Icons';
 
 // 요리 캘린더는 PNG 아이콘 세트가 없어 인라인 SVG로 그린다.
 // 다른 탭 PNG(navigator_popularity_black/white.png 등)를 직접 열어서 비교해
@@ -43,6 +42,22 @@ const CalendarNavIcon: React.FC<{ active: boolean }> = ({ active }) =>
     </svg>
   );
 
+// 쿡 AI 탭 아이콘(포크·나이프). 다른 탭과 같은 규칙: 비활성은 얇은 선, 활성은 **같은 모양의 속을 채운다**
+// (굵은 테두리로 바꾸면 다른 탭보다 진해 보인다는 지적을 받았다, 2026-12-18).
+const COOK_AI_FORK = 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2';
+const COOK_AI_KNIFE = 'M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7';
+const CookAINavIcon: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg
+    width="22" height="22" viewBox="0 0 24 24"
+    fill={active ? '#1A1A1E' : 'none'} stroke="#1A1A1E" strokeWidth={active ? 1.6 : 1.1}
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden
+  >
+    <path d={COOK_AI_FORK} />
+    <path d="M7 2v20" />
+    <path d={COOK_AI_KNIFE} />
+  </svg>
+);
+
 /**
  * 냉장고요리를 **지금 미리 받고 있는지**.
  *
@@ -74,12 +89,9 @@ const NAVIGATION_ITEMS = [
   },
   {
     // 쿡 AI — 말로 시키는 탭(2026-12-18). 이름이 AI 라 아이콘에 AI 배지는 따로 안 단다.
-    // 다른 탭과 같은 규칙: 비활성은 얇은 선, 활성은 굵게.
     key: 'cook-ai',
     label: '쿡 AI',
-    renderIcon: (active: boolean) => (
-      <UtensilsIcon size={22} strokeWidth={active ? 2.4 : 1.1} style={{ color: '#1A1A1E' }} />
-    ),
+    renderIcon: (active: boolean) => <CookAINavIcon active={active} />,
     path: '/cook-ai'
   },
   {

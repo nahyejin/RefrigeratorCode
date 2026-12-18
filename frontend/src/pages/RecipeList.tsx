@@ -699,7 +699,7 @@ const RecipeList: React.FC = () => {
    * 아래 저장 복원 effect 가 먼저 돌아 조건을 기본값으로 비운 **다음에** 걸려야 해서 한 박자 늦춘다.
    */
   useEffect(() => {
-    const cs = (location.state as { chatSearch?: { keywords?: string[]; include?: string[]; exclude?: string[] } } | null)?.chatSearch;
+    const cs = (location.state as { chatSearch?: { keywords?: string[]; include?: string[]; exclude?: string[]; expiry?: string[] } } | null)?.chatSearch;
     if (!cs) return;
     const t = setTimeout(() => {
       const keyword = (cs.keywords || []).slice(0, 3).join(' ').trim();
@@ -708,6 +708,11 @@ const RecipeList: React.FC = () => {
       setIncludeKeyword(keyword);
       setIncludeIngredients((cs.include || []).slice(0, 8));
       setExcludeIngredients((cs.exclude || []).slice(0, 8));
+      // 임박 재료는 「임박 재료」 설정 칸으로(정렬도 임박순). 그새 없어진 재료는 뺀다.
+      const fridge = getMyIngredients();
+      const wantExpiry = (cs.expiry || []).filter((n) => fridge.includes(n)).slice(0, 5);
+      setAppliedExpiryIngredients(wantExpiry);
+      if (wantExpiry.length > 0) setSortType('expiry');
       // 새로고침·뒤로가기로 다시 걸리지 않게 이동 기록에서 지운다.
       try { window.history.replaceState({ ...window.history.state, usr: null }, ''); } catch { /* 무시 */ }
     }, 0);

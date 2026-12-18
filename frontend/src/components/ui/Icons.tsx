@@ -78,3 +78,48 @@ export const SparklesIcon: React.FC<IconProps> = (p) => (
     <path d="M5 18H3" />
   </Svg>
 );
+
+/** 돋보기(search) — 요리 찾기 */
+export const SearchIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="m21 21-4.34-4.34" />
+    <circle cx="11" cy="11" r="8" />
+  </Svg>
+);
+
+/** 냉장고(refrigerator) — 냉장고 정리 */
+export const RefrigeratorIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M5 6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
+    <path d="M5 10h14" />
+    <path d="M15 7v6" />
+  </Svg>
+);
+
+/** 왼쪽 정렬 줄(align-left) — 대화 목록 열기 */
+export const MenuIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M21 6H3" />
+    <path d="M15 12H3" />
+    <path d="M17 18H3" />
+  </Svg>
+);
+
+/** 연필 달린 네모(square-pen) — 새 대화 */
+export const SquarePenIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+    <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
+  </Svg>
+);
+
+/** 휴지통(trash-2) — 대화 지우기 */
+export const TrashIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    <path d="M3 6h18" />
+    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </Svg>
+);

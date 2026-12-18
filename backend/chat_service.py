@@ -452,6 +452,8 @@ def _basis(considered, picked, parsed, matched_names, page_context, reranked=Fal
         lines.append('만들 수 있는 정도(매칭률)가 높은 순으로 정렬했어요')
     if parsed.get('include_ingredients'):
         lines.append('꼭 넣을 재료: ' + ', '.join(parsed['include_ingredients'][:5]))
+    if parsed.get('expiry_ingredients'):
+        lines.append('임박 재료로 지정: ' + ', '.join(parsed['expiry_ingredients'][:3]))
     if parsed.get('exclude_ingredients'):
         lines.append('뺀 재료: ' + ', '.join(parsed['exclude_ingredients'][:5]))
     if isinstance(page_context, dict) and page_context.get('page') in _PAGE_LABEL:
@@ -678,9 +680,18 @@ DB 검색은 글자가 그대로 들어 있는지만 보기 때문에, 사용자
   - 확실하지 않으면 확실하지 않다고 말해라. 지어내지 마라.
 
 **intent 가 `recipe` 일 때**, reply에서 구체적인 재료·양념·요리 이름을 언급했다면
-keyword_groups나 include_ingredients 중 하나는 **반드시 그 언급한 이름과 실제로 겹쳐야**
-한다. reply에서는 A 얘기를 해놓고 keywords/include_ingredients는 A와 무관한 낱말을
+keyword_groups, include_ingredients, expiry_ingredients 중 하나는 **반드시 그 언급한 이름과 실제로 겹쳐야**
+한다. reply에서는 A 얘기를 해놓고 검색 조건은 A와 무관한 낱말을
 지어내지 마라 — 그러면 화면에 뜨는 레시피가 방금 한 말과 안 맞는 것처럼 보인다.
+
+**검색 조건은 앱의 필터 칸에 그대로 옮겨진다.** 그래서 칸을 구분해서 채워라:
+  - 사용자가 말한 **재료 이름**(두부·무·감자·닭가슴살 …)은 `include_ingredients` 에 넣는다 — 앱의 「꼭 포함할 재료」 칸이다.
+    「두부 요리」「감자 들어간 거」면 두부·감자가 include 다. **keyword_groups 에 재료 이름을 넣지 마라.**
+  - keyword_groups 는 **요리 이름·요리 종류·맛**(김치찌개, 조림, 볶음, 매운)만 담는다 — 앱의 검색창이다.
+  - **유통기한이 임박해서** 고른 재료는 keyword_groups·include_ingredients 에 넣지 말고 `expiry_ingredients` 에 넣는다 —
+    앱의 「임박 재료」 설정 칸이다. 사용자가 「유통기한 임박한 걸로」「곧 상하는 재료 먼저」라고 했거나, 위 「냉장고 재료 상세」에서
+    임박한 재료를 **일부러 우선했을 때만** 쓴다(많아야 3개, 상세 목록에 있는 이름 그대로). 사용자가 특정 재료를 직접 말했으면
+    그 말이 우선이니 비워 둔다.
 
 reply 문장에서 냉장고 재료를 구체적인 이름으로 언급할 때는(예: "감자, 양파로 만들 수 있는
 요리를 찾아볼게요") 아래 "냉장고 재료 상세" 목록만 참고해서 골라라. 이 목록은 오직 reply의
@@ -711,9 +722,10 @@ reply 문장에서 냉장고 재료를 구체적인 이름으로 언급할 때�
 아래 JSON만 출력해라.
 {{
   "reply": "사용자에게 할 말. 2~4문장. 친근한 한국어. **글 모양(중요):** 줄글로 길게 잇지 말고 **짧은 문단을 줄바꿈(JSON 안에서는 \\n)으로 나눠라.** 한 문단은 한두 문장. 문단 사이에는 빈 줄(\\n\\n). 고를 것·단계·이유가 **셋 이상이면 반드시** 줄 앞에 '- ' 말머리를 붙여 한 줄씩 나열해라(둘 이하면 줄바꿈만). 핵심 낱말(재료 이름·요리 종류·수치)은 **굵게**(별표 두 개로 감싸기). 첫 문단에서 **무엇을 찾아 줄지의 핵심 구절**(예: '**칼로리를 낮춘 메뉴**를 찾아드릴게요')도 굵게. 굵게는 짧은 구절로만 — 문장 전체를 감싸지 말고 한 문단에 1~3곳. 굵게 덕분에 훑어만 봐도 요점이 보여야 한다. 제목이 필요하면 '## ' 로 시작하는 한 줄. 표·이모지는 쓰지 마라.  링크/URL 금지. 구체적인 레시피 제목을 단정하지 말 것. 새 검색이면 취향을 반영해 찾아보겠다는 톤, 수정 요청이면 무엇을 바꿔 다시 찾는지 확인해주는 톤. 재료를 이름으로 부를 때는 위 '냉장고 재료 상세' 우선순위 규칙을 따를 것.",
-  "keyword_groups": [["검색 조건 칸. **바깥 배열의 칸은 전부** 글의 제목·재료에 들어 있어야 하고(AND), **한 칸 안의 낱말은 같은 뜻의 다른 표현이라 하나만** 있으면 된다(OR). 칸은 많아야 3개, 칸 안 낱말은 많아야 5개. 예: '매운 두부 요리' -> [[\"두부\"], [\"매운\", \"매콤\", \"얼큰\", \"칼칼\", \"청양고추\"]], '국물 요리' -> [[\"국물\", \"찌개\", \"탕\", \"전골\"]], '김치찌개' -> [[\"김치찌개\", \"김치 찌개\"]]. **제목이나 재료에 실제로 적힐 말만** 넣어라 — 요리 이름·재료·요리 종류(찌개·볶음·구이). '순한·아이가 먹는·다이어트·간단한·든든한' 같은 분위기·상황·부정(안 매운)은 칸에 넣지 마라. 그런 건 다음 단계에서 뜻으로 가린다(칸에 넣으면 글에 그 낱말이 없어 아무것도 안 나온다). 해당 없으면 빈 배열"]],
-  "include_ingredients": ["사용자가 명시적으로 꼭 넣어달라고 한 재료만. 해당 없으면 빈 배열"],
+  "keyword_groups": [["검색 조건 칸. **바깥 배열의 칸은 전부** 글의 제목·재료에 들어 있어야 하고(AND), **한 칸 안의 낱말은 같은 뜻의 다른 표현이라 하나만** 있으면 된다(OR). 칸은 많아야 3개, 칸 안 낱말은 많아야 5개. **재료 이름은 여기 넣지 말고 include_ingredients 에 넣는다.** 예: '매운 두부 요리' -> keyword_groups [[\"매운\", \"매콤\", \"얼큰\", \"칼칼\", \"청양고추\"]] + include_ingredients [\"두부\"], '두부 요리' -> keyword_groups [] + include_ingredients [\"두부\"], '국물 요리' -> [[\"국물\", \"찌개\", \"탕\", \"전골\"]], '김치찌개' -> [[\"김치찌개\", \"김치 찌개\"]]. **제목이나 재료에 실제로 적힐 말만** 넣어라 — 요리 이름·재료·요리 종류(찌개·볶음·구이). '순한·아이가 먹는·다이어트·간단한·든든한' 같은 분위기·상황·부정(안 매운)은 칸에 넣지 마라. 그런 건 다음 단계에서 뜻으로 가린다(칸에 넣으면 글에 그 낱말이 없어 아무것도 안 나온다). 해당 없으면 빈 배열"]],
+  "include_ingredients": ["사용자가 말한 재료 이름(「두부 요리」의 두부)과 꼭 넣어달라고 한 재료. 사용자가 말하지 않은 재료는 넣지 마라. 해당 없으면 빈 배열"],
   "exclude_ingredients": ["빼고 싶은 재료"],
+  "expiry_ingredients": ["유통기한이 임박해서 우선한 냉장고 재료 이름(많아야 3개, 냉장고 재료 상세에 있는 이름 그대로). 해당 없으면 빈 배열"],
   "ignore_fridge": false,
   "fridge_add": [{{"name": "넣을 재료 이름", "storage": "frozen | fridge | room | 빈 문자열"}}],
   "fridge_remove": ["뺄 재료 이름"],
@@ -878,8 +890,57 @@ def _flatten_groups(groups):
     return out
 
 
+# 이름은 재료 사전에 있지만 대화에서는 **요리 이름**으로 쓰이는 말(「카레 먹고 싶어」). 검색어 칸에 그대로 둔다.
+_DISH_LIKE_TERMS = {'밥', '면', '카레', '나물', '국', '죽', '전', '쌈', '김밥', '라면', '국수', '떡'}
+
+
+def _move_ingredient_terms(groups, include, exclude):
+    """검색어 칸에 **재료 이름 하나뿐인 칸**이 있으면 「꼭 포함할 재료」로 옮긴다(2026-12-18).
+
+    앱의 냉장고요리 화면은 재료를 필터의 「꼭 포함할 재료」 칸에 넣는데, AI 가 「두부」「무」를 검색창 낱말로 넣어
+    화면 조건이 다르게 보였다. 프롬프트로 먼저 시키고, 그래도 섞여 오면 여기서 바로잡는다.
+    재료 사전에 **같은 이름으로** 있는 것만 옮기고(「계란말이」→「달걀말이」처럼 이름이 달라지는 요리 이름은 그대로), 사전을 못 읽으면 손대지 않는다.
+    """
+    try:
+        import ingredient_dictionary as _dic
+        table = _dic.get_alias_to_canonical()
+    except Exception:  # noqa: BLE001
+        return groups, include
+    include = list(include or [])
+    have = {_dic.normalize_key(x) for x in include} | {_dic.normalize_key(x) for x in (exclude or [])}
+    kept = []
+    for group in groups or []:
+        terms = [t for t in (group or []) if str(t).strip()]
+        if len(terms) == 1 and len(include) < 8:
+            key = _dic.normalize_key(terms[0])
+            if key and table.get(key) == key and key not in _DISH_LIKE_TERMS:
+                if key not in have:
+                    include.append(str(terms[0]).strip())
+                    have.add(key)
+                continue
+        kept.append(group)
+    return kept, include
+
+
+def _pick_expiry_ingredients(raw, fridge, include=None):
+    """AI 가 말한 임박 재료를 **냉장고에 실제로 있는 이름**으로만 추린다(많아야 3개). 이미 꼭 포함으로 넣은 재료는 뺀다."""
+    if not isinstance(raw, list):
+        return []
+    norm = lambda s: re.sub(r'\s+', '', str(s or ''))  # noqa: E731
+    by_key = {norm(n): n for n in fridge if norm(n)}
+    skip = {norm(x) for x in (include or [])}
+    out = []
+    for name in raw:
+        key = norm(name)
+        if key in by_key and key not in skip and by_key[key] not in out:
+            out.append(by_key[key])
+        if len(out) >= 3:
+            break
+    return out
+
+
 def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingredients,
-                       my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT):
+                       my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None):
     """**냉장고요리와 같은 검색**으로 후보를 모은다(2026-12-18). 규칙은 `app.get_filtered_recipes` 한 곳에 있다 —
     모든 낱말 포함·재료 사전 동의어·비슷한 재료 인정·역색인 매칭률이 그대로 적용된다.
 
@@ -893,6 +954,9 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         params['include_ingredients'] = ','.join(include_ingredients[:8])
     if exclude_ingredients:
         params['exclude_ingredients'] = ','.join(exclude_ingredients[:8])
+    if expiry_ingredients:
+        # 냉장고요리의 「임박 재료」 설정과 같은 조건(그 재료 중 하나라도 쓰는 요리).
+        params['applied_expiry_ingredients'] = ','.join(expiry_ingredients[:5])
     mine = [i for i in my_ingredients if i][:20]
     if mine:
         params['my_ingredients'] = ','.join(mine)
@@ -902,7 +966,8 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         params['match_rate_min'] = 0
     else:
         params['sort_by'] = 'match_rate'
-        if not groups and mine:
+        # 낱말도 꼭 넣을 재료도 없는 순수 「냉장고로 뭐 해먹지」일 때만 하한을 둔다(재료를 짚었으면 그 재료가 이미 범위를 좁힌다).
+        if not groups and not include_ingredients and mine:
             params['match_rate_min'] = FRIDGE_MATCH_FLOOR
     rows = filter_search(params) or []
     recipes = []
@@ -1479,6 +1544,8 @@ def handle_chat(get_db, filter_search=None):
         'keyword_groups': [],
         'include_ingredients': [],
         'exclude_ingredients': [],
+        # 앱의 「임박 재료」 설정 칸에 들어갈 재료(유통기한 때문에 우선한 것). 검색어·포함 재료와 섞지 않는다.
+        'expiry_ingredients': [],
         'ignore_fridge': False,
         # 무엇에 대한 물음인가. recipe | cooking | app | other.
         # 이 대화창은 레시피만 받는 곳이 아니다 — 요리하다 막혀서 묻기도 하고,
@@ -1537,6 +1604,12 @@ def handle_chat(get_db, filter_search=None):
                 values = extracted.get(key) or []
                 if isinstance(values, list):
                     parsed[key] = [str(v).strip() for v in values if str(v).strip()][:8]
+            # 앱의 필터 칸에 맞게 정리한다: 재료 이름은 「꼭 포함할 재료」로, 임박 재료는 「임박 재료」 칸으로.
+            parsed['keyword_groups'], parsed['include_ingredients'] = _move_ingredient_terms(
+                parsed['keyword_groups'], parsed['include_ingredients'], parsed['exclude_ingredients'])
+            parsed['keywords'] = _flatten_groups(parsed['keyword_groups'])
+            parsed['expiry_ingredients'] = _pick_expiry_ingredients(
+                extracted.get('expiry_ingredients'), ingredients, parsed['include_ingredients'])
             parsed['ignore_fridge'] = bool(extracted.get('ignore_fridge'))
             intent = str(extracted.get('intent') or '').strip().lower()
             if intent in ('recipe', 'cooking', 'app', 'fridge', 'recipe_act', 'recipe_ask', 'other'):
@@ -1618,11 +1691,12 @@ def handle_chat(get_db, filter_search=None):
 
         # 후보 모으기: **냉장고요리와 같은 검색**(`filter_search`)으로 한다(2026-12-18). 그 검색이 깨지면(예외) 예전 쿡 픽 검색으로 간다 —
         # 검색이 안 돼서 챗봇이 멈추는 것보다 덜 정확한 편이 낫다.
-        def _find(groups, include, exclude, ignore):
+        def _find(groups, include, exclude, ignore, expiry=None):
             if filter_search is not None:
                 try:
                     return _search_via_filter(filter_search, groups, include, exclude,
-                                              ingredients, ignore, want=RERANK_CANDIDATES)
+                                              ingredients, ignore, want=RERANK_CANDIDATES,
+                                              expiry_ingredients=expiry)
                 except Exception as e:  # noqa: BLE001
                     print(f"[chat] 냉장고요리 검색 실패(예전 검색으로 갑니다): {e}", flush=True)
             return _search_recipes(get_db, _flatten_groups(groups), include, exclude,
@@ -1630,7 +1704,12 @@ def handle_chat(get_db, filter_search=None):
 
         groups = parsed['keyword_groups']
         recipes = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'],
-                        parsed['ignore_fridge'])
+                        parsed['ignore_fridge'], parsed['expiry_ingredients'])
+        if not recipes and parsed['expiry_ingredients']:
+            # 임박 재료까지 쓰는 요리가 없다 — 그 조건만 풀고 다시 찾는다(앱으로 넘길 조건에서도 뺀다).
+            parsed['expiry_ingredients'] = []
+            recipes = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'],
+                            parsed['ignore_fridge'])
 
         # 아주 좁은 말에서는 0건이 나올 수 있다. 그럴 때는 조건을 하나씩 완화해서 다시 찾는다.
         #
@@ -1746,6 +1825,7 @@ def handle_chat(get_db, filter_search=None):
             'keyword_groups': parsed['keyword_groups'],
             'include_ingredients': parsed['include_ingredients'],
             'exclude_ingredients': parsed['exclude_ingredients'],
+            'expiry_ingredients': parsed['expiry_ingredients'],
             'ignore_fridge': parsed['ignore_fridge'],
             'recipes': [
                 {'id': r.get('id'), 'title': r.get('title') or '', 'used_ingredients': r.get('used_ingredients') or '',
@@ -1766,9 +1846,13 @@ def handle_chat(get_db, filter_search=None):
         'recipes': recipes,
         'basis': basis,
         'keywords': parsed['keywords'],
+        # 같은 뜻 낱말은 한 칸에 여럿이다(매운·매콤·얼큰). 냉장고요리 검색창은 낱말을 전부 포함해야 하므로 칸마다 대표 하나만 넘긴다.
+        'keyword_heads': [g[0] for g in (parsed['keyword_groups'] or []) if g][:3] if parsed['recipe_search'] else [],
         # 「냉장고요리에서 더 보기」가 같은 조건으로 그 화면을 열도록 이번에 쓴 검색 조건을 그대로 준다.
         'include_ingredients': parsed['include_ingredients'] if parsed['recipe_search'] else [],
         'exclude_ingredients': parsed['exclude_ingredients'] if parsed['recipe_search'] else [],
+        # 앱의 「임박 재료」 설정 칸에 넣을 재료(냉장고요리로 넘길 때 같이 걸린다)
+        'expiry_ingredients': parsed['expiry_ingredients'] if parsed['recipe_search'] else [],
         # 프론트가 아직 keyword(단수)를 읽고 있을 수 있어 대표 낱말도 함께 보낸다
         'keyword': parsed['keywords'][0] if parsed['keywords'] else '',
         'ignore_fridge': parsed['ignore_fridge'],

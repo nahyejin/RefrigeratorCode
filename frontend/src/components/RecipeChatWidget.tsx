@@ -3,10 +3,9 @@ import { track } from '../utils/track';
 import { openLoginGate } from '../utils/loginGate';
 import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../utils/usage';
 import { UsageLine, useUsage } from './UsageMeter';
-import BackButton from './ui/BackButton';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import { CameraIcon, UtensilsIcon } from './ui/Icons';
+import { UtensilsIcon, ChefHatIcon, CalendarCheckIcon, SearchIcon, RefrigeratorIcon, MenuIcon, SquarePenIcon, TrashIcon } from './ui/Icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import StepLoading from './StepLoading';
 import ChatRecipeList from './ChatRecipeList';
@@ -28,22 +27,48 @@ const STORAGE_THREADS = 'cookmatch_chat_threads';
 const HISTORY_RETENTION_DAYS = 30;
 const MAX_STORED_THREADS = 30;
 
+/** 맨 위 앱 머리줄(GNB) 높이. 쿡 AI 화면은 그 바로 아래부터 그린다. */
+const TOP_NAV_HEIGHT = 56;
+
 /**
- * 새 대화의 시작 카드 세 장(store/CHAT_TAB_PLAN.md 7절). 누르면 **예시 문장을 입력칸에 채워** 고칠 수 있게 하고(보내기는 사용자가 직접 —
- * 크레딧이 드니 눌렀는데 바로 나가면 안 된다), 사진은 지금 앱의 촬영 창으로 간다. 요리와 상관없는 질문에 대한 거절 답에도 같은 세 개를 붙인다.
+ * 새 대화 첫 화면에 **보여만 주는** 할 수 있는 일 네 가지(2026-12-18). 누르는 카드가 아니다 — 눌렀더니 아래 칩만 뜬다는 지적이 있었다.
+ * 어떻게 말하면 되는지 실제 말투 예시로 알려 주고, 시작은 아래 입력칸에서 한다.
  */
-const STARTERS: { title: string; hint: string; text?: string; camera?: boolean }[] = [
-  { title: '요리 찾기', hint: '“안 매운 두부 요리 알려 줘”', text: '안 매운 두부 요리 알려 줘' },
-  { title: '냉장고 정리', hint: '“두부랑 계란 넣어 줘”', text: '두부랑 계란 넣어 줘' },
-  { title: '사진으로 담기', hint: '영수증·음식 사진 올리기', camera: true },
+const CAPABILITIES: { key: string; title: string; hint: string; Icon: React.FC<{ size?: number; strokeWidth?: number }> }[] = [
+  { key: 'find', title: '요리 찾기', hint: '안 매운 두부 요리 알려 줘', Icon: SearchIcon },
+  { key: 'fridge', title: '냉장고 정리', hint: '두부랑 계란 넣어 줘', Icon: RefrigeratorIcon },
+  { key: 'coach', title: '요리 물어보기', hint: '감자조림 간장 줄여도 돼?', Icon: ChefHatIcon },
+  { key: 'plan', title: '식단 짜기', hint: '일주일 식단 짜 줘', Icon: CalendarCheckIcon },
 ];
 
-/** 첫 진입 시 보여주는 예시 질문 (맛 / 냉장고 / 대상 / 목적 / 상황을 고루 커버). 8개는 알약 더미로 보여 5개로 줄였다(2026-11-06). */
-const headerLinkStyle: React.CSSProperties = {
-  height: 36, padding: '0 8px', border: 'none', background: 'transparent', cursor: 'pointer',
-  fontSize: 14, fontWeight: 600, color: 'var(--ink-500)',
+/** 요리와 상관없는 질문에 거절 답과 함께 붙는 시작 칩. 누르면 예시 문장을 입력칸에 채운다(보내는 건 직접 — 크레딧이 든다). */
+const STARTERS: { title: string; text: string }[] = [
+  { title: '요리 찾기', text: '안 매운 두부 요리 알려 줘' },
+  { title: '냉장고 정리', text: '두부랑 계란 넣어 줘' },
+  { title: '식단 짜기', text: '일주일 식단 짜 줘' },
+];
+
+const iconButtonStyle: React.CSSProperties = {
+  width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
+  color: 'var(--ink-900)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
 };
 
+/** 대화 목록을 날짜로 묶는다(오늘 / 어제 / 지난 7일 / 이전). 이미 최신순으로 정렬돼 있다. */
+function groupThreads(list: ChatThread[]): { label: string; items: ChatThread[] }[] {
+  const day = (ts: number) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const today = day(Date.now());
+  const out: { label: string; items: ChatThread[] }[] = [];
+  for (const t of list) {
+    const diff = Math.round((today - day(t.updatedAt)) / 86400000);
+    const label = diff <= 0 ? '오늘' : diff === 1 ? '어제' : diff <= 7 ? '지난 7일' : '이전';
+    const last = out[out.length - 1];
+    if (last && last.label === label) last.items.push(t);
+    else out.push({ label, items: [t] });
+  }
+  return out;
+}
+
+/** 첫 진입 시 보여주는 예시 질문 (맛 / 냉장고 / 대상 / 목적 / 상황을 고루 커버). 8개는 알약 더미로 보여 5개로 줄였다(2026-11-06). */
 const SUGGESTIONS = [
   '오늘 매운 거 먹고 싶어',
   '있는 재료로 뭐 해먹을 수 있어?',
@@ -96,7 +121,7 @@ type ChatMessage = {
   askRecipe?: { id: number; title: string; link: string };
   nextQuestions?: string[];
   /** 같은 조건으로 냉장고요리 화면을 열 때 넘기는 검색 조건(이번에 서버가 쓴 것). */
-  searchCond?: { keywords: string[]; include: string[]; exclude: string[] };
+  searchCond?: { keywords: string[]; include: string[]; exclude: string[]; expiry?: string[] };
   /** 요리·앱과 상관없는 질문이었다(크레딧은 서버가 돌려줬다) — 시작 버튼을 붙인다. */
   offTopic?: boolean;
   /** 앱 사용법 답에 붙는 제목과, 그 화면으로 바로 가는 버튼. */
@@ -224,15 +249,6 @@ function persistThreads(threads: ChatThread[]) {
   }
 }
 
-function formatRelativeDate(ts: number): string {
-  const diffDay = Math.floor((Date.now() - ts) / 86400000);
-  if (diffDay <= 0) return '오늘';
-  if (diffDay === 1) return '어제';
-  if (diffDay < 7) return `${diffDay}일 전`;
-  if (diffDay < 30) return `${Math.floor(diffDay / 7)}주 전`;
-  return `${Math.floor(diffDay / 30)}개월 전`;
-}
-
 function threadTitle(thread: ChatThread): string {
   const firstUser = thread.messages.find((m) => m.role === 'user');
   const text = (firstUser?.content || '새 대화').trim();
@@ -252,7 +268,9 @@ const RecipeChatWidget: React.FC = () => {
   const usageNow = useUsage();
   const chatCost = (usageNow?.credits as any)?.chat ?? 1;
   const planCost = (usageNow?.credits as any)?.plan ?? 3;
-  const [view, setView] = useState<'chat' | 'history'>('chat');
+  // 지난 대화 목록은 왼쪽에서 나오는 서랍이다(2026-12-18). 별도 화면이 아니라 대화 위에 겹쳐 열고 닫는다.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string>(createThreadId);
   const threadIdRef = useRef(threadId);
   threadIdRef.current = threadId;
@@ -336,7 +354,7 @@ const RecipeChatWidget: React.FC = () => {
   }, [open]);
 
   useEffect(() => {
-    if (!open || view !== 'chat' || !listRef.current) return;
+    if (!open || !listRef.current) return;
     const list = listRef.current;
     const maxScroll = list.scrollHeight - list.clientHeight;
     if (maxScroll <= 0) return;
@@ -351,7 +369,7 @@ const RecipeChatWidget: React.FC = () => {
     } else {
       list.scrollTop = maxScroll;
     }
-  }, [open, view, messages, loading]);
+  }, [open, messages, loading]);
 
   // 챗봇 답변을 한 번에 다 보여주지 않고, 제미나이처럼 글자가 순차적으로
   // 채워지는 것처럼 보이게 한다. content를 fullContent를 향해 조금씩
@@ -389,10 +407,10 @@ const RecipeChatWidget: React.FC = () => {
   }, [messages]);
 
   useEffect(() => {
-    if (open && view === 'chat') {
+    if (open) {
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [open, view]);
+  }, [open]);
 
   // 비회원이 체험 크레딧을 다 쓴 채로 챗봇을 열면 **열리는 순간** 로그인 확인창을 띄운다(2026-10-22 사용자 지적:
   // 질문을 보내고 나서야 떠서 헛걸음이었다). 훅이라 아래 `hideOnAuth` 분기보다 위에 둔다.
@@ -404,9 +422,8 @@ const RecipeChatWidget: React.FC = () => {
 
   if (hideOnAuth) return null;
 
-  /** 시작 카드: 문장은 입력칸에 채우고(고쳐서 보내게), 사진은 촬영 창이 있는 내냉장고로. */
-  const startWith = (st: { text?: string; camera?: boolean }) => {
-    if (st.camera) { navigate('/my-fridge?camera=1'); return; }
+  /** 시작 칩: 예시 문장을 입력칸에 채워 고쳐서 보내게 한다. */
+  const startWith = (st: { text?: string }) => {
     setInput(st.text || '');
     setTimeout(() => inputRef.current?.focus(), 0);
   };
@@ -415,10 +432,9 @@ const RecipeChatWidget: React.FC = () => {
     setThreadId(createThreadId());
     setMessages([]);
     setError('');
-    setView('chat');
+    setDrawerOpen(false);
+    setConfirmDeleteId(null);
   };
-
-
 
   const openThread = (thread: ChatThread) => {
     setThreadId(thread.id);
@@ -438,10 +454,12 @@ const RecipeChatWidget: React.FC = () => {
       return next;
     }));
     setError('');
-    setView('chat');
+    setDrawerOpen(false);
+    setConfirmDeleteId(null);
   };
 
   const deleteThread = (id: string) => {
+    setConfirmDeleteId(null);
     setThreads((prev) => {
       const next = prev.filter((t) => t.id !== id);
       persistThreads(next);
@@ -539,9 +557,12 @@ const RecipeChatWidget: React.FC = () => {
           offTopic: data.off_topic === true,
           searchCond: Array.isArray(data.recipes) && data.recipes.length > 0
             ? {
-                keywords: Array.isArray(data.keywords) ? data.keywords.map(String) : [],
+                // 같은 뜻 낱말 여럿(매운·매콤…)이 아니라 칸마다 대표 하나(`keyword_heads`)를 쓴다 — 냉장고요리 검색창은 낱말을 전부 포함해야 한다.
+                keywords: Array.isArray(data.keyword_heads) ? data.keyword_heads.map(String)
+                  : Array.isArray(data.keywords) ? data.keywords.map(String) : [],
                 include: Array.isArray(data.include_ingredients) ? data.include_ingredients.map(String) : [],
                 exclude: Array.isArray(data.exclude_ingredients) ? data.exclude_ingredients.map(String) : [],
+                expiry: Array.isArray(data.expiry_ingredients) ? data.expiry_ingredients.map(String) : [],
               }
             : undefined,
           typing: true,
@@ -577,6 +598,8 @@ const RecipeChatWidget: React.FC = () => {
     void sendMessage(input);
   };
 
+  const firstUserText = messages.find((m) => m.role === 'user')?.content.trim() || '';
+  const currentTitle = firstUserText ? (firstUserText.length > 20 ? `${firstUserText.slice(0, 20)}…` : firstUserText) : '쿡 AI';
   const keyboardOpen = !!viewportInfo && viewportInfo.keyboardInset > 60;
   // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
   // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.
@@ -589,7 +612,7 @@ const RecipeChatWidget: React.FC = () => {
           aria-label="쿡 AI"
           className="fixed left-0 right-0 flex flex-col overflow-hidden"
           style={{
-            top: 0,
+            top: TOP_NAV_HEIGHT,
             bottom: panelBottom,
             maxWidth: 560,
             margin: '0 auto',
@@ -597,111 +620,49 @@ const RecipeChatWidget: React.FC = () => {
             zIndex: 'var(--z-modal)' as any,
           }}
         >
+          {/* 맨 위 GNB 는 다른 탭과 같이 앱 머리줄이 맡는다. 여기는 얇은 대화 줄 — 왼쪽 목록(지난 대화), 오른쪽 새 대화(Claude 와 같은 자리). */}
           <header
-            className="flex items-center justify-between px-4"
-            style={{ borderBottom: '1px solid var(--line-200)', minHeight: 52, background: '#FFFFFF', paddingTop: 'env(safe-area-inset-top)', boxSizing: 'content-box' }}
+            className="flex items-center"
+            style={{ height: 48, padding: '0 4px', borderBottom: '1px solid var(--line-200)', background: '#FFFFFF', flexShrink: 0 }}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              {view === 'history' ? (
-                <>
-                  <BackButton
-                    onClick={() => setView('chat')}
-                    absolute={false}
-                    label="대화로 돌아가기"
-                  />
-                  <p className="text-base font-bold text-gray-900">
-                    지난 대화
-                  </p>
-                </>
-              ) : (
-                <span style={{ fontSize: 19, fontWeight: 800, color: 'var(--ink-900)', whiteSpace: 'nowrap' }}>쿡 AI</span>
-              )}
-            </div>
-            {view === 'chat' && (
-              <div className="flex items-center gap-1 flex-shrink-0">
-                {/* 글자 버튼 — 이 탭에서는 자주 쓰는 동작이라 ⋯ 뒤로 숨기지 않는다. */}
-                <button type="button" onClick={() => setView('history')} style={headerLinkStyle}>지난 대화</button>
-                {messages.length > 0 && (
-                  <button type="button" onClick={startNewThread} style={headerLinkStyle}>새 대화</button>
-                )}
-              </div>
-            )}
+            <button type="button" aria-label="지난 대화 목록 열기" onClick={() => setDrawerOpen(true)} style={iconButtonStyle}>
+              <MenuIcon size={22} />
+            </button>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink-900)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {currentTitle}
+            </span>
+            <button
+              type="button"
+              aria-label="새 대화"
+              onClick={startNewThread}
+              disabled={messages.length === 0}
+              style={{ ...iconButtonStyle, opacity: messages.length === 0 ? 0.3 : 1, cursor: messages.length === 0 ? 'default' : 'pointer' }}
+            >
+              <SquarePenIcon size={21} />
+            </button>
           </header>
 
-          {view === 'history' ? (
-            <div className="ai-chat-scroll flex-1 overflow-y-auto px-3 py-3 space-y-2" style={{ minHeight: 0 }}>
-              {threads.length === 0 && (
-                <p className="text-xs text-gray-400 text-center py-10">
-                  최근 {HISTORY_RETENTION_DAYS}일 안에 나눈 대화가 없어요.
-                </p>
-              )}
-              {threads.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2"
-                  style={{ border: t.id === threadId ? '1px solid #FFD600' : '1px solid transparent' }}
-                >
-                  <button
-                    type="button"
-                    className="flex-1 min-w-0 text-left"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                    onClick={() => openThread(t)}
-                  >
-                    <p className="text-[15px] font-medium text-gray-800 truncate">
-                      {threadTitle(t)}
-                    </p>
-                    <p className="text-[13px] text-gray-400">
-                      {formatRelativeDate(t.updatedAt)} · 메시지 {t.messages.length}개
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="대화 삭제"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      color: '#9A9AA2',
-                      fontSize: 16,
-                      padding: 4,
-                      flexShrink: 0,
-                    }}
-                    onClick={() => deleteThread(t.id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              {threads.length > 0 && (
-                <p className="text-[11px] text-gray-400 text-center pt-2 pb-1">
-                  최근 대화 {MAX_STORED_THREADS}개까지만 보관돼요. 그 이전 대화는 자동으로 지워져요.
-                </p>
-              )}
-            </div>
-          ) : (
+          {(
             <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3" style={{ minHeight: 0 }}>
               {messages.length === 0 && (
-                <div className="flex flex-col items-center" style={{ paddingTop: '9vh' }}>
-                  <div className="ai-avatar-mark flex items-center justify-center" style={{ width: 60, height: 60 }}>
-                    <svg width="30" height="30" viewBox="0 0 24 24" fill="#1A1A1E" aria-hidden>
-                      <path d="M12 2c.6 5.4 4.6 9.4 10 10-5.4.6-9.4 4.6-10 10-.6-5.4-4.6-9.4-10-10 5.4-.6 9.4-4.6 10-10Z" />
-                    </svg>
-                  </div>
-                  <p style={{ fontSize: 20, fontWeight: 800, color: 'var(--ink-900)', margin: '14px 0 18px' }}>무엇을 해 드릴까요?</p>
-                  <div className="w-full flex flex-col gap-2.5">
-                    {STARTERS.map((st) => (
-                      <button
-                        key={st.title}
-                        type="button"
-                        onClick={() => startWith(st)}
-                        className="w-full text-left"
-                        style={{ background: '#FFFFFF', border: 'none', borderRadius: 16, padding: '14px 16px', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
-                      >
-                        <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--ink-900)' }}>{st.title}</div>
-                        <div style={{ fontSize: 13.5, color: 'var(--ink-500)', marginTop: 2 }}>{st.hint}</div>
-                      </button>
+                /* 할 수 있는 일을 **보여 주기만** 한다(누르는 곳이 아니다). 카드·그림자·화살표 없이 한 줄씩. */
+                <div style={{ padding: '6vh 8px 0' }}>
+                  <p style={{ fontSize: 22, fontWeight: 800, color: 'var(--ink-900)', margin: 0, letterSpacing: '-0.4px' }}>말로 시켜 보세요</p>
+                  <p style={{ fontSize: 14.5, color: 'var(--ink-500)', margin: '6px 0 22px' }}>냉장고 재료에 맞춰 이런 걸 해 드려요</p>
+                  <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    {CAPABILITIES.map(({ key, title, hint, Icon }) => (
+                      <li key={key} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <span style={{ width: 44, height: 44, borderRadius: 22, background: '#FFFFFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--ink-900)' }}>
+                          <Icon size={21} strokeWidth={1.8} />
+                        </span>
+                        <span style={{ minWidth: 0 }}>
+                          <span style={{ display: 'block', fontSize: 16, fontWeight: 700, color: 'var(--ink-900)' }}>{title}</span>
+                          <span style={{ display: 'block', fontSize: 14, color: 'var(--ink-500)', marginTop: 2 }}>“{hint}”</span>
+                        </span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
+                  <p style={{ fontSize: 13, color: 'var(--ink-400)', margin: '26px 0 0' }}>아래 칸에 쓰거나 마이크로 말해 보세요</p>
                 </div>
               )}
 
@@ -889,7 +850,7 @@ const RecipeChatWidget: React.FC = () => {
             </div>
           )}
 
-          {view === 'chat' && (
+          {(
             <>
             {/* 이어서 물을 수 있다(2026-12-18). 예전엔 한 대화에 한 번만 묻게 잠갔는데(2026-11-06), 「너가 준 것 중 감자는 빼줘」처럼
                 이어 말하는 게 자연스러워서 풀었다. 서버가 직전 검색 결과를 기억하고 최근 10개 대화만 근거로 쓴다. 새 대화는 ⋯ 메뉴. */}
@@ -905,16 +866,6 @@ const RecipeChatWidget: React.FC = () => {
               className="flex items-center gap-2 p-3"
               style={{ background: '#F5F5F7' }}
             >
-              {/* 사진으로 담기 — 지금 앱의 촬영 창(영수증·음식 사진)으로 간다. */}
-              <button
-                type="button"
-                onClick={() => navigate('/my-fridge?camera=1')}
-                aria-label="사진으로 재료 담기"
-                className="flex-shrink-0"
-                style={{ width: 40, height: 40, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink-700)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <CameraIcon size={22} />
-              </button>
               <input
                 ref={inputRef}
                 value={input}
@@ -944,6 +895,74 @@ const RecipeChatWidget: React.FC = () => {
             </form>
             </>
             </>
+          )}
+          {drawerOpen && (
+            <div style={{ position: 'absolute', inset: 0, zIndex: 5, display: 'flex' }}>
+              <div
+                className="ai-drawer-panel"
+                style={{ width: 'min(84%, 320px)', background: '#FFFFFF', display: 'flex', flexDirection: 'column', boxShadow: '2px 0 16px rgba(0,0,0,0.12)' }}
+              >
+                <div className="flex items-center justify-between" style={{ padding: '10px 6px 6px 16px' }}>
+                  <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>지난 대화</span>
+                  <button type="button" aria-label="닫기" onClick={() => setDrawerOpen(false)} style={{ ...iconButtonStyle, width: 40, height: 40, fontSize: 24, color: 'var(--ink-500)' }}>×</button>
+                </div>
+                <div style={{ padding: '0 12px 8px' }}>
+                  <button
+                    type="button"
+                    onClick={startNewThread}
+                    style={{ width: '100%', height: 44, borderRadius: 12, border: 'none', background: '#FFD600', color: '#1A1A1E', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  >
+                    <SquarePenIcon size={18} />새 대화
+                  </button>
+                </div>
+                <div className="ai-chat-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 8px 12px' }}>
+                  {threads.length === 0 && (
+                    <p style={{ fontSize: 14, color: 'var(--ink-400)', textAlign: 'center', padding: '40px 0' }}>아직 나눈 대화가 없어요</p>
+                  )}
+                  {groupThreads(threads).map((g) => (
+                    <div key={g.label}>
+                      <p style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-400)', margin: '14px 8px 4px' }}>{g.label}</p>
+                      {g.items.map((th) => (
+                        <div
+                          key={th.id}
+                          style={{ display: 'flex', alignItems: 'center', borderRadius: 12, background: th.id === threadId ? '#F2F3F6' : 'transparent' }}
+                        >
+                          {confirmDeleteId === th.id ? (
+                            <>
+                              <span style={{ flex: 1, minWidth: 0, padding: '0 8px 0 12px', fontSize: 14, color: 'var(--ink-700)' }}>이 대화를 지울까요?</span>
+                              <button type="button" onClick={() => deleteThread(th.id)} style={{ height: 36, padding: '0 10px', border: 'none', background: 'transparent', color: '#D93025', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>지우기</button>
+                              <button type="button" onClick={() => setConfirmDeleteId(null)} style={{ height: 36, padding: '0 10px', border: 'none', background: 'transparent', color: 'var(--ink-500)', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>취소</button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openThread(th)}
+                                style={{ flex: 1, minWidth: 0, textAlign: 'left', padding: '12px 4px 12px 12px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 15, fontWeight: th.id === threadId ? 700 : 500, color: 'var(--ink-900)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                              >
+                                {threadTitle(th)}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="대화 지우기"
+                                onClick={() => setConfirmDeleteId(th.id)}
+                                style={{ width: 40, height: 40, border: 'none', background: 'transparent', color: 'var(--ink-400)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                              >
+                                <TrashIcon size={17} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  {threads.length > 0 && (
+                    <p style={{ fontSize: 12, color: 'var(--ink-400)', textAlign: 'center', margin: '18px 0 0' }}>최근 {MAX_STORED_THREADS}개까지 보관돼요</p>
+                  )}
+                </div>
+              </div>
+              <button type="button" aria-label="목록 닫기" onClick={() => setDrawerOpen(false)} style={{ flex: 1, border: 'none', padding: 0, background: 'rgba(0,0,0,0.35)', cursor: 'pointer' }} />
+            </div>
           )}
         </section>
       )}

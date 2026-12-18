@@ -759,6 +759,13 @@ div[style*="overflow"]:not([style*="layout: horizontal"]):not([style*="overflow-
 .sub-chip { animation: sub-chip-breathe 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sub-chip { animation: none; } }
 
+/* 쿡 AI 지난 대화 서랍: 왼쪽에서 살짝 밀려 나온다 */
+@keyframes ai-drawer-in {
+  from { transform: translateX(-28px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.ai-drawer-panel { animation: ai-drawer-in .18s ease-out; }
+
 /* 패널 헤더 / 답변 말풍선의 AI 아바타 (FAB와 동일한 평평한 노란 원 + ✦) */
 .ai-avatar-mark {
   border-radius: 9999px;

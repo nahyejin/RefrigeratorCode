@@ -85,7 +85,7 @@ const Admin = lazy(() => import('../pages/Admin'));
  * 지연 로딩을 통해 성능을 최적화하고, 스플래시 스크린을 제공합니다.
  */
 // GNB를 표시할 경로 목록 (로그인 페이지 등은 제외)
-const SHOW_NAVBAR_PATHS = ['/', '/recipe-list', '/my-fridge', '/popular', '/my-page', '/ingredient', '/mypage', '/recipe-detail'];
+const SHOW_NAVBAR_PATHS = ['/', '/recipe-list', '/my-fridge', '/popular', '/my-page', '/ingredient', '/mypage', '/recipe-detail', '/cook-ai'];
 
 function AppContent() {
   const location = useLocation();
