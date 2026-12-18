@@ -20,7 +20,7 @@ from recipe_visibility import RECIPE_READY
 KST = timezone(timedelta(hours=9))
 MAX_HISTORY = 10
 MAX_INGREDIENTS = 40
-SEARCH_LIMIT = 10  # 처음 5개 + 「5개 더 보기」(쿡 AI 화면)
+SEARCH_LIMIT = 15  # AI 가 뜻으로 가려 보여 주는 요리 수(쿡 AI 화면: 처음 5개 + 「요리 더 보기」로 5개씩)
 FRIDGE_MATCH_FLOOR = 25  # 냉장고 우선 모드에서 키워드 없이도 보여줄 최소 매칭률(%)
 MAX_KEYWORDS = 5         # 한 칸 안의 같은 뜻 낱말 개수 상한
 MAX_KEYWORD_GROUPS = 3   # 낱말 칸 개수 상한(칸마다 모두 있어야 한다)
@@ -38,13 +38,13 @@ RECIPE_ACTIONS = ('done', 'undone', 'record', 'unrecord', 'favorite', 'unfavorit
 # 낱말 경계를 정규식으로 막는 건 끝없는 땜질이다 — 다음엔 `감자` 가
 # `고구마감자전` 에 걸린다. 대신 SQL 은 **넉넉히 후보만** 뽑고, 무엇이 질문에
 # 맞는지는 LLM 이 정한다. 고르면서 **왜 골랐는지 한 줄**도 같이 받는다.
-RERANK_CANDIDATES = 30
+RERANK_CANDIDATES = 40  # 15개를 고르려면 후보가 그보다 넉넉해야 한다
 # 근거 한 줄의 길이. 카드 밑에 한 줄로 들어가야 한다.
 MAX_REASON_LEN = 28
 # 같은 주재료를 쓰는 것을 몇 개까지 내보낼지 (`_spread_ingredients`).
-MAX_PER_MAIN_INGREDIENT = 2
+MAX_PER_MAIN_INGREDIENT = 4  # 고를 수 있는 요리가 15개라 2개씩으로는 3개만 남았다(2026-12-19)
 # 재료를 퍼뜨리다 이보다 적어지면, 그때만 미뤄 둔 것을 도로 붙인다.
-MIN_AFTER_SPREAD = 3
+MIN_AFTER_SPREAD = 10
 # **전체 레시피의** 이 비율 이상에 나오면 「어디에나 들어가는 밑재료」로 본다.
 # 실측으로 10% 에서 깔끔하게 갈린다 — 위는 소금·간장·대파·양파·달걀·당근·마늘,
 # 아래는 감자(7.8%)·두부(7.8%)·애호박(5.4%) 부터다.
@@ -262,7 +262,7 @@ def _call_groq(api_key, prompt):
     return res.json()['choices'][0]['message']['content']
 
 
-def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None):
+def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None, exempt=None):
     """**같은 주재료만 반복하지 않도록** 고른 것을 다시 훑는다.
 
     왜 필요한가:
@@ -286,10 +286,13 @@ def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None):
     if not picked or len(picked) <= 1:
         return picked
     common = common or set()
+    # 사용자가 요리에 꼭 넣으라고 말한 재료(「보리새우 요리」의 보리새우)는 결과 전부에 들어 있는 게 **당연하다.**
+    # 이걸 「겹치는 주재료」로 세면 거의 다 걷혀서 3개만 남던 일이 있었다(2026-12-19).
+    exempt = [e.replace(' ', '') for e in (exempt or []) if len(str(e).replace(' ', '')) >= 2]
 
     def mains(r):
         toks = {x.strip() for x in (r.get('used_ingredients') or '').split(',') if x.strip()}
-        return {t for t in toks if t not in common}
+        return {t for t in toks if t not in common and not any(e in t.replace(' ', '') for e in exempt)}
 
     used, kept, skipped = Counter(), [], []
     for r in picked:
@@ -320,7 +323,7 @@ def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None):
 
 
 def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
-                     my_ingredients=None, common=None):
+                     my_ingredients=None, common=None, exempt=None):
     """후보 중에서 **질문에 실제로 맞는 것**을 LLM 이 고르고, 이유를 한 줄씩 쓴다.
 
     왜 필요한가:
@@ -369,11 +372,13 @@ def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
 1. **요청의 뜻으로 판단한다.** 낱말이 겹치는지가 아니라 상황·대상·목적, 그리고 사용자가 **피하려는 것**에 맞는지를 본다.
    (예: 「아이가 먹을 수 있는 음식」에 「아이스크림라떼」는 `아이` 라는 글자만 겹칠 뿐 맞지 않다.)
 2. **정반대인 것만 버린다.** 조금 어긋나도 손봐서 쓸 수 있으면(양념을 빼는 식) 살린다. 가까운 것이 있는데 빈 배열을 내지 마라 —
-   빈 배열은 후보 전부가 요청과 반대일 때만이다. 그렇다고 억지로 채우지도 마라.
+   빈 배열은 후보 전부가 요청과 반대일 때만이다.
 3. **주재료가 겹치지 않게 고른다.** 재료는 한 번 쓰면 없어진다. 전부 같은 재료를 쓰면 실제로는 하나밖에 못 만든다.
-   같은 주재료(고기·생선·두부·주된 채소)는 많아야 두 개까지, 파·양파·간장 같은 양념과 밑재료는 겹쳐도 된다.
+   같은 주재료(고기·생선·두부·주된 채소)는 많아야 네 개까지, 파·양파·간장 같은 양념과 밑재료는 겹쳐도 된다.
+   **다만 사용자가 요청에서 직접 말한 재료는 전부에 들어 있는 게 당연하니 겹침으로 세지 마라.**
    냉장고에 있는 재료를 골고루 쓰는 쪽으로 고른다.
-4. 많아야 {want}개, 잘 맞는 것부터.
+4. **목표는 {want}개.** 요청에 맞는(손봐서 쓸 수 있는 것 포함) 후보가 {want}개 넘게 있으면 {want}개까지 잘 맞는 순서로 채우고,
+   그보다 적으면 있는 만큼만 고른다. 맞지 않는 것으로 숫자를 채우지는 마라.
 5. `reason` 은 **왜 이걸 골랐는지** {MAX_REASON_LEN}자 이내 한 마디. 제목을 그대로 옮기지 마라. (예: 「아이가 먹기 순한 맛」「10분이면 완성」)
    **사실만 쓴다.** 사용자 냉장고 목록에 없는 재료를 「냉장고에 있는」 것처럼 말하지 마라. 이유는 후보와 요청에서 확인되는 것만 적는다.
 
@@ -404,7 +409,7 @@ JSON 만 답해라.
             out.append(picked)
         # 하나도 못 고르면 "고를 게 없다" 는 뜻이다 — 그것도 답이므로 그대로 둔다.
         # 자르기 전에 **같은 주재료로 몰린 것부터 걷어 낸다.**
-        return _spread_ingredients(out, want=want, common=common)
+        return _spread_ingredients(out, want=want, common=common, exempt=exempt)
     except Exception as e:  # noqa: BLE001
         print(f"[chat] 재정렬 실패(지금까지 방식으로 갑니다): {e}", flush=True)
         return None
@@ -1892,7 +1897,7 @@ def handle_chat(get_db, filter_search=None):
             t_llm2 = time.time()
             ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
                                       want=SEARCH_LIMIT, my_ingredients=ingredients,
-                                      common=common)
+                                      common=common, exempt=parsed['include_ingredients'])
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
                   f"{time.time() - t_llm2:.2f}초", flush=True)
             if ranked == [] and not search_failed[0] and (parsed['expiry_ingredients'] or len(recipes) < 15):
@@ -1904,10 +1909,11 @@ def handle_chat(get_db, filter_search=None):
                     recipes = wider
                     n_considered = len(recipes)
                     ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
-                                              want=SEARCH_LIMIT, my_ingredients=ingredients, common=common)
+                                              want=SEARCH_LIMIT, my_ingredients=ingredients, common=common,
+                                              exempt=parsed['include_ingredients'])
             reranked_ok = ranked is not None
             _progress('고른 이유를 정리하는 중이에요')
-            recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common)
+            recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common, exempt=parsed['include_ingredients'])
                        if ranked is None else ranked)
     else:
         # 지식/조언성 질문("다이어트용 양념이 뭐야?" 등) — 레시피를 찾아달라는 요청이

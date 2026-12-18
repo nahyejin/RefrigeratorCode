@@ -113,32 +113,6 @@ function doneText(text: string): string {
   return text.replace(/는 중이에요$/, ' 끝');
 }
 
-/** 「요리 더 보기」: 서버가 썼던 검색 조건 그대로 다음 쪽을 받는다(냉장고요리 목록과 같은 검색). */
-async function fetchMoreRecipes(params: Record<string, string | number>, page: number): Promise<ChatRecipe[]> {
-  const q = new URLSearchParams();
-  Object.entries(params).forEach(([k, v]) => q.set(k, String(v)));
-  q.set('page', String(page));
-  const res = await fetch(`${API_BASE_URL}/api/recipes/filter?${q.toString()}`);
-  if (!res.ok) throw new Error('more failed');
-  const data = await res.json();
-  const rows: any[] = Array.isArray(data?.recipes) ? data.recipes : [];
-  // 처음 3~5개에는 AI 가 쓴 이유가 붙는다. 더 보기로 받는 것은 AI 를 거치지 않으니, 데이터에서 알 수 있는 사실로 한 줄을 채워
-  // 카드 모양을 맞춘다: 사용자가 꼭 넣으라고 한 재료와 내 냉장고 재료 중 이 요리에 들어 있는 것.
-  const wanted = String(params.include_ingredients || '').split(',').map((x) => x.trim()).filter(Boolean);
-  const mine = getFridgeIngredientNames();
-  return rows
-    .filter((r) => r?.link)
-    .map((r) => {
-      const have = String(r.used_ingredients || '').replace(/\s+/g, '');
-      const hit = [...new Set([...wanted, ...mine])].filter((n) => n.replace(/\s+/g, '').length >= 2 && have.includes(n.replace(/\s+/g, ''))).slice(0, 3);
-      return {
-        id: r.id, title: r.title || '', thumbnail: r.thumbnail || '', platform: r.platform || '',
-        link: r.link, match_rate: Number(r.match_rate) || 0,
-        reason: hit.length ? `${hit.join('·')} 들어가요` : undefined,
-      };
-    });
-}
-
 const iconButtonStyle: React.CSSProperties = {
   width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
   color: 'var(--ink-900)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
@@ -909,7 +883,6 @@ const RecipeChatWidget: React.FC = () => {
                             myIngredients: getFridgeItems().map(i => i.name),
                           });
                         }}
-                        loadMore={msg.moreParams ? (page) => fetchMoreRecipes(msg.moreParams!, page) : undefined}
                       />
                     )}
                     {/* 맨 아래 「왜 이렇게 골랐나」 — 서버가 실제로 쓴 조건 그대로(후보 몇 개 → 몇 개). 접어 두고 필요할 때만 편다. */}
