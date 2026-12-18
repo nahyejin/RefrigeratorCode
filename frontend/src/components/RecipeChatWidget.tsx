@@ -14,6 +14,8 @@ import { getProxiedImageUrl } from '../utils/imageUtils';
 import { useCloseOnBack } from '../utils/closeOnBack';
 import { openCookMode, subscribeCookMode } from '../utils/cookMode';
 import { getPageContext } from '../utils/pageContext';
+import RecipeActCard, { type RecipeActState } from './RecipeActCard';
+import { proposeRecipeActs, type ServerAct } from '../utils/recipeTool';
 import FridgeChangeCard, { type FridgeCardState } from './FridgeChangeCard';
 import { proposeFridgeChanges } from '../utils/fridgeTool';
 
@@ -68,9 +70,11 @@ type ChatMessage = {
    * 앱을 어떻게 쓰는지 묻기도 한다. 다 레시피 검색으로 받으면 엉뚱한 목록이
    * 뜨고, 두어 번 헛물을 켠 사람은 다시 안 연다.
    */
-  intent?: 'recipe' | 'cooking' | 'app' | 'fridge' | 'other';
+  intent?: 'recipe' | 'cooking' | 'app' | 'fridge' | 'recipe_act' | 'other';
   /** 「두부 넣어 줘」 같은 냉장고 바꾸기 제안의 확인 카드. 사용자가 누르기 전에는 아무것도 바뀌지 않는다. */
   fridgeCard?: FridgeCardState;
+  /** 「제육볶음 완료했어」 같은 요리 완료·기록·즐겨찾기·날짜 담기 제안의 확인 카드. 누르기 전에는 아무것도 바뀌지 않는다. */
+  actCard?: RecipeActState;
   /** 앱 사용법 답에 붙는 제목과, 그 화면으로 바로 가는 버튼. */
   helpTitle?: string;
   action?: { path: string; label: string } | null;
@@ -405,9 +409,12 @@ const RecipeChatWidget: React.FC = () => {
   const openThread = (thread: ChatThread) => {
     setThreadId(thread.id);
     // 예전 대화의 확인 카드는 그새 냉장고가 달라졌을 수 있다 — 누르지 않은 것은 만료로 바꿔 다시 누를 수 없게 한다.
-    setMessages(thread.messages.map((m) => (
-      m.fridgeCard?.phase === 'pending' ? { ...m, fridgeCard: { ...m.fridgeCard, phase: 'expired' as const } } : m
-    )));
+    setMessages(thread.messages.map((m) => {
+      let next = m;
+      if (next.fridgeCard?.phase === 'pending') next = { ...next, fridgeCard: { ...next.fridgeCard, phase: 'expired' as const } };
+      if (next.actCard?.phase === 'pending') next = { ...next, actCard: { ...next.actCard, phase: 'expired' as const } };
+      return next;
+    }));
     setError('');
     setView('chat');
   };
@@ -478,6 +485,14 @@ const RecipeChatWidget: React.FC = () => {
           if (proposal.adds.length || proposal.removes.length) fridgeCard = { proposal, phase: 'pending' };
         } catch { /* 카드를 못 만들면 말풍선 문구만 보인다 */ }
       }
+      // 요리 완료·기록·즐겨찾기·담기 제안이면 내 목록과 맞춰 카드를 만든다(아무것도 바꾸지 않는다).
+      let actCard: RecipeActState | undefined;
+      if (data.intent === 'recipe_act' && Array.isArray(data.recipe_acts)) {
+        try {
+          const rows = await proposeRecipeActs(data.recipe_acts as ServerAct[]);
+          if (rows.length) actCard = { rows, phase: 'pending' };
+        } catch { /* 카드를 못 만들면 말풍선 문구만 보인다 */ }
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -485,6 +500,7 @@ const RecipeChatWidget: React.FC = () => {
           content: '',
           fullContent: data.reply || '레시피를 찾아봤어요.',
           fridgeCard,
+          actCard,
           typing: true,
           recipes: Array.isArray(data.recipes) ? data.recipes : [],
           basis: data.basis || null,
@@ -746,6 +762,13 @@ const RecipeChatWidget: React.FC = () => {
                         state={msg.fridgeCard}
                         onChange={(next) => setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, fridgeCard: next } : m)))}
                         onOpenFridge={() => { setOpen(false); navigate('/my-fridge'); }}
+                      />
+                    )}
+                    {!msg.typing && msg.actCard && (
+                      <RecipeActCard
+                        state={msg.actCard}
+                        onChange={(next) => setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, actCard: next } : m)))}
+                        onOpen={(path) => { setOpen(false); navigate(path); }}
                       />
                     )}
                     {!msg.typing && msg.recipes && msg.recipes.length > 0 && (
