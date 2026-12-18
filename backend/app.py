@@ -6416,7 +6416,10 @@ def remove_user_favorite_recipe(user_id, recipe_id):
 @app.route('/api/chat', methods=['POST'])
 def chat_with_recipes():
     """냉장고 재료 + 대화 의도로 레시피 DB를 검색해 링크를 돌려준다."""
-    from chat_service import handle_chat
+    from chat_service import handle_chat, handle_chat_stream
+    # 앱은 진행 상황을 실시간으로 받으려고 `Accept: application/x-ndjson` 을 보낸다. 안 보내면(옛 앱·다른 호출) 예전과 같은 한 덩어리 JSON.
+    if 'application/x-ndjson' in (request.headers.get('Accept') or ''):
+        return handle_chat_stream(get_db, filter_search=search_via_filter_route)
     return handle_chat(get_db, filter_search=search_via_filter_route)
 
 

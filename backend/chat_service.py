@@ -1464,6 +1464,39 @@ def _answer_with_coach(ask, last_turn, messages, ingredients, get_db, filter_sea
     return {'reply': reply, 'next': next_q, 'recipe': card}
 
 
+# ── 진행 상황 알림(2026-12-18 사용자: 「지금 무슨 일을 하는지 사실 그대로 보여 달라」) ─────────────
+# 서버가 실제로 한 일을 단계마다 알린다. 스트리밍으로 부른 요청(`handle_chat_stream`)에서만 앱에 흘러가고, 그냥 부르면 아무 일도 안 한다.
+_progress_local = threading.local()
+
+
+def _progress(text):
+    emit = getattr(_progress_local, 'emit', None)
+    if emit and text:
+        try:
+            emit(text)
+        except Exception:  # noqa: BLE001  (알림 실패가 답을 막으면 안 된다)
+            pass
+
+
+def _search_stage(parsed, is_broad):
+    """지금 실제로 쓰는 검색 조건을 사람 말로. 앱 필터 칸에 들어가는 것과 같은 내용이다."""
+    if is_broad:
+        return '냉장고 재료로 만들 수 있는 요리를 찾는 중이에요'
+    parts = []
+    heads = [g[0] for g in (parsed.get('keyword_groups') or []) if g][:3]
+    if heads:
+        parts.append('·'.join(heads))
+    if parsed.get('include_ingredients'):
+        parts.append(', '.join(parsed['include_ingredients'][:3]) + ' 포함')
+    if parsed.get('exclude_ingredients'):
+        parts.append(', '.join(parsed['exclude_ingredients'][:3]) + ' 제외')
+    if parsed.get('expiry_ingredients'):
+        parts.append('임박 ' + ', '.join(parsed['expiry_ingredients'][:3]))
+    if not parts:
+        return '냉장고 재료로 만들 수 있는 요리를 찾는 중이에요'
+    return '「' + ' / '.join(parts) + '」 조건으로 요리를 찾는 중이에요'
+
+
 def handle_chat(get_db, filter_search=None):
     from flask import request
 
@@ -1606,6 +1639,7 @@ def handle_chat(get_db, filter_search=None):
             usage = None
 
         try:
+            _progress('질문을 이해하는 중이에요')
             prompt = _build_prompt(messages, ingredients, last_turn, expiry_days, page_context)
             t_llm1 = time.time()
             if provider == 'gemini':
@@ -1709,6 +1743,11 @@ def handle_chat(get_db, filter_search=None):
             parsed['keyword_groups'] = [parsed['keywords']] if parsed['keywords'] else []
             parsed['reply'] = '취향 기준으로 레시피를 찾아봤어요. 아래 글을 눌러 보세요.'
 
+    if not parsed['recipe_search']:
+        _progress({'fridge': '냉장고에서 바꿀 재료를 정리하는 중이에요',
+                   'recipe_act': '내 요리 기록과 맞춰 보는 중이에요',
+                   'recipe_ask': '그 요리 정보를 찾아 답을 쓰는 중이에요'}.get(parsed['intent'], ''))
+
     # ── 요리·앱과 상관없는 질문은 **크레딧을 돌려준다**(2026-12-18 사용자: 「요리 외 질문은 크레딧 안 쓰는 게 맞고」) ──
     # AI 를 한 번 불러야 알 수 있어 일단 깎았다가 여기서 돌려준다(하루 10번까지 — 넘으면 크레딧이 든다).
     off_topic = False
@@ -1736,6 +1775,7 @@ def handle_chat(get_db, filter_search=None):
 
     if parsed['recipe_search']:
         t_search = time.time()
+        _progress(_search_stage(parsed, is_broad))
 
         # 후보 모으기: **냉장고요리와 같은 검색**(`filter_search`)으로 한다(2026-12-18). 그 검색이 깨지면(예외) 예전 쿡 픽 검색으로 간다 —
         # 검색이 안 돼서 챗봇이 멈추는 것보다 덜 정확한 편이 낫다.
@@ -1774,6 +1814,8 @@ def handle_chat(get_db, filter_search=None):
         # **exclude_ingredients는 매 단계에서 그대로 지킨다.** 예전에는 완화 과정에서 exclude 까지 통째로 날려
         # "감자는 빼줘" 의 감자가 0건이 되는 순간 도로 결과에 섞여 들어왔다(실측 버그). 검색을 「좁히기만」 하는
         # 조건(낱말 칸·넣을 재료)부터 먼저 풀고, 사용자가 빼 달라고 한 재료는 정말 아무 것도 안 나올 때만 최후 수단으로 푼다.
+        if not recipes and not search_failed[0]:
+            _progress('맞는 요리가 없어서 조건을 조금 풀어 다시 찾는 중이에요')
         if not recipes and len(groups) > 1:
             recipes = _find(groups[:1], parsed['include_ingredients'],
                             parsed['exclude_ingredients'], parsed['ignore_fridge'])
@@ -1806,6 +1848,7 @@ def handle_chat(get_db, filter_search=None):
         n_considered = len(recipes)
         reranked_ok = False
         if recipes:
+            _progress(f'후보 {len(recipes)}개를 찾았어요. 질문에 맞는 것만 고르는 중이에요')
             common = _load_common_ingredients(get_db)
             t_llm2 = time.time()
             ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
@@ -1814,6 +1857,7 @@ def handle_chat(get_db, filter_search=None):
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
                   f"{time.time() - t_llm2:.2f}초", flush=True)
             reranked_ok = ranked is not None
+            _progress('고른 이유를 정리하는 중이에요')
             recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common)
                        if ranked is None else ranked)
     else:
@@ -1946,3 +1990,49 @@ def handle_chat(get_db, filter_search=None):
         'usage': usage,
         'remaining': (usage or {}).get('balance', 0),
     })
+
+
+def handle_chat_stream(get_db, filter_search=None):
+    """`handle_chat` 을 그대로 돌리되, 하는 일을 한 줄씩 먼저 흘려 보낸다(NDJSON).
+
+    한 줄 = 한 JSON.  {"type":"stage","text":"…"} 가 몇 번, 마지막에 {"type":"result","status":200,"data":{…}} 한 번.
+    `data` 는 `handle_chat` 이 주던 JSON 그대로이고 `status` 는 그 HTTP 코드(429·503 포함)다 — 앱은 예전과 똑같이 다룬다.
+    답이 오래 걸리는 동안 연결이 끊기지 않게 몇 초마다 {"type":"ping"} 도 흘린다.
+    """
+    import queue
+    from flask import Response, copy_current_request_context, request
+
+    # 본문은 요청을 받은 이 스레드에서 미리 읽어 둔다(캐시된다). 일하는 스레드가 뒤늦게 읽으면 서버가 이미 연결을 정리했을 수 있다.
+    request.get_json(silent=True)
+    q = queue.Queue()
+
+    @copy_current_request_context
+    def work():
+        _progress_local.emit = lambda text: q.put(('stage', text))
+        try:
+            out = handle_chat(get_db, filter_search=filter_search)
+            resp, code = out if isinstance(out, tuple) else (out, 200)
+            q.put(('result', code, resp.get_json()))
+        except Exception as e:  # noqa: BLE001
+            print(f"[chat] 스트리밍 처리 실패: {_redact(e)}", flush=True)
+            q.put(('result', 500, {'error': '서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.'}))
+        finally:
+            _progress_local.emit = None
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while True:
+            try:
+                item = q.get(timeout=8)
+            except queue.Empty:
+                yield json.dumps({'type': 'ping'}) + '\n'
+                continue
+            if item[0] == 'stage':
+                yield json.dumps({'type': 'stage', 'text': item[1]}, ensure_ascii=False) + '\n'
+            else:
+                yield json.dumps({'type': 'result', 'status': item[1], 'data': item[2]}, ensure_ascii=False) + '\n'
+                return
+
+    return Response(lines(), mimetype='application/x-ndjson',
+                    headers={'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no'})

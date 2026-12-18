@@ -56,11 +56,62 @@ const START_QUESTIONS = [
 const FOLLOW_UP_FALLBACK = ['다른 요리도 보여 줘', '더 간단한 걸로 골라 줘', '국물 있는 걸로 보여 줘'];
 
 /**
- * 기다리는 동안의 단계 문구 — **어떤 질문에도 맞는 한 벌**(2026-12-18 사용자: 「모든 경우에 통용되는 로딩 문구로 통일」).
- * 서버가 답하기 전에는 무슨 요청인지 모른다. 말을 보고 짐작해 바꾸면 빗나갈 때마다 어색하다.
+ * `/api/chat` 의 진행 상황 스트림(NDJSON)을 읽는다(2026-12-18 사용자: 「지금 무슨 일을 하는지 사실 그대로」).
+ * 한 줄에 JSON 하나 — `{type:'stage', text}` 가 몇 번 오고, 마지막에 `{type:'result', status, data}` 한 번.
+ * 옛 서버(스트림을 모르는)는 그냥 JSON 한 덩어리를 주므로 그것도 받는다. 스트림을 못 읽는 웹뷰면 끝까지 받은 뒤 한꺼번에 읽는다.
  */
-const LOADING_STEPS = ['질문을 이해하는 중이에요', '알맞은 답을 찾는 중이에요', '답을 정리하는 중이에요'];
-const LOADING_TIMINGS = [700, 2500, 6000];
+async function readChatResponse(
+  response: Response,
+  onStage: (text: string) => void,
+): Promise<{ status: number; data: any }> {
+  const type = response.headers.get('content-type') || '';
+  if (!type.includes('x-ndjson')) {
+    return { status: response.status, data: await response.json() };
+  }
+  let result: { status: number; data: any } | null = null;
+  const handle = (line: string) => {
+    const text = line.trim();
+    if (!text) return;
+    let msg: any;
+    try { msg = JSON.parse(text); } catch { return; }
+    if (msg.type === 'stage' && typeof msg.text === 'string') onStage(msg.text);
+    else if (msg.type === 'result') result = { status: Number(msg.status) || 200, data: msg.data };
+  };
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    (await response.text()).split('\n').forEach(handle);
+  } else {
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        handle(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+      }
+    }
+    handle(buf);
+  }
+  if (!result) throw new TypeError('답이 중간에 끊겼어요');
+  return result;
+}
+
+/** 지나간 단계는 「…하는 중이에요」 를 「…했어요」 로 바꿔 보여 준다. */
+function doneText(text: string): string {
+  const table: [string, string][] = [
+    ['이해하는 중이에요', '이해했어요'],
+    ['찾는 중이에요', '찾았어요'],
+    ['고르는 중이에요', '골랐어요'],
+    ['정리하는 중이에요', '정리했어요'],
+    ['맞춰 보는 중이에요', '맞춰 봤어요'],
+    ['쓰는 중이에요', '썼어요'],
+  ];
+  for (const [from, to] of table) if (text.endsWith(from)) return text.slice(0, -from.length) + to;
+  return text.replace(/는 중이에요$/, ' 끝');
+}
 
 const iconButtonStyle: React.CSSProperties = {
   width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
@@ -302,6 +353,8 @@ const RecipeChatWidget: React.FC = () => {
   const [threads, setThreads] = useState<ChatThread[]>(loadThreads);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  /** 서버가 지금까지 알려 준 단계(실제로 한 일). 마지막이 지금 하는 일. */
+  const [stages, setStages] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState('');
   const [navHeight, setNavHeight] = useState(64);
@@ -502,6 +555,7 @@ const RecipeChatWidget: React.FC = () => {
     setMessages(nextMessages);
     setInput('');
     setError('');
+    setStages([]);
     setLoading(true);
     // 서버는 LLM 을 부르기 전에 이미 깎았다. 답이 5~10초 걸리는데 그때까지
     // 위쪽 숫자가 그대로면 "차감이 안 된다" 로 보인다 — 보내는 즉시 깎아
@@ -515,7 +569,8 @@ const RecipeChatWidget: React.FC = () => {
         method: 'POST',
         signal: controller.signal,
         // 사용량 한도는 사용자별이다. 로그인했으면 토큰으로, 아니면 기기 식별자로 센다.
-        headers: { 'Content-Type': 'application/json', ...usageHeaders() },
+        // `x-ndjson` 를 받겠다고 하면 서버가 하는 일을 단계마다 알려 준다. 모르는 서버는 그냥 JSON 으로 답한다.
+        headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json', ...usageHeaders() },
         body: JSON.stringify({
           session_id: threadId,
           // 이어 묻는 대화가 길어져도 최근 10개만 보낸다(서버도 10개만 쓴다) — 요청이 커지고 AI 입력이 길어지는 걸 막는다.
@@ -526,12 +581,14 @@ const RecipeChatWidget: React.FC = () => {
           page_context: { page: pageKind, lines: [] },
         }),
       });
-      const data = await response.json();
+      const { status, data } = await readChatResponse(response, (text) =>
+        setStages((prev) => (prev[prev.length - 1] === text ? prev : [...prev, text])));
+      const ok = status >= 200 && status < 300;
       // 성공이든 한도 초과(429)든 서버가 최신 사용량을 함께 보낸다 — 다시 조회하지
       // 않고 그대로 반영해서, 화면 세 곳이 곧바로 같은 값을 보이게 한다.
       applyUsage(data?.usage);
       track('chat_use');
-      if (!response.ok) {
+      if (!ok) {
         // 비회원 체험을 다 썼으면 같은 로그인 확인창을 띄운다(말풍선에는 서버 안내가 그대로 남는다).
         if (data?.usage?.is_guest && data.usage.can_use_ai === false) {
           openLoginGate('ai', { credits: data.usage.signup_credits });
@@ -843,10 +900,18 @@ const RecipeChatWidget: React.FC = () => {
                 <div style={{ background: 'var(--surface)', border: '1px solid var(--line-200)',
                               borderRadius: 14, padding: '4px 14px 14px' }}>
                   <StepLoading
-                    steps={LOADING_STEPS}
-                    timings={LOADING_TIMINGS}
-                    note="몇 초 걸려요"
-                    lastNote="거의 다 됐어요. 조금만 더 기다려 주세요"
+                    // 서버가 실제로 알려 준 단계만 보여 준다. 아직 아무 말이 없으면 앱이 아는 사실(보내는 중)만.
+                    steps={[stages.length ? stages[stages.length - 1] : '질문을 보내는 중이에요']}
+                    timings={[]}
+                    note={stages.length > 1
+                      ? (
+                        <span style={{ display: 'block' }}>
+                          {stages.slice(0, -1).map((text, i) => (
+                            <span key={i} style={{ display: 'block' }}>✓ {doneText(text)}</span>
+                          ))}
+                        </span>
+                      )
+                      : '몇 초 걸려요'}
                     rows={3}
                   />
                 </div>
