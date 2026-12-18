@@ -5,7 +5,7 @@ import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../
 import { UsageLine, useUsage } from './UsageMeter';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import { UtensilsIcon, ChefHatIcon, CalendarCheckIcon, SearchIcon, RefrigeratorIcon, MenuIcon, SquarePenIcon, TrashIcon } from './ui/Icons';
+import { UtensilsIcon, ChefHatIcon, CalendarCheckIcon, SearchIcon, RefrigeratorIcon, MenuIcon, PlusIcon, TrashIcon } from './ui/Icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import StepLoading from './StepLoading';
 import ChatRecipeList from './ChatRecipeList';
@@ -113,6 +113,23 @@ function doneText(text: string): string {
   return text.replace(/는 중이에요$/, ' 끝');
 }
 
+/** 「요리 더 보기」: 서버가 썼던 검색 조건 그대로 다음 쪽을 받는다(냉장고요리 목록과 같은 검색). */
+async function fetchMoreRecipes(params: Record<string, string | number>, page: number): Promise<ChatRecipe[]> {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => q.set(k, String(v)));
+  q.set('page', String(page));
+  const res = await fetch(`${API_BASE_URL}/api/recipes/filter?${q.toString()}`);
+  if (!res.ok) throw new Error('more failed');
+  const data = await res.json();
+  const rows: any[] = Array.isArray(data?.recipes) ? data.recipes : [];
+  return rows
+    .filter((r) => r?.link)
+    .map((r) => ({
+      id: r.id, title: r.title || '', thumbnail: r.thumbnail || '', platform: r.platform || '',
+      link: r.link, match_rate: Number(r.match_rate) || 0,
+    }));
+}
+
 const iconButtonStyle: React.CSSProperties = {
   width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
   color: 'var(--ink-900)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
@@ -187,6 +204,8 @@ type ChatMessage = {
   nextQuestions?: string[];
   /** 서버가 방금 답에 맞춰 준 추천 질문(하단 칩). */
   followUps?: string[];
+  /** 「요리 더 보기」가 이어서 받아 갈 검색 조건(`/api/recipes/filter` 쿼리). */
+  moreParams?: Record<string, string | number>;
   /** 같은 조건으로 냉장고요리 화면을 열 때 넘기는 검색 조건(이번에 서버가 쓴 것). */
   searchCond?: { keywords: string[]; include: string[]; exclude: string[]; expiry?: string[] };
   /** 요리·앱과 상관없는 질문이었다(크레딧은 서버가 돌려줬다) — 시작 버튼을 붙인다. */
@@ -641,6 +660,7 @@ const RecipeChatWidget: React.FC = () => {
           askRecipe: data.intent === 'recipe_ask' && data.ask_recipe ? data.ask_recipe : undefined,
           nextQuestions: data.intent === 'recipe_ask' && Array.isArray(data.next) ? data.next.slice(0, 2) : undefined,
           followUps: Array.isArray(data.follow_ups) ? data.follow_ups.map(String).slice(0, 3) : undefined,
+          moreParams: data.more_params && typeof data.more_params === 'object' ? data.more_params : undefined,
           offTopic: data.off_topic === true,
           searchCond: Array.isArray(data.recipes) && data.recipes.length > 0
             ? {
@@ -733,14 +753,20 @@ const RecipeChatWidget: React.FC = () => {
             <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink-900)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {currentTitle}
             </span>
+            {/* 아이콘만 있으면 무엇인지 모른다(연필 네모 = 「새 대화」 라고 알아보기 어렵다는 지적) — 더하기 + 글자로. */}
             <button
               type="button"
               aria-label="새 대화"
               onClick={startNewThread}
               disabled={messages.length === 0}
-              style={{ ...iconButtonStyle, opacity: messages.length === 0 ? 0.3 : 1, cursor: messages.length === 0 ? 'default' : 'pointer' }}
+              style={{
+                flexShrink: 0, height: 32, padding: '0 11px 0 8px', marginRight: 6, borderRadius: 16,
+                border: '1px solid var(--line-300)', background: '#FFFFFF', color: 'var(--ink-900)',
+                display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 13.5, fontWeight: 700,
+                opacity: messages.length === 0 ? 0.35 : 1, cursor: messages.length === 0 ? 'default' : 'pointer',
+              }}
             >
-              <SquarePenIcon size={21} />
+              <PlusIcon size={17} strokeWidth={2.2} />새 대화
             </button>
           </header>
 
@@ -870,7 +896,7 @@ const RecipeChatWidget: React.FC = () => {
                             myIngredients: getFridgeItems().map(i => i.name),
                           });
                         }}
-                        onMoreInList={msg.searchCond ? () => navigate('/recipe-list', { state: { chatSearch: msg.searchCond } }) : undefined}
+                        loadMore={msg.moreParams ? (page) => fetchMoreRecipes(msg.moreParams!, page) : undefined}
                       />
                     )}
                     {/* 맨 아래 「왜 이렇게 골랐나」 — 서버가 실제로 쓴 조건 그대로(후보 몇 개 → 몇 개). 접어 두고 필요할 때만 편다. */}
@@ -1002,18 +1028,17 @@ const RecipeChatWidget: React.FC = () => {
                 className="ai-drawer-panel"
                 style={{ width: 'min(84%, 320px)', background: '#FFFFFF', display: 'flex', flexDirection: 'column', boxShadow: '2px 0 16px rgba(0,0,0,0.12)' }}
               >
-                <div className="flex items-center justify-between" style={{ padding: '10px 6px 6px 16px' }}>
-                  <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>지난 대화</span>
-                  <button type="button" aria-label="닫기" onClick={() => setDrawerOpen(false)} style={{ ...iconButtonStyle, width: 40, height: 40, fontSize: 24, color: 'var(--ink-500)' }}>×</button>
-                </div>
-                <div style={{ padding: '0 12px 8px' }}>
+                {/* 「지난 대화」 제목 아래 「새 대화」 버튼이 있어 어색하다는 지적 → 제목을 없애고 맨 위는 새 대화 버튼 + 닫기.
+                    목록은 날짜 묶음(오늘·어제…)이 이름표 역할을 한다. */}
+                <div className="flex items-center" style={{ padding: '10px 6px 6px 12px', gap: 6 }}>
                   <button
                     type="button"
                     onClick={startNewThread}
-                    style={{ width: '100%', height: 44, borderRadius: 12, border: 'none', background: '#FFD600', color: '#1A1A1E', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                    style={{ flex: 1, height: 44, borderRadius: 12, border: 'none', background: '#FFD600', color: '#1A1A1E', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                   >
-                    <SquarePenIcon size={18} />새 대화
+                    <PlusIcon size={19} strokeWidth={2.2} />새 대화
                   </button>
+                  <button type="button" aria-label="닫기" onClick={() => setDrawerOpen(false)} style={{ ...iconButtonStyle, width: 40, height: 40, fontSize: 24, color: 'var(--ink-500)' }}>×</button>
                 </div>
                 <div className="ai-chat-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 8px 12px' }}>
                   {threads.length === 0 && (

@@ -964,7 +964,7 @@ def _pick_expiry_ingredients(raw, fridge, include=None):
 
 
 def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingredients,
-                       my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None):
+                       my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None, params_out=None):
     """**냉장고요리와 같은 검색**으로 후보를 모은다(2026-12-18). 규칙은 `app.get_filtered_recipes` 한 곳에 있다 —
     모든 낱말 포함·재료 사전 동의어·비슷한 재료 인정·역색인 매칭률이 그대로 적용된다.
 
@@ -993,6 +993,10 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         # 낱말도 꼭 넣을 재료도 없는 순수 「냉장고로 뭐 해먹지」일 때만 하한을 둔다(재료를 짚었으면 그 재료가 이미 범위를 좁힌다).
         if not groups and not include_ingredients and mine:
             params['match_rate_min'] = FRIDGE_MATCH_FLOOR
+    if params_out is not None:
+        # 앱의 「요리 더 보기」가 **같은 조건으로 다음 쪽을 받아 가도록** 실제로 쓴 검색 조건을 돌려준다.
+        params_out.clear()
+        params_out.update(params)
     rows = filter_search(params) or []
     recipes = []
     for row in rows:
@@ -1773,6 +1777,7 @@ def handle_chat(get_db, filter_search=None):
             parsed['recipe_search'] = False
             parsed['reply'] = '어느 요리를 말씀하시는지 모르겠어요. 요리 이름을 알려 주세요. 예: 「제육볶음 5배로 하면 양념은?」'
 
+    more_params = [None]  # 「요리 더 보기」 가 쓸 검색 조건(냉장고요리 검색을 탄 경우에만)
     if parsed['recipe_search']:
         t_search = time.time()
         _progress(_search_stage(parsed, is_broad))
@@ -1787,9 +1792,13 @@ def handle_chat(get_db, filter_search=None):
                 return []  # 이미 DB 가 막혔다 — 완화 재시도를 줄줄이 돌며 기다리지 않는다
             if filter_search is not None:
                 try:
-                    return _search_via_filter(filter_search, groups, include, exclude,
-                                              ingredients, ignore, want=RERANK_CANDIDATES,
-                                              expiry_ingredients=expiry)
+                    used = {}
+                    found = _search_via_filter(filter_search, groups, include, exclude,
+                                               ingredients, ignore, want=RERANK_CANDIDATES,
+                                               expiry_ingredients=expiry, params_out=used)
+                    if found:
+                        more_params[0] = used
+                    return found
                 except Exception as e:  # noqa: BLE001
                     print(f"[chat] 냉장고요리 검색 실패(예전 검색으로 갑니다): {e}", flush=True)
             try:
@@ -1985,6 +1994,8 @@ def handle_chat(get_db, filter_search=None):
         'help_title': parsed.get('help_title') or '',
         'thread_title': parsed.get('thread_title') or '',
         'follow_ups': [] if off_topic else (parsed.get('follow_ups') or []),
+        # 채팅 안에서 요리를 더 받아 갈 때 쓰는 검색 조건(`/api/recipes/filter` 쿼리). 없으면 더 보기를 안 보인다.
+        'more_params': more_params[0] if (parsed['recipe_search'] and recipes) else None,
         'action': parsed.get('action') or None,
         'provider': provider,
         'usage': usage,

@@ -113,6 +113,14 @@ export const SquarePenIcon: React.FC<IconProps> = (p) => (
   </Svg>
 );
 
+/** 더하기(plus) — 새 대화 */
+export const PlusIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </Svg>
+);
+
 /** 휴지통(trash-2) — 대화 지우기 */
 export const TrashIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>

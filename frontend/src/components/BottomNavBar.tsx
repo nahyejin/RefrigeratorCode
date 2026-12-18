@@ -81,18 +81,18 @@ const NAVIGATION_ITEMS = [
     path: '/my-fridge'
   },
   {
+    // 쿡 AI — 말로 시키는 탭(2026-12-18). 이름이 AI 라 아이콘에 AI 배지는 따로 안 단다. 냉장고요리 **앞**(사용자 요청 — 앱의 중심이 되는 탭).
+    key: 'cook-ai',
+    label: '쿡 AI',
+    renderIcon: (active: boolean) => <CookAINavIcon active={active} />,
+    path: '/cook-ai'
+  },
+  {
     key: 'recipe',
     label: '냉장고요리',
     icon: recipeBlack,
     iconInactive: recipeWhite,
     path: '/recipe-list'
-  },
-  {
-    // 쿡 AI — 말로 시키는 탭(2026-12-18). 이름이 AI 라 아이콘에 AI 배지는 따로 안 단다.
-    key: 'cook-ai',
-    label: '쿡 AI',
-    renderIcon: (active: boolean) => <CookAINavIcon active={active} />,
-    path: '/cook-ai'
   },
   {
     key: 'popularity',

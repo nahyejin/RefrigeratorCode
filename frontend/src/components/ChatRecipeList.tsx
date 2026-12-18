@@ -13,19 +13,27 @@ export type ChatListRecipe = {
 };
 
 const FIRST = 5;
+const STEP = 5;
 
 /**
  * 쿡 AI 가 찾아 준 요리 목록(store/CHAT_TAB_PLAN.md 9절 「요리 목록 카드」).
- * 처음 5개, 「5개 더 보기」로 나머지(서버가 최대 10개를 준다), 맨 아래 「냉장고요리에서 더 보기」.
+ * 처음엔 AI 가 질문에 맞게 고른 것(많아야 5개씩 보임), 「요리 더 보기」를 누르면 **같은 조건의 검색 결과를 이어서** 이 채팅 안에 5개씩 더 붙인다
+ * (2026-12-18 사용자: 「냉장고요리 화면으로 넘기지 말고 최대한 이 대화창에서 다 해결」 — 그래서 냉장고요리로 가는 버튼은 없다).
  * 카드를 누르면 채팅 안에서 풀지 않고 **레시피 서랍을 그대로 연다**(즐겨찾기·완료·기록·공유·조리 순서·쿡 코치가 전부 따라온다).
  * 카드에는 ☆ 하나만 둔다 — 나머지는 서랍 안 버튼이나 말(확인 카드를 거친다)로 한다.
  */
 const ChatRecipeList: React.FC<{
   recipes: ChatListRecipe[];
   onOpen: (r: ChatListRecipe) => void;
-  onMoreInList?: () => void;
-}> = ({ recipes, onOpen, onMoreInList }) => {
+  /** 같은 조건의 다음 쪽(2쪽부터)을 받아 온다. 없으면 AI 가 고른 것만 보인다. */
+  loadMore?: (page: number) => Promise<ChatListRecipe[]>;
+}> = ({ recipes, onOpen, loadMore }) => {
   const [shown, setShown] = useState(FIRST);
+  const [extra, setExtra] = useState<ChatListRecipe[]>([]);
+  const [page, setPage] = useState(1);
+  const [exhausted, setExhausted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   // 서랍에서 즐겨찾기를 바꾸거나 다른 곳에서 바꿨을 때 ☆ 도 따라가게 한다.
   const [, bump] = useState(0);
   useEffect(() => {
@@ -34,8 +42,37 @@ const ChatRecipeList: React.FC<{
     return () => window.removeEventListener('recipe-action-synced', on);
   }, []);
 
-  const visible = recipes.slice(0, shown);
-  const more = Math.min(recipes.length, 10) - shown;
+  const all = extra.length ? [...recipes, ...extra] : recipes;
+  const visible = all.slice(0, shown);
+  const canMore = shown < all.length || (!!loadMore && !exhausted);
+
+  const showMore = async () => {
+    const target = shown + STEP;
+    if (target <= all.length || !loadMore) { setShown(target); return; }
+    setBusy(true);
+    setFailed(false);
+    try {
+      const seen = new Set(all.map((r) => r.id));
+      const added: ChatListRecipe[] = [];
+      let p = page;
+      let done = exhausted;
+      // 모자라면 다음 쪽을 받아 온다(한 번에 너무 오래 안 걸리게 세 번까지).
+      for (let i = 0; i < 3 && all.length + added.length < target && !done; i++) {
+        p += 1;
+        const rows = await loadMore(p);
+        if (!rows.length) done = true;
+        for (const r of rows) if (!seen.has(r.id)) { seen.add(r.id); added.push(r); }
+      }
+      setExtra((prev) => [...prev, ...added]);
+      setPage(p);
+      setExhausted(done);
+      setShown(target);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="mt-2 flex flex-col gap-2">
@@ -86,19 +123,14 @@ const ChatRecipeList: React.FC<{
           </div>
         );
       })}
-      {(more > 0 || onMoreInList) && (
-        <div className="flex gap-2">
-          {more > 0 && (
-            <button type="button" onClick={() => setShown(Math.min(recipes.length, 10))} style={moreBtn}>
-              {more}개 더 보기
-            </button>
-          )}
-          {onMoreInList && (
-            <button type="button" onClick={onMoreInList} style={moreBtn}>
-              냉장고요리에서 보기 ›
-            </button>
-          )}
-        </div>
+      {canMore && (
+        <button type="button" onClick={() => void showMore()} disabled={busy} style={{ ...moreBtn, flex: 'none', width: '100%' }}>
+          {busy ? '불러오는 중이에요…' : '요리 더 보기'}
+        </button>
+      )}
+      {failed && <p style={{ fontSize: 12.5, color: '#D93025', margin: 0 }}>더 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</p>}
+      {!canMore && all.length > FIRST && (
+        <p style={{ fontSize: 12.5, color: 'var(--ink-400)', margin: 0, textAlign: 'center' }}>조건에 맞는 요리를 다 보여 드렸어요</p>
       )}
     </div>
   );
