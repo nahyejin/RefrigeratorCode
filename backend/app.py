@@ -7099,7 +7099,7 @@ def suggest_meal_plan():
         usage_quota.attach_tokens(get_db, usage.get('usage_id'))
     except RuntimeError as e:
         print(f"[식단] 설정 오류: {e}", flush=True)
-        return jsonify({'error': 'LLM 키가 설정되지 않았습니다.', 'usage': usage}), 503
+        return jsonify({'error': '지금은 식단을 짤 수 없어요. 잠시 뒤 다시 시도해 주세요.', 'usage': usage}), 503
     except Exception as e:  # noqa: BLE001
         import traceback
 
