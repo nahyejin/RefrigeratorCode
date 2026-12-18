@@ -731,6 +731,7 @@ reply 문장에서 냉장고 재료를 구체적인 이름으로 언급할 때�
   "fridge_remove": ["뺄 재료 이름"],
   "recipe_acts": [{{"action": "done | undone | record | unrecord | favorite | unfavorite | plan | unplan", "title": "요리 이름 또는 빈 문자열", "ref": 0, "date": "YYYY-MM-DD 또는 빈 문자열"}}],
   "ask_recipe": {{"ref": 0, "title": ""}},
+  "thread_title": "이 대화의 제목. 8~14자 명사구로 주제만 요약(예: 두부 요리 찾기, 감자조림 간 줄이기, 냉장고 재료 넣기). 질문을 그대로 베끼지 말고, 인사말·존댓말·물음표 없이.",
   "intent": "recipe | cooking | app | fridge | recipe_act | recipe_ask | other 중 하나",
   "topic": "intent가 app일 때만. {topics} 중 하나, 없으면 빈 문자열"
 }}
@@ -1529,6 +1530,7 @@ def handle_chat(get_db, filter_search=None):
             'intent': 'meal_plan',
             'meal_plan': {'request': last_user[:300], 'days': _plan_days(last_user)},
             'help_title': '',
+            'thread_title': '',
             'action': None,
             'provider': provider,
             'usage': peek,
@@ -1595,6 +1597,10 @@ def handle_chat(get_db, filter_search=None):
             if isinstance(extracted.get('reply'), str) and extracted['reply'].strip():
                 parsed['reply'] = extracted['reply'].strip()
                 parsed['reply_from_llm'] = True
+            if isinstance(extracted.get('thread_title'), str):
+                # 대화 목록·머리줄에 쓰는 짧은 제목. 길거나 문장이면 앱이 첫 질문으로 대신한다.
+                _tt = re.sub(r'[\s?？!！.。]+$', '', extracted['thread_title'].strip())
+                parsed['thread_title'] = _tt if len(_tt) <= 18 else ''  # 문장이 온 것이면 버린다(중간에서 자르면 어색하다)
             # 예전 프롬프트는 낱말 하나(keyword)만 받았다. 모델이 옛 형식으로 답하는 경우도
             # 있으므로 둘 다 받아 준다.
             parsed['keyword_groups'] = _parse_keyword_groups(
@@ -1870,6 +1876,7 @@ def handle_chat(get_db, filter_search=None):
         'ask_recipe': ask_result['recipe'] if ask_result else None,
         'next': ask_result['next'] if ask_result else [],
         'help_title': parsed.get('help_title') or '',
+        'thread_title': parsed.get('thread_title') or '',
         'action': parsed.get('action') or None,
         'provider': provider,
         'usage': usage,

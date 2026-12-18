@@ -128,6 +128,8 @@ type ChatMessage = {
   offTopic?: boolean;
   /** 앱 사용법 답에 붙는 제목과, 그 화면으로 바로 가는 버튼. */
   helpTitle?: string;
+  /** 서버가 요약해 준 대화 제목(첫 답에만 있다). 대화 목록·머리줄에 쓴다. */
+  threadTitle?: string;
   action?: { path: string; label: string } | null;
   /** 타이핑 애니메이션용. content는 fullContent를 향해 점점 채워지는 중간 상태다. */
   fullContent?: string;
@@ -251,10 +253,17 @@ function persistThreads(threads: ChatThread[]) {
   }
 }
 
+/** 대화 제목: 서버가 요약한 제목이 있으면 그것, 없으면(옛 대화·서버가 못 줬을 때) 첫 질문을 자른 것. */
+function titleOfMessages(messages: ChatMessage[], max = 26): string {
+  const summary = messages.find((m) => m.threadTitle)?.threadTitle?.trim();
+  if (summary) return summary;
+  const firstUser = messages.find((m) => m.role === 'user')?.content.trim() || '';
+  if (!firstUser) return '새 대화';
+  return firstUser.length > max ? `${firstUser.slice(0, max)}…` : firstUser;
+}
+
 function threadTitle(thread: ChatThread): string {
-  const firstUser = thread.messages.find((m) => m.role === 'user');
-  const text = (firstUser?.content || '새 대화').trim();
-  return text.length > 26 ? `${text.slice(0, 26)}…` : text;
+  return titleOfMessages(thread.messages);
 }
 
 const RecipeChatWidget: React.FC = () => {
@@ -579,6 +588,7 @@ const RecipeChatWidget: React.FC = () => {
           basis: data.basis || null,
           intent: data.intent || 'recipe',
           helpTitle: data.help_title || '',
+          threadTitle: typeof data.thread_title === 'string' && data.thread_title.trim() ? data.thread_title.trim() : undefined,
           action: data.action || null,
         },
       ]);
@@ -610,8 +620,11 @@ const RecipeChatWidget: React.FC = () => {
     void sendMessage(input);
   };
 
-  const firstUserText = messages.find((m) => m.role === 'user')?.content.trim() || '';
-  const currentTitle = firstUserText ? (firstUserText.length > 20 ? `${firstUserText.slice(0, 20)}…` : firstUserText) : '쿡 AI';
+  // 첫 답이 오기 전에는 질문을 그대로 박지 않고 「쿡 AI」로 둔다(요약 제목이 도착하면 바뀐다).
+  const hasSummary = messages.some((m) => m.threadTitle);
+  const currentTitle = messages.length === 0 || (loading && !hasSummary && messages.length <= 1)
+    ? '쿡 AI'
+    : titleOfMessages(messages, 20);
   const keyboardOpen = !!viewportInfo && viewportInfo.keyboardInset > 60;
   // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
   // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.

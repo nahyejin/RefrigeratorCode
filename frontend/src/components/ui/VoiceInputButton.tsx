@@ -74,9 +74,25 @@ const VoiceInputButton: React.FC<{
     sessionRef.current = null;
     setListening(false);
   }, []);
+
+  // ── 웹 ──
+  /** 아직 끝나지 않은 웹 음성인식. 보내기·직접 타이핑으로 입력창이 바뀌면 뒤에 오는 말을 버려야 한다(안 버리면 보낸 말이 입력창에 다시 채워진다). */
+  const liveRecRef = React.useRef<any>(null);
+  const discardWeb = React.useCallback(() => {
+    const rec = liveRecRef.current;
+    if (!rec) return;
+    rec._dropped = true;
+    liveRecRef.current = null;
+    if (recRef.current === rec) recRef.current = null;
+    if (watchRef.current !== null) { window.clearTimeout(watchRef.current); watchRef.current = null; }
+    setListening(false);
+    try { rec.abort(); } catch { /* 이미 멈춘 상태 */ }
+  }, []);
+
   React.useEffect(() => {
     if (sessionRef.current && value !== wroteRef.current) cancelNative();
-  }, [value, cancelNative]);
+    if (liveRecRef.current && value !== wroteRef.current) discardWeb();
+  }, [value, cancelNative, discardWeb]);
 
   const clearWatch = () => {
     if (watchRef.current !== null) {
@@ -99,8 +115,8 @@ const VoiceInputButton: React.FC<{
 
   // 화면을 떠나거나 입력이 막히면(보내는 중 등) 듣기를 끈다.
   React.useEffect(() => {
-    if (disabled) { cancelNative(); stop(); }
-  }, [disabled, stop, cancelNative]);
+    if (disabled) { cancelNative(); discardWeb(); stop(); }
+  }, [disabled, stop, cancelNative, discardWeb]);
   React.useEffect(() => () => {
     clearWatch();
     try { recRef.current?.abort(); } catch { /* ignore */ }
@@ -145,13 +161,18 @@ const VoiceInputButton: React.FC<{
     rec.interimResults = true;
     rec.continuous = false;
     baseRef.current = valueRef.current;
+    wroteRef.current = valueRef.current;
+    liveRecRef.current = rec;
     rec.onstart = () => clearWatch();
     rec.onaudiostart = () => clearWatch();
     rec.onresult = (e: any) => {
       clearWatch();
+      if (rec._dropped) return;
       let said = '';
       for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
-      onText(join(baseRef.current, said));
+      const next = join(baseRef.current, said);
+      wroteRef.current = next;
+      onText(next);
     };
     rec.onerror = (e: any) => {
       clearWatch();
@@ -169,6 +190,7 @@ const VoiceInputButton: React.FC<{
     };
     rec.onend = () => {
       clearWatch();
+      if (liveRecRef.current === rec) liveRecRef.current = null;
       if (recRef.current === rec) recRef.current = null;
       setListening(false);
     };
