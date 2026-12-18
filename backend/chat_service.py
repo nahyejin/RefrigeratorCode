@@ -370,7 +370,9 @@ def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
   · 같은 주재료(고기·생선·두부·주된 채소)를 쓰는 것은 **많아야 두 개**까지.
   · 파·양파·간장 같은 **양념과 밑재료는 겹쳐도 된다** — 그건 안 없어진다.
   · 냉장고에 있는 재료를 **골고루** 쓰는 쪽으로 골라라.
-- 맞는 것이 없으면 빈 배열을 돌려라. 억지로 채우지 마라.
+- **「안 매운」「순한」「담백한」 같은 부정·정도 조건**은 제목·재료로 판단해라. 매운 재료(고추·청양고추·고추기름·고춧가루·불닭·마라 등)가
+  **주로 들어간** 것만 버리고, 고추가 한두 조각 들어가는 정도는 양념을 빼면 되니 골라도 된다.
+- **명백히 반대인 것만** 버려라. 조건에 **가장 가까운 것이 있으면 적어도 몇 개는 골라라.** 빈 배열은 후보 전부가 요청과 정반대일 때만이다. 억지로 채우지는 마라.
 - 많아야 {want}개. 잘 맞는 것부터.
 - reason 은 **왜 이걸 골랐는지** {MAX_REASON_LEN}자 이내 한 마디. 제목을 그대로 옮기지 마라.
   예) "아이가 먹기 순한 맛", "손님상에 내기 좋음", "10분이면 완성"
@@ -715,6 +717,12 @@ keyword_groups, include_ingredients, expiry_ingredients 중 하나는 **반드�
     임박한 재료를 **일부러 우선했을 때만** 쓴다(많아야 3개, 상세 목록에 있는 이름 그대로). 사용자가 특정 재료를 직접 말했으면
     그 말이 우선이니 비워 둔다.
 
+**「안 매운」「순한」「아이가 먹을」 같은 부정·정도 조건**은 그 자체가 사용자의 구체적 조건이다.
+  - 「안 매운」「맵지 않은」「순한」이면 `exclude_ingredients` 에 매운 재료(고추, 청양고추, 고추기름, 고춧가루)를 넣어라.
+    (「매운」을 keyword_groups 에 넣는 것과 반대다 — 안 매운은 칸에 넣지 않고 빼는 재료로 옮긴다.)
+  - **이 조건과 어긋나는 냉장고 재료(안 매운 걸 원하는데 고추기름·청양고추)는 reply 에서 언급하지도, expiry_ingredients 로 우선하지도 마라.**
+    유통기한이 급해도 사용자 조건이 먼저다. 병·통 양념(기름·장류·가루)은 임박 재료로 고르지 마라.
+
 reply 문장에서 냉장고 재료를 구체적인 이름으로 언급할 때는(예: "감자, 양파로 만들 수 있는
 요리를 찾아볼게요") 아래 "냉장고 재료 상세" 목록만 참고해서 골라라. 이 목록은 오직 reply의
 문구를 정할 때만 쓰고, keyword_groups/include_ingredients/exclude_ingredients 판단에는 영향을
@@ -946,13 +954,17 @@ def _move_ingredient_terms(groups, include, exclude):
     return kept, include
 
 
-def _pick_expiry_ingredients(raw, fridge, include=None):
+def _pick_expiry_ingredients(raw, fridge, include=None, exclude=None):
     """AI 가 말한 임박 재료를 **냉장고에 실제로 있는 이름**으로만 추린다(많아야 3개). 이미 꼭 포함으로 넣은 재료는 뺀다."""
     if not isinstance(raw, list):
         return []
     norm = lambda s: re.sub(r'\s+', '', str(s or ''))  # noqa: E731
     by_key = {norm(n): n for n in fridge if norm(n)}
     skip = {norm(x) for x in (include or [])}
+    # 병·통에 든 양념(고추기름·고추장·참기름…)은 주재료가 아니다 — 그걸로 요리를 좁히면 후보가 몇 개로 줄어든다(2026-12-19 실측:
+    # 「안 매운 두부 요리」에 고추기름이 임박 재료로 잡혀 후보 7건 → 전부 탈락 → 「못 찾았어요」).
+    skip |= {norm(x) for x in _ORDER_AS_SEASONING}
+    skip |= {norm(x) for x in (exclude or [])}
     out = []
     for name in raw:
         key = norm(name)
@@ -1686,7 +1698,8 @@ def handle_chat(get_db, filter_search=None):
                 parsed['keyword_groups'], parsed['include_ingredients'], parsed['exclude_ingredients'])
             parsed['keywords'] = _flatten_groups(parsed['keyword_groups'])
             parsed['expiry_ingredients'] = _pick_expiry_ingredients(
-                extracted.get('expiry_ingredients'), ingredients, parsed['include_ingredients'])
+                extracted.get('expiry_ingredients'), ingredients, parsed['include_ingredients'],
+                parsed['exclude_ingredients'])
             parsed['ignore_fridge'] = bool(extracted.get('ignore_fridge'))
             intent = str(extracted.get('intent') or '').strip().lower()
             if intent in ('recipe', 'cooking', 'app', 'fridge', 'recipe_act', 'recipe_ask', 'other'):
@@ -1865,6 +1878,16 @@ def handle_chat(get_db, filter_search=None):
                                       common=common)
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
                   f"{time.time() - t_llm2:.2f}초", flush=True)
+            if ranked == [] and not search_failed[0] and (parsed['expiry_ingredients'] or len(recipes) < 15):
+                # 후보를 다 떨어뜨렸다 — 후보가 좁았기 때문일 수 있다(임박 재료·낱말 조건). 조건을 풀어 후보를 넓히고 **한 번만** 다시 고른다.
+                _progress('맞는 게 없어서 조건을 풀고 다시 고르는 중이에요')
+                parsed['expiry_ingredients'] = []
+                wider = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'], parsed['ignore_fridge'])
+                if len(wider) > len(recipes):
+                    recipes = wider
+                    n_considered = len(recipes)
+                    ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
+                                              want=SEARCH_LIMIT, my_ingredients=ingredients, common=common)
             reranked_ok = ranked is not None
             _progress('고른 이유를 정리하는 중이에요')
             recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common)
