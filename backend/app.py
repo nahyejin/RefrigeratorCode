@@ -516,13 +516,13 @@ def _search_term_groups(keyword):
     return out
 
 
-_SIMILAR_MIN_SCORE = 0.8
+_SIMILAR_MIN_SCORE = 0.85  # 0.8 에서 올림(2026-12-19): 「보리새우」에 칵테일새우·생새우·대하까지 같이 나왔다
 _INCLUDE_MAX_VARIANTS = 12
 
 
 def _ingredient_variants(ing, with_similar):
     """필터 재료 하나 → 레시피 재료칸(used_ingredients, 공백 없음)에서 찾을 이름들.
-    대표어·동의어(재료 사전), with_similar 면 대체표에서 유사도 0.8 이상인 재료까지."""
+    대표어·동의어(재료 사전), with_similar 면 대체표에서 유사도 0.85 이상인 재료까지."""
     name = re.sub(r'\s+', '', str(ing))
     _search_term_groups('')  # 사전(동의어) 캐시를 채운다
     a2c, groups = _SEARCH_ALIAS.get('a2c', {}), _SEARCH_ALIAS.get('groups', {})
@@ -537,7 +537,7 @@ def _ingredient_variants(ing, with_similar):
             try:
                 import csv as _csv
                 here = os.path.dirname(os.path.abspath(__file__))
-                # 운영(Railway)엔 frontend/ 가 안 올라가서 backend/ 의 0.8↑ 쌍 파일을 먼저 본다
+                # 운영(Railway)엔 frontend/ 가 안 올라가서 backend/ 의 유사 쌍 파일(0.8↑로 만들고 읽을 때 0.85↑만 쓴다)을 먼저 본다
                 # (generate_substitutes.py 가 매일 같이 만든다). 로컬에선 원본 대체표로도 된다.
                 for path in (os.path.join(here, 'ingredient_similar_pairs.csv'),
                              os.path.join(here, '..', 'frontend', 'public', 'ingredient_substitute_table.csv')):
@@ -695,7 +695,7 @@ def get_filtered_recipes():
     
     # 포함할 재료 필터 (AND 조건: 재료마다 모두 포함)
     #
-    # 재료 하나는 **같은 뜻(사전 동의어) + 아주 비슷한 재료(대체표 유사도 0.8↑)** 중 하나만 있으면 된다
+    # 재료 하나는 **같은 뜻(사전 동의어) + 아주 비슷한 재료(대체표 유사도 0.85↑)** 중 하나만 있으면 된다
     # (2026-10-08 사용자 선택). 예전엔 이름이 정확히 같아야 해서 「보리새우」(전체 37개)+「어묵」이
     # 1건뿐이었다 — 레시피 작성자 대부분은 「새우」(877)·「생새우」 등으로 적는다.
     if include_ingredients:
