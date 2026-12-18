@@ -55,6 +55,31 @@ const START_QUESTIONS = [
 ];
 const FOLLOW_UP_FALLBACK = ['다른 요리도 보여 줘', '더 간단한 걸로 골라 줘', '국물 있는 걸로 보여 줘'];
 
+/**
+ * 기다리는 동안의 단계 문구. 말만 보고 **무슨 일을 시켰는지** 짐작해 맞춘다(서버가 답하기 전엔 의도를 모른다).
+ * 「두부랑 계란 넣어 줘」에 「만들 수 있는 걸 찾는 중」이 뜨던 것(2026-12-18 사용자 지적). 짐작이 안 되면 어느 말에도 틀리지 않는 문구.
+ * 「감자는 빼 줘」처럼 **찾기를 좁히는 말**과 헷갈리는 「빼」 는 짐작하지 않는다.
+ */
+function loadingStepsFor(text: string): { steps: string[]; timings: number[] } {
+  const t = text.trim();
+  if (/(넣어|추가해|등록해)\s*(줘|주세요|줄래|봐)?\s*[.!?]*$/.test(t)) {
+    return {
+      steps: ['말씀을 이해하는 중이에요', '냉장고에 넣을 재료를 확인하는 중이에요', '확인 카드를 만드는 중이에요'],
+      timings: [700, 2000, 4000],
+    };
+  }
+  if (/식단/.test(t) && /(짜|만들|세워|추천|계획)/.test(t)) {
+    return {
+      steps: ['말씀을 이해하는 중이에요', '식단 조건을 정리하는 중이에요', '확인 카드를 만드는 중이에요'],
+      timings: [700, 2000, 4000],
+    };
+  }
+  return {
+    steps: ['질문을 이해하는 중이에요', '냉장고 재료와 요리를 살펴보는 중이에요', '질문에 맞는 답을 고르는 중이에요', '답을 정리하는 중이에요'],
+    timings: [700, 2000, 4000, 7000],
+  };
+}
+
 const iconButtonStyle: React.CSSProperties = {
   width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
   color: 'var(--ink-900)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
@@ -833,14 +858,9 @@ const RecipeChatWidget: React.FC = () => {
                 <div style={{ background: 'var(--surface)', border: '1px solid var(--line-200)',
                               borderRadius: 14, padding: '4px 14px 14px' }}>
                   <StepLoading
-                    steps={[
-                      '질문을 이해하는 중이에요',
-                      '냉장고 재료로 만들 수 있는 걸 찾는 중이에요',
-                      '질문에 맞는 것만 고르는 중이에요',
-                      '고른 이유를 정리하는 중이에요',
-                    ]}
-                    timings={[700, 2000, 4000, 7000]}
-                    note="LLM을 두 번 거쳐 답을 골라서 몇 초 걸려요"
+                    key={messages.length}
+                    {...loadingStepsFor(messages[messages.length - 1]?.content || '')}
+                    note="몇 초 걸려요"
                     lastNote="거의 다 됐어요. 조금만 더 기다려 주세요"
                     rows={3}
                   />
