@@ -31,6 +31,8 @@ const join = (base: string, said: string) => [base.trim(), said.trim()].filter(B
 /** 시작 신호를 기다리는 시간. 마이크 허용창이 떠 있으면 사람이 고르는 시간을 더 준다. */
 const WAIT_START_MS = 5000;
 const WAIT_START_PROMPT_MS = 25000;
+/** 이만큼 말이 없으면(처음부터 또는 말한 뒤) 이어 듣기를 그만둔다. */
+const IDLE_STOP_MS = 40000;
 
 /**
  * 아이폰의 홈 화면 웹앱(2026-12-19 사용자 보고): 마이크를 켤 때마다 허용창이 다시 뜨고, 권한 조회(`permissions.query`)는
@@ -73,6 +75,10 @@ const VoiceInputButton: React.FC<{
   const valueRef = React.useRef(value);
   valueRef.current = value;
   const watchRef = React.useRef<number | null>(null);
+  /** 사용자가 아직 듣기를 멈추지 않았다(브라우저가 스스로 끝내도 이어 듣는다). */
+  const wantRef = React.useRef(false);
+  const activityRef = React.useRef(0);
+  const failsRef = React.useRef(0);
 
   // ── 설치 앱 ──
   const native = hasNativeDictation();
@@ -93,6 +99,7 @@ const VoiceInputButton: React.FC<{
     const rec = liveRecRef.current;
     if (!rec) return;
     rec._dropped = true;
+    wantRef.current = false;
     liveRecRef.current = null;
     if (recRef.current === rec) recRef.current = null;
     if (watchRef.current !== null) { window.clearTimeout(watchRef.current); watchRef.current = null; }
@@ -113,6 +120,7 @@ const VoiceInputButton: React.FC<{
   };
 
   const stop = React.useCallback(() => {
+    wantRef.current = false;
     clearWatch();
     // 「끝났다」는 신호(onend)를 기다리지 않는다 — 신호가 안 오는 환경이 있다.
     setListening(false);
@@ -129,6 +137,7 @@ const VoiceInputButton: React.FC<{
     if (disabled) { cancelNative(); discardWeb(); stop(); }
   }, [disabled, stop, cancelNative, discardWeb]);
   React.useEffect(() => () => {
+    wantRef.current = false;
     clearWatch();
     try { recRef.current?.abort(); } catch { /* ignore */ }
     sessionRef.current?.cancel();
@@ -168,53 +177,88 @@ const VoiceInputButton: React.FC<{
     if (native) { startNative(); return; }
     if (recRef.current) stop();
     onError?.(''); // 지난번 안내 문구가 남아 있으면 지운다(다시 눌렀는데 옛 오류가 그대로 보이던 문제)
-    const rec = new Recognition();
-    rec.lang = 'ko-KR';
-    rec.interimResults = true;
-    rec.continuous = false;
     baseRef.current = valueRef.current;
     wroteRef.current = valueRef.current;
-    liveRecRef.current = rec;
-    rec.onstart = () => clearWatch();
-    rec.onaudiostart = () => clearWatch();
-    rec.onresult = (e: any) => {
-      clearWatch();
-      if (rec._dropped) return;
-      let said = '';
-      for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
-      const next = join(baseRef.current, said);
-      wroteRef.current = next;
-      onText(next);
-    };
-    rec.onerror = (e: any) => {
-      clearWatch();
-      if (recRef.current === rec) recRef.current = null;
-      setListening(false);
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        onError?.('마이크를 쓸 수 있게 허용해 주세요.');
-      } else if (e.error === 'no-speech') {
-        onError?.('말소리가 들리지 않았어요. 다시 눌러 말해 주세요.');
-      } else if (e.error === 'network') {
-        onError?.('음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 글자로 적어 주세요.');
-      } else if (e.error !== 'aborted') {
-        onError?.('음성을 알아듣지 못했어요. 다시 시도해 주세요.');
+    wantRef.current = true;
+    activityRef.current = Date.now();
+    failsRef.current = 0;
+
+    // **누른 사람이 멈출 때까지 듣는다**(2026-12-19 사용자: 2초만 말을 쉬어도 꺼졌다). 브라우저의 음성인식은 쉼이 있으면 스스로 끝내므로,
+    // 끝났는데 사용자가 멈추지 않았으면 같은 자리에서 이어서 다시 듣는다(들은 말은 입력창에 그대로 두고 그 뒤에 이어 붙인다).
+    const launch = (first: boolean): boolean => {
+      const rec = new Recognition();
+      rec.lang = 'ko-KR';
+      rec.interimResults = true;
+      rec.continuous = true;
+      const startedAt = Date.now();
+      let heard = false;
+      liveRecRef.current = rec;
+      rec.onstart = () => clearWatch();
+      rec.onaudiostart = () => clearWatch();
+      rec.onresult = (e: any) => {
+        clearWatch();
+        if (rec._dropped) return;
+        heard = true;
+        activityRef.current = Date.now();
+        failsRef.current = 0;
+        let said = '';
+        for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
+        const next = join(baseRef.current, said);
+        wroteRef.current = next;
+        onText(next);
+      };
+      rec.onerror = (e: any) => {
+        clearWatch();
+        // 말이 없어서 끝나는 것·우리가 끊은 것은 오류가 아니다 — 이어 듣기는 onend 가 정한다.
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        wantRef.current = false;
+        if (recRef.current === rec) recRef.current = null;
+        setListening(false);
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          onError?.('마이크를 쓸 수 있게 허용해 주세요.');
+        } else if (e.error === 'network') {
+          onError?.('음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 글자로 적어 주세요.');
+        } else {
+          onError?.('음성을 알아듣지 못했어요. 다시 시도해 주세요.');
+        }
+      };
+      rec.onend = () => {
+        // 멈췄다가 바로 다시 눌렀으면 옛 것의 끝 신호가 늦게 온다 — 새 것이 이미 돌고 있으니 건드리지 않는다.
+        const superseded = liveRecRef.current !== null && liveRecRef.current !== rec;
+        if (superseded) return;
+        clearWatch();
+        if (liveRecRef.current === rec) liveRecRef.current = null;
+        if (recRef.current === rec) recRef.current = null;
+        if (!wantRef.current || rec._dropped) { setListening(false); return; }
+        // 사용자가 멈추지 않았는데 끝났다 → 이어서 듣는다. 단, 계속 바로 끊기거나 한참 말이 없으면 그만둔다.
+        failsRef.current = heard || Date.now() - startedAt > 1500 ? 0 : failsRef.current + 1;
+        if (failsRef.current >= 3) {
+          wantRef.current = false; setListening(false);
+          onError?.('음성 인식이 자꾸 끊겨요. 다시 눌러 말해 주세요.');
+          return;
+        }
+        if (Date.now() - activityRef.current > IDLE_STOP_MS) {
+          wantRef.current = false; setListening(false);
+          onError?.('말소리가 들리지 않았어요. 다시 눌러 말해 주세요.');
+          return;
+        }
+        baseRef.current = wroteRef.current ?? valueRef.current;
+        if (!launch(false)) { wantRef.current = false; setListening(false); }
+      };
+      recRef.current = rec;
+      try {
+        rec.start();
+        if (first) setListening(true);
+        return true;
+      } catch {
+        recRef.current = null;
+        liveRecRef.current = null;
+        if (first) setListening(false);
+        return false;
       }
     };
-    rec.onend = () => {
-      clearWatch();
-      if (liveRecRef.current === rec) liveRecRef.current = null;
-      if (recRef.current === rec) recRef.current = null;
-      setListening(false);
-    };
-    recRef.current = rec;
-    try {
-      rec.start();
-      setListening(true);
-    } catch {
-      recRef.current = null;
-      setListening(false);
-      return;
-    }
+    if (!launch(true)) { wantRef.current = false; return; }
+    const rec = recRef.current;
 
     // 시작 신호가 안 오면(음성인식 객체만 있고 실제로는 안 되는 환경) 켜진 채로 굳지 않게 끈다.
     void (async () => {
@@ -223,7 +267,7 @@ const VoiceInputButton: React.FC<{
         const p = await (navigator as any).permissions?.query({ name: 'microphone' });
         if (p?.state) state = p.state;
       } catch { /* 권한 조회를 못 하는 환경 */ }
-      if (recRef.current !== rec) return;
+      if (!rec || recRef.current !== rec) return;
       watchRef.current = window.setTimeout(() => {
         if (recRef.current !== rec) return;
         stop();
