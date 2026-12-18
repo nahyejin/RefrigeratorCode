@@ -219,7 +219,8 @@ const VoiceInputButton: React.FC<{
         } else if (e.error === 'network') {
           onError?.('음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 글자로 적어 주세요.');
         } else {
-          onError?.('음성을 알아듣지 못했어요. 다시 시도해 주세요.');
+          // 이유를 같이 보인다 — 폰에서만 생기는 끊김은 이 글자가 있어야 원인을 찾는다.
+          onError?.(`음성이 끊겼어요(${e.error || '알 수 없음'}). 다시 눌러 이어 말해 주세요.`);
         }
       };
       rec.onend = () => {
@@ -243,7 +244,16 @@ const VoiceInputButton: React.FC<{
           return;
         }
         baseRef.current = wroteRef.current ?? valueRef.current;
-        if (!launch(false)) { wantRef.current = false; setListening(false); }
+        // 이어 켜기가 한 번에 안 되는 폰이 있다(막 끝난 직후라 마이크가 아직 비지 않은 경우 등). 조금 쉬었다가 세 번까지 다시 해 본다.
+        const relaunch = (tries: number) => {
+          if (!wantRef.current) return;
+          if (launch(false)) return;
+          if (tries < 3) { window.setTimeout(() => relaunch(tries + 1), 300); return; }
+          wantRef.current = false;
+          setListening(false);
+          onError?.('음성 인식을 이어 켜지 못했어요. 말한 글은 남아 있어요. 다시 눌러 이어 말해 주세요.');
+        };
+        relaunch(0);
       };
       recRef.current = rec;
       try {
