@@ -375,6 +375,7 @@ def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
    냉장고에 있는 재료를 골고루 쓰는 쪽으로 고른다.
 4. 많아야 {want}개, 잘 맞는 것부터.
 5. `reason` 은 **왜 이걸 골랐는지** {MAX_REASON_LEN}자 이내 한 마디. 제목을 그대로 옮기지 마라. (예: 「아이가 먹기 순한 맛」「10분이면 완성」)
+   **사실만 쓴다.** 사용자 냉장고 목록에 없는 재료를 「냉장고에 있는」 것처럼 말하지 마라. 이유는 후보와 요청에서 확인되는 것만 적는다.
 
 
 # 출력 형식
