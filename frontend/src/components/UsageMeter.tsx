@@ -175,7 +175,13 @@ export const UsageLine: React.FC<{
   costOnly?: boolean;
   /** 어두운 바탕(쿡 코치 카드) 위에 놓을 때 — 글자를 밝게. */
   onDark?: boolean;
-}> = ({ style, compact = false, cost, costUnit = 'ask', costOnly = false, onDark = false }) => {
+  /**
+   * 「앞으로 몇 번 더 물어볼 수 있나」 한 줄로 보여 준다(쿡 AI 탭, 2026-12-18 사용자: 「잔여 크레딧·오늘·1회 질문이 모호하다」).
+   * 크레딧 숫자 세 개 대신 **횟수 하나**. 전체 잔액은 마이페이지 카드에서 본다. 잔액·오늘 몫이 거의 떨어졌을 때만 이번 주 잔액을 덧붙인다.
+   * `cost` 가 있어야 횟수로 환산된다.
+   */
+  asks?: boolean;
+}> = ({ style, compact = false, cost, costUnit = 'ask', costOnly = false, onDark = false, asks = false }) => {
   const usage = useUsage();
   if (!usage) return null;
 
@@ -201,6 +207,23 @@ export const UsageLine: React.FC<{
     text = compact ? '크레딧 0' : <>크레딧 소진 · 월요일에 <b>{usage.weekly_credits}</b>까지 채워져요</>;
   } else if (noToday) {
     text = compact ? '금일 소진' : '금일 크레딧 소진 · 자정에 초기화돼요';
+  } else if (asks && typeof cost === 'number' && cost > 0) {
+    const byToday = Math.floor(usage.daily_remaining / cost);
+    const byBalance = Math.floor(usage.balance / cost);
+    // 둘 중 **먼저 바닥나는 쪽**이 실제로 남은 횟수다. 오늘 몫이 막으면 「오늘」, 잔액이 막으면 「이번 주 크레딧」이 이유다.
+    const left = Math.max(0, Math.min(byToday, byBalance));
+    const lowBalance = usage.balance <= cost * 5;
+    const lowToday = usage.daily_cap > 0 && byToday <= 3;
+    text = (
+      <>
+        {byBalance < byToday ? '' : '오늘 '}<b style={{ color: onDark ? '#FFFFFF' : 'var(--ink-900)' }}>{left}번</b> 더 물어볼 수 있어요
+        {(lowBalance || lowToday) && (
+          <>
+            <span aria-hidden> · </span>이번 주 크레딧 <b style={{ color: onDark ? '#FFFFFF' : 'var(--ink-900)' }}>{usage.balance}</b> 남음
+          </>
+        )}
+      </>
+    );
   } else if (compact) {
     // 챗 패널 헤더는 아바타와 버튼 사이 150px 남짓이다. 두 숫자만 —
     // 이번에 얼마 나가는지는 입력창 바로 위(넓은 자리)에서 말한다.

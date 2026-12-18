@@ -884,7 +884,7 @@ const RecipeChatWidget: React.FC = () => {
                 머리말에도 있지만 거기는 폭이 좁아 값을 못 적는다. 누르기
                 직전이 알아야 할 때다. */}
             <div style={{ padding: '6px 12px 0', background: '#F5F5F7' }}>
-              <UsageLine style={{ justifyContent: 'center' }} cost={chatCost} />
+              <UsageLine style={{ justifyContent: 'center' }} cost={chatCost} asks />
             </div>
             <form
               onSubmit={handleSubmit}
