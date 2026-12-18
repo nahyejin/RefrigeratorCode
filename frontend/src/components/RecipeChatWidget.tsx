@@ -56,29 +56,11 @@ const START_QUESTIONS = [
 const FOLLOW_UP_FALLBACK = ['다른 요리도 보여 줘', '더 간단한 걸로 골라 줘', '국물 있는 걸로 보여 줘'];
 
 /**
- * 기다리는 동안의 단계 문구. 말만 보고 **무슨 일을 시켰는지** 짐작해 맞춘다(서버가 답하기 전엔 의도를 모른다).
- * 「두부랑 계란 넣어 줘」에 「만들 수 있는 걸 찾는 중」이 뜨던 것(2026-12-18 사용자 지적). 짐작이 안 되면 어느 말에도 틀리지 않는 문구.
- * 「감자는 빼 줘」처럼 **찾기를 좁히는 말**과 헷갈리는 「빼」 는 짐작하지 않는다.
+ * 기다리는 동안의 단계 문구 — **어떤 질문에도 맞는 한 벌**(2026-12-18 사용자: 「모든 경우에 통용되는 로딩 문구로 통일」).
+ * 서버가 답하기 전에는 무슨 요청인지 모른다. 말을 보고 짐작해 바꾸면 빗나갈 때마다 어색하다.
  */
-function loadingStepsFor(text: string): { steps: string[]; timings: number[] } {
-  const t = text.trim();
-  if (/(넣어|추가해|등록해)\s*(줘|주세요|줄래|봐)?\s*[.!?]*$/.test(t)) {
-    return {
-      steps: ['말씀을 이해하는 중이에요', '냉장고에 넣을 재료를 확인하는 중이에요', '확인 카드를 만드는 중이에요'],
-      timings: [700, 2000, 4000],
-    };
-  }
-  if (/식단/.test(t) && /(짜|만들|세워|추천|계획)/.test(t)) {
-    return {
-      steps: ['말씀을 이해하는 중이에요', '식단 조건을 정리하는 중이에요', '확인 카드를 만드는 중이에요'],
-      timings: [700, 2000, 4000],
-    };
-  }
-  return {
-    steps: ['질문을 이해하는 중이에요', '냉장고 재료와 요리를 살펴보는 중이에요', '질문에 맞는 답을 고르는 중이에요', '답을 정리하는 중이에요'],
-    timings: [700, 2000, 4000, 7000],
-  };
-}
+const LOADING_STEPS = ['질문을 이해하는 중이에요', '알맞은 답을 찾는 중이에요', '답을 정리하는 중이에요'];
+const LOADING_TIMINGS = [700, 2500, 6000];
 
 const iconButtonStyle: React.CSSProperties = {
   width: 44, height: 44, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
@@ -589,10 +571,13 @@ const RecipeChatWidget: React.FC = () => {
           role: 'assistant',
           content: '',
           // 서버가 빈 답을 줄 때가 있다. 카드도 없는데 「찾아봤어요」만 보이면 성공한 것처럼 읽힌다.
+          // 이유를 아는 만큼 말한다 — 크레딧이 바닥이면 크레딧 때문이라고, 아니면 사용자 말 탓으로 돌리지 않는다.
           fullContent: data.reply
             || (Array.isArray(data.recipes) && data.recipes.length > 0
               ? '레시피를 찾아봤어요.'
-              : '답을 만들지 못했어요. 다른 말로 다시 물어봐 주세요.'),
+              : (data.usage && (data.usage.balance <= 0 || data.usage.daily_remaining <= 0)
+                ? '크레딧이 모자라서 답을 못 드렸어요.'
+                : '지금은 답을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.')),
           fridgeCard,
           actCard,
           planCard,
@@ -858,8 +843,8 @@ const RecipeChatWidget: React.FC = () => {
                 <div style={{ background: 'var(--surface)', border: '1px solid var(--line-200)',
                               borderRadius: 14, padding: '4px 14px 14px' }}>
                   <StepLoading
-                    key={messages.length}
-                    {...loadingStepsFor(messages[messages.length - 1]?.content || '')}
+                    steps={LOADING_STEPS}
+                    timings={LOADING_TIMINGS}
                     note="몇 초 걸려요"
                     lastNote="거의 다 됐어요. 조금만 더 기다려 주세요"
                     rows={3}

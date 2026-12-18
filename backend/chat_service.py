@@ -194,6 +194,15 @@ def _extract_json(text):
     return None
 
 
+class LLMUnavailable(RuntimeError):
+    """AI 서비스(Gemini·Groq)가 오류를 돌려줬다(과부하 503 등). 주소에 API 키가 들어 있어서 오류 문구를 그대로 로그에 찍으면 안 된다."""
+
+
+def _redact(err):
+    """오류 문구에서 `key=…` 를 지운다(requests 오류는 주소를 통째로 담는다 — 2026-12-18 로그에 키가 그대로 찍혀 있었다)."""
+    return re.sub(r'(key=)[^&\s\'")]+', r'\1***', str(err))
+
+
 def _call_gemini(api_key, prompt):
     model = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
     url = (
@@ -207,8 +216,20 @@ def _call_gemini(api_key, prompt):
             'responseMimeType': 'application/json',
         },
     }
-    res = requests.post(url, json=payload, timeout=30)
-    res.raise_for_status()
+    def _post():
+        try:
+            return requests.post(url, json=payload, timeout=30)
+        except requests.RequestException as e:
+            # 연결 오류 문구에도 키가 든 주소가 들어간다 — 지워서 다시 던진다.
+            raise LLMUnavailable(_redact(e)) from None
+
+    res = _post()
+    if res.status_code in (500, 502, 503, 504):
+        # 구글 쪽 일시 과부하가 흔하다. 한 번만 더 부른다(오래 걸리지 않게).
+        time.sleep(1.0)
+        res = _post()
+    if res.status_code >= 400:
+        raise LLMUnavailable(f'Gemini HTTP {res.status_code}')
     data = res.json()
     # 실제로 몇 토큰을 썼는지 원장에 남기기 위해 흘려 둔다 (usage_quota 참고).
     import usage_quota
@@ -236,7 +257,8 @@ def _call_groq(api_key, prompt):
         },
         timeout=30,
     )
-    res.raise_for_status()
+    if res.status_code >= 400:
+        raise LLMUnavailable(f'Groq HTTP {res.status_code}')
     return res.json()['choices'][0]['message']['content']
 
 
@@ -1673,7 +1695,16 @@ def handle_chat(get_db, filter_search=None):
                 parsed['action'] = help_answer['action']
                 parsed['help_title'] = help_answer['title']
         except Exception as e:
-            print(f'[chat] LLM 호출 실패: {e}')
+            print(f'[chat] LLM 호출 실패: {_redact(e)}', flush=True)
+            if isinstance(e, (LLMUnavailable, requests.RequestException)):
+                # AI 가 안 되는데 문장을 통째로 검색어 삼아 찾으면 「취향 기준으로 찾아봤어요 · 못 찾았어요」라는 엉뚱한 답이 나간다.
+                # 사실대로 말하고 크레딧을 돌려준다.
+                refunded = usage_quota.refund(get_db, usage, 'chat', reason='llm_error') if usage else None
+                return jsonify({
+                    'error': '지금 AI가 바빠서 답을 못 드렸어요. 잠시 뒤 다시 물어봐 주세요. (크레딧은 쓰지 않았어요)',
+                    'usage': refunded or usage,
+                    'remaining': (refunded or usage or {}).get('balance', 0),
+                }), 503
             parsed['keywords'] = [last_user[:20]] if last_user else []
             parsed['keyword_groups'] = [parsed['keywords']] if parsed['keywords'] else []
             parsed['reply'] = '취향 기준으로 레시피를 찾아봤어요. 아래 글을 눌러 보세요.'
@@ -1840,6 +1871,9 @@ def handle_chat(get_db, filter_search=None):
         lambda m: m.group(0) if m.group(0) in allowed_links else '',
         parsed['reply'],
     ).strip()
+
+    if not (parsed['reply'] or '').strip():
+        parsed['reply'] = '지금은 답을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 
     assistant_msg = {'role': 'assistant', 'content': parsed['reply']}
     stored = [m for m in messages if m.get('role') in ('user', 'assistant')]

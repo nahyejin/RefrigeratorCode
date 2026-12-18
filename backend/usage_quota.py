@@ -652,6 +652,16 @@ def status(get_db, user_id=None, device_id=None):
     try:
         plan, daily_fixed, plan_until = _plan_of(cursor, user_id, now)
         admin_grant = None
+        is_admin = False
+        if user_id is not None:
+            # 관리자 계정(운영자 본인·시험용)은 하루 상한 없이 잔액만 본다(2026-12-18 사용자 요청).
+            try:
+                cursor.execute("SELECT is_admin FROM users WHERE id = %s", (user_id,))
+                _a = cursor.fetchone()
+                if _a:
+                    is_admin = bool(_a["is_admin"] if isinstance(_a, dict) else _a[0])
+            except Exception:  # noqa: BLE001  (열이 아직 없는 첫 배포 등)
+                is_admin = False
         if user_id is None:
             # 비회원 체험분. 지급 원장(credit_grants)은 회원용이라, 여기서는
             # **정해진 체험분에서 쓴 만큼 뺀다.** 기기 식별자 기준이다.
@@ -685,6 +695,9 @@ def status(get_db, user_id=None, device_id=None):
     # 하루 상한은 **잔액을 보고** 정한다. 크레딧을 많이 받은 계정이 플랜
     # 기본값(15)에 막혀 못 쓰는 일이 없어야 한다.
     daily_cap = effective_daily_cap(plan, daily_fixed, left)
+    if is_admin:
+        # 상한을 **남은 잔액만큼 항상 열어 둔다** — 오늘 쓴 만큼 + 남은 잔액. 그러면 막는 건 잔액뿐이고, 표시도 「오늘 남은 = 잔액」으로 자연스럽다.
+        daily_cap = max(daily_cap, daily_used + max(0, left))
 
     return {
         "plan": plan,
