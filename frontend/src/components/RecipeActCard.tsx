@@ -187,7 +187,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
         <button
           type="button"
           onClick={() => onChange({ ...state, rows, phase: 'cancelled' })}
-          style={{ flex: 1, height: 52, borderRadius: 14, border: 'none', background: C.g100, color: C.g700, fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+          style={{ flex: 1, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: C.g100, color: C.g700, fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
         >
           취소
         </button>
@@ -196,7 +196,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
             type="button"
             disabled={busy || count === 0}
             onClick={() => void confirm()}
-            style={{ flex: 2, height: 52, borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : C.g900, fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
+            style={{ flex: 2, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : C.g900, fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
           >
             {busy ? '하는 중…' : count === 0 ? '고른 게 없어요' : `${count}개 하기`}
           </button>

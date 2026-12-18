@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { InlineBold } from './ui/ChatText';
+import { getProxiedImageUrl } from '../utils/imageUtils';
 import { openCookMode } from '../utils/cookMode';
 import { track } from '../utils/track';
 import {
@@ -51,7 +52,7 @@ const shell: React.CSSProperties = {
 const title: React.CSSProperties = { fontSize: 18, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-.4px', color: C.g900 };
 const sub: React.CSSProperties = { fontSize: 13, color: C.g500, marginTop: 4 };
 const btn = (primary: boolean, flex: number, disabled = false): React.CSSProperties => ({
-  flex, height: 52, borderRadius: 14, border: 'none', cursor: disabled ? 'default' : 'pointer',
+  flex, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', cursor: disabled ? 'default' : 'pointer',
   background: disabled ? C.g100 : primary ? C.brand : C.g100,
   color: disabled ? C.g500 : primary ? C.g900 : C.g700, fontSize: 16, fontWeight: primary ? 800 : 700,
 });
@@ -164,11 +165,25 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
               tabIndex={0}
               onClick={() => { track('recipe_open', String(r.id)); openCookMode({ id: r.id, title: r.title, link: r.link, myIngredients: [] }); }}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-              style={{ display: 'flex', gap: 12, alignItems: 'baseline', padding: '10px 0', borderBottom: i < plan.length - 1 ? `1px solid ${C.g100}` : 'none', cursor: 'pointer' }}
+              style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: i < plan.length - 1 ? `1px solid ${C.g100}` : 'none', cursor: 'pointer' }}
             >
-              <span style={{ flex: 'none', width: 62, fontSize: 12.5, fontWeight: 700, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
-              <span style={{ minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: C.g900 }}>{r.title}</span>
+              {/* 사진이 먼저 보여야 무슨 요리인지 바로 안다 — 식단 짜기 화면과 같은 사진을 쓴다. 안 불러와져도 자리는 남긴다. */}
+              <span style={{ flex: 'none', width: 64, height: 64, borderRadius: 12, overflow: 'hidden', background: C.g100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {r.thumbnail ? (
+                  <img
+                    src={getProxiedImageUrl(r.thumbnail)}
+                    alt=""
+                    loading="lazy"
+                    onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <span aria-hidden style={{ fontSize: 22 }}>&#127869;</span>
+                )}
+              </span>
+              <span style={{ minWidth: 0, flex: 1 }}>
+                <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
+                <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 15, fontWeight: 700, color: C.g900, lineHeight: 1.3, marginTop: 1, wordBreak: 'keep-all' }}>{r.title}</span>
                 {r.why && <span style={{ display: 'block', fontSize: 12.5, color: C.g500, marginTop: 2, lineHeight: 1.4 }}><InlineBold text={r.why} /></span>}
               </span>
             </div>
@@ -203,7 +218,7 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
         ) : (
           <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
             <button type="button" onClick={() => onOpen('/plan')} style={btn(false, 1)}>화면에서 보기</button>
-            <button type="button" disabled={busy} onClick={() => void save(null)} style={btn(true, 2, busy)}>
+            <button type="button" disabled={busy} onClick={() => void save(null)} style={btn(true, 1.4, busy)}>
               {busy ? '담는 중…' : '캘린더에 담기'}
             </button>
           </div>
