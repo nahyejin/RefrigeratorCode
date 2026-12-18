@@ -375,10 +375,6 @@ const RecipeChatWidget: React.FC = () => {
 
   if (hideOnAuth) return null;
 
-  /** 답을 한 번 받은 대화. 여기서부터는 이어서 못 묻고 새 대화로 간다(아래 입력 자리). */
-  // 오류 안내(`failed`)는 답이 아니다 — 서버가 죽어서 실패했는데 「이 대화는 여기까지예요」로 잠그면 다시 물을 길이 없다(2026-11-06).
-  const answered = messages.some(m => m.role === 'assistant' && !m.failed);
-
   const startNewThread = () => {
     setThreadId(createThreadId());
     setMessages([]);
@@ -447,7 +443,8 @@ const RecipeChatWidget: React.FC = () => {
         headers: { 'Content-Type': 'application/json', ...usageHeaders() },
         body: JSON.stringify({
           session_id: threadId,
-          messages: nextMessages.map(({ role, content: body }) => ({ role, content: body })),
+          // 이어 묻는 대화가 길어져도 최근 10개만 보낸다(서버도 10개만 쓴다) — 요청이 커지고 AI 입력이 길어지는 걸 막는다.
+          messages: nextMessages.slice(-10).map(({ role, content: body }) => ({ role, content: body })),
           ingredients: getFridgeIngredientNames(),
           ingredient_expiry: getFridgeIngredientExpiry(),
           // 보고 있는 화면과 그 화면에 걸어 둔 조건(검색어·매칭률·임박 재료·정렬 / 요즘인기의 구역)을 함께 보낸다.
@@ -844,27 +841,8 @@ const RecipeChatWidget: React.FC = () => {
 
           {view === 'chat' && (
             <>
-            {/* **한 대화에 한 번만 묻는다**(2026-11-06) — 식단 짜기와 같은 규칙. 이어서 또 물으면 위의 답이 어느 질문에
-                대한 것인지 흐려지고, 크레딧이 언제 나갔는지도 헷갈린다. 다시 물으려면 `새 대화` 이고 앞의 것은 지난 대화로 남는다. */}
-            {answered ? (
-              <div style={{ padding: '10px 12px calc(10px + env(safe-area-inset-bottom, 0px))', background: '#F5F5F7' }}>
-                <button
-                  type="button"
-                  onClick={startNewThread}
-                  style={{
-                    width: '100%', minHeight: 46, borderRadius: 23, border: 'none',
-                    background: '#1A1A1E', color: '#FFFFFF',
-                    fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                  }}
-                >
-                  새 대화로 다시 물어보기
-                </button>
-                <div style={{ fontSize: 11, color: 'var(--ink-500)', marginTop: 6, textAlign: 'center' }}>
-                  이 대화는 여기까지예요
-                </div>
-                <UsageLine style={{ justifyContent: 'center', marginTop: 4 }} cost={chatCost} />
-              </div>
-            ) : (
+            {/* 이어서 물을 수 있다(2026-12-18). 예전엔 한 대화에 한 번만 묻게 잠갔는데(2026-11-06), 「너가 준 것 중 감자는 빼줘」처럼
+                이어 말하는 게 자연스러워서 풀었다. 서버가 직전 검색 결과를 기억하고 최근 10개 대화만 근거로 쓴다. 새 대화는 ⋯ 메뉴. */}
             <>
             {/* 남은 양과 **이번에 얼마 나가는지**를 보내기 직전 자리에 둔다.
                 머리말에도 있지만 거기는 폭이 좁아 값을 못 적는다. 누르기
@@ -916,7 +894,6 @@ const RecipeChatWidget: React.FC = () => {
               </button>
             </form>
             </>
-            )}
             </>
           )}
         </section>
