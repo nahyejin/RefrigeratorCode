@@ -664,6 +664,34 @@ def get_filtered_recipes():
         for variants in _search_term_groups(keyword):
             where_clauses.append("CONCAT(title, ' ', IFNULL(used_ingredients, '')) REGEXP %s")
             base_params.append("|".join(re.sub(r'([.^$*+?()\[\]{}|\\])', r'\\\1', v) for v in variants))
+
+    # 같은 뜻 낱말 묶음(쿡 픽 전용, 2026-12-18) — `keyword_groups=[["두부"],["매운","매콤","얼큰"]]` (JSON).
+    # 바깥 칸은 **모두**(AND) 제목·재료에 있어야 하고, 한 칸 안의 낱말은 **하나만**(OR) 있으면 된다.
+    # 검색창은 낱말 하나에 사전 동의어만 묶지만, 쿡 픽은 AI 가 「매운 → 매콤·얼큰·칼칼」처럼 같은 뜻 말을 한 칸에 담아 준다.
+    # 칸 안의 낱말에도 재료 사전의 같은 뜻 이름을 더한다. 위 `keyword` 와 함께 와도 둘 다 AND 로 걸린다.
+    keyword_groups_json = request.args.get('keyword_groups', '').strip()
+    if keyword_groups_json:
+        try:
+            import json as _json
+            groups = _json.loads(keyword_groups_json)
+        except Exception:
+            groups = []
+        if isinstance(groups, list):
+            for terms in groups[:4]:
+                if not isinstance(terms, list):
+                    continue
+                variants = []
+                for t in terms[:8]:
+                    t = str(t).strip()
+                    if not t:
+                        continue
+                    for v in [t] + _ingredient_variants(t, with_similar=False):
+                        if v and v not in variants:
+                            variants.append(v)
+                variants = variants[:16]
+                if variants:
+                    where_clauses.append("CONCAT(title, ' ', IFNULL(used_ingredients, '')) REGEXP %s")
+                    base_params.append("|".join(re.sub(r'([.^$*+?()\[\]{}|\\])', r'\\\1', v) for v in variants))
     
     # 포함할 재료 필터 (AND 조건: 재료마다 모두 포함)
     #
@@ -1136,6 +1164,19 @@ def get_filtered_recipes():
 
     db.close()
     return jsonify({"recipes": rows, "total": total, "page": page, "size": size})
+
+
+def search_via_filter_route(params):
+    """쿡 픽이 **냉장고요리와 같은 검색**을 쓰게 하는 다리(2026-12-18).
+
+    쿡 픽은 따로 SQL 을 갖고 있어서 냉장고요리가 고친 것(모든 낱말 포함·동의어 사전·비슷한 재료 인정·역색인 매칭률)이
+    쿡 픽에는 안 따라갔다. 같은 길로 보내면 한 곳만 고치면 된다. 위 `/api/recipes/filter` 를 요청이 온 것처럼 불러
+    돌려받은 줄(row)만 꺼낸다. `params` 는 그 주소의 쿼리 문자열과 같은 이름·값이다.
+    """
+    with app.test_request_context('/api/recipes/filter', query_string=params):
+        resp = get_filtered_recipes()
+    data = resp.get_json(silent=True) if hasattr(resp, 'get_json') else None
+    return (data or {}).get('recipes') or []
 
 # =====================
 # 소셜 로그인 설정
@@ -6372,7 +6413,7 @@ def remove_user_favorite_recipe(user_id, recipe_id):
 def chat_with_recipes():
     """냉장고 재료 + 대화 의도로 레시피 DB를 검색해 링크를 돌려준다."""
     from chat_service import handle_chat
-    return handle_chat(get_db)
+    return handle_chat(get_db, filter_search=search_via_filter_route)
 
 
 def ensure_ingredient_miss_table():
