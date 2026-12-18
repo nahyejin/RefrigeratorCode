@@ -212,7 +212,22 @@ const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab }) => {
             }}
           >
             {/* 아이콘 오른쪽 위에 준비 중 점. `냉장고요리` 에만 붙는다. */}
-            <span style={{ position: 'relative', display: 'block', lineHeight: 0 }}>
+            {/* 쿡 AI 만 다른 탭과 다르게: 노란 알약 위에 아이콘 + 오른쪽 위 반짝임(2026-12-19 사용자: 「다른 애들이랑 좀 달랐으면」).
+                선택 안 돼도 연한 노랑이라 앱의 중심 탭으로 보인다. */}
+            <span
+              style={nav.key === 'cook-ai'
+                ? {
+                  position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0,
+                  width: 48, height: 30, borderRadius: 15, background: isActive ? '#FFD600' : '#FFF0A3',
+                  transition: 'background 0.15s',
+                }
+                : { position: 'relative', display: 'block', lineHeight: 0 }}
+            >
+              {nav.key === 'cook-ai' && (
+                <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden style={{ position: 'absolute', top: 1, right: 5 }} fill="#1A1A1E">
+                  <path d="M12 1.5c.6 5.6 4.9 9.9 10.5 10.5-5.6.6-9.9 4.9-10.5 10.5C11.4 16.9 7.1 12.6 1.5 12 7.1 11.4 11.4 7.1 12 1.5Z" />
+                </svg>
+              )}
               {'renderIcon' in nav ? (
                 nav.renderIcon(isActive)
               ) : (
@@ -248,8 +263,8 @@ const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab }) => {
                 whiteSpace: 'nowrap',
                 transform: labelScale < 1 ? `scale(${labelScale})` : undefined,
                 transformOrigin: 'center top',
-                fontWeight: isActive ? 700 : 500,
-                color: isActive ? 'var(--ink-900)' : 'var(--ink-400)',
+                fontWeight: isActive || nav.key === 'cook-ai' ? 700 : 500,
+                color: isActive || nav.key === 'cook-ai' ? 'var(--ink-900)' : 'var(--ink-400)',
                 letterSpacing: '-0.2px',
                 lineHeight: 1,
               }}
