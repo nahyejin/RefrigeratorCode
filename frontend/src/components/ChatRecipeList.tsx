@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getProxiedImageUrl } from '../utils/imageUtils';
 import { isFavoriteNow, toggleFavoriteNow } from '../utils/recipeTool';
+import { shortRecipeTitle } from '../utils/recipeTitle';
 
 export type ChatListRecipe = {
   id: number;
@@ -88,27 +89,28 @@ const ChatRecipeList: React.FC<{
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r); }
             }}
             className="flex items-center gap-3"
-            style={{ background: '#FFFFFF', borderRadius: 16, padding: 10, cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
+            style={{ background: '#FFFFFF', borderRadius: 16, padding: '10px 6px 10px 10px', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
           >
             {r.thumbnail ? (
-              <img src={getProxiedImageUrl(r.thumbnail)} alt="" className="flex-shrink-0 object-cover" style={{ width: 62, height: 62, borderRadius: 12 }} />
+              <img src={getProxiedImageUrl(r.thumbnail)} alt="" className="flex-shrink-0 object-cover" style={{ width: 56, height: 56, borderRadius: 10 }} />
             ) : (
-              <div className="flex-shrink-0" style={{ width: 62, height: 62, borderRadius: 12, background: '#ECECEF' }} />
+              <div className="flex-shrink-0" style={{ width: 56, height: 56, borderRadius: 10, background: '#ECECEF' }} />
             )}
             <div className="min-w-0 flex-1">
               {/* 제목은 두 줄까지 보여 준다 — 한 줄로 자르면 긴 제목은 무슨 요리인지 알 수 없다(2026-12-19 사용자). */}
               <p
+                title={r.title}
                 style={{
-                  fontSize: 15, fontWeight: 800, color: 'var(--ink-900)', lineHeight: 1.3, wordBreak: 'keep-all',
+                  fontSize: 14, fontWeight: 700, color: 'var(--ink-900)', lineHeight: 1.3, wordBreak: 'keep-all',
                   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}
               >
-                {r.title}
+                {shortRecipeTitle(r.title)}
               </p>
-              {r.reason && <p className="truncate" style={{ fontSize: 12.5, color: 'var(--ink-500)', marginTop: 1 }}>{r.reason}</p>}
+              {r.reason && <p className="truncate" style={{ fontSize: 12, color: 'var(--ink-500)', marginTop: 2 }}>{r.reason}</p>}
               <span
                 className="inline-flex items-center"
-                style={{ marginTop: 4, background: '#1A1A1E', color: '#FFFFFF', borderRadius: 6, padding: '1px 7px', fontSize: 12, fontWeight: 800 }}
+                style={{ marginTop: 4, background: '#1A1A1E', color: '#FFFFFF', borderRadius: 5, padding: '0 6px', fontSize: 11, fontWeight: 700, lineHeight: '18px' }}
               >
                 매칭 {r.match_rate}%
               </span>
@@ -122,7 +124,7 @@ const ChatRecipeList: React.FC<{
                 void toggleFavoriteNow({ id: r.id, title: r.title, thumbnail: r.thumbnail, platform: r.platform, link: r.link }).then(() => bump(n => n + 1));
               }}
               className="flex-shrink-0"
-              style={{ width: 40, height: 40, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ width: 36, height: 36, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden fill={fav ? '#FFD600' : 'none'} stroke={fav ? '#E0B800' : '#9A9AA2'} strokeWidth="1.6" strokeLinejoin="round">
                 <path d="M12 3.2l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.6 6.8 19.4l1-5.9L3.5 9.4l5.9-.8L12 3.2Z" />
