@@ -1697,7 +1697,12 @@ def handle_chat(get_db, filter_search=None):
 
         # 후보 모으기: **냉장고요리와 같은 검색**(`filter_search`)으로 한다(2026-12-18). 그 검색이 깨지면(예외) 예전 쿡 픽 검색으로 간다 —
         # 검색이 안 돼서 챗봇이 멈추는 것보다 덜 정확한 편이 낫다.
+        # 두 검색이 다 예외로 끝나면(보통 DB 가 막힘) 「결과 없음」이 아니라 **검색 실패**다 — 아래에서 오류 안내를 하고 크레딧을 돌려준다.
+        search_failed = [False]
+
         def _find(groups, include, exclude, ignore, expiry=None):
+            if search_failed[0]:
+                return []  # 이미 DB 가 막혔다 — 완화 재시도를 줄줄이 돌며 기다리지 않는다
             if filter_search is not None:
                 try:
                     return _search_via_filter(filter_search, groups, include, exclude,
@@ -1705,8 +1710,13 @@ def handle_chat(get_db, filter_search=None):
                                               expiry_ingredients=expiry)
                 except Exception as e:  # noqa: BLE001
                     print(f"[chat] 냉장고요리 검색 실패(예전 검색으로 갑니다): {e}", flush=True)
-            return _search_recipes(get_db, _flatten_groups(groups), include, exclude,
-                                   ingredients, ignore, want=RERANK_CANDIDATES)
+            try:
+                return _search_recipes(get_db, _flatten_groups(groups), include, exclude,
+                                       ingredients, ignore, want=RERANK_CANDIDATES)
+            except Exception as e:  # noqa: BLE001
+                print(f"[chat] 레시피 검색 실패(DB 연결 문제일 수 있음): {e}", flush=True)
+                search_failed[0] = True
+                return []
 
         groups = parsed['keyword_groups']
         recipes = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'],
@@ -1733,6 +1743,14 @@ def handle_chat(get_db, filter_search=None):
             recipes = _find([], [], parsed['exclude_ingredients'], True)
         if not recipes and parsed['exclude_ingredients']:
             recipes = _find([], [], [], True)
+
+        if search_failed[0] and not recipes:
+            refunded = usage_quota.refund(get_db, usage, 'chat', reason='search_error') if usage else None
+            return jsonify({
+                'error': '지금 레시피를 불러오지 못했어요. 잠시 뒤 다시 물어봐 주세요. (크레딧은 쓰지 않았어요)',
+                'usage': refunded or usage,
+                'remaining': (refunded or usage or {}).get('balance', 0),
+            }), 503
 
         # ── 여기서 **뜻을 아는 쪽**이 고른다 ─────────────────────────
         #

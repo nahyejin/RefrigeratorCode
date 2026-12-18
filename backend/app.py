@@ -1175,6 +1175,10 @@ def search_via_filter_route(params):
     """
     with app.test_request_context('/api/recipes/filter', query_string=params):
         resp = get_filtered_recipes()
+    # DB 가 막혀 검색이 500 으로 끝났을 때 「결과 0건」으로 읽히면 챗봇이 「조건에 맞는 글을 못 찾았어요」라고 거짓말을 한다(2026-12-18).
+    # 실패는 실패로 알린다 — 부르는 쪽(chat_service)이 예전 검색으로 가거나 오류 안내를 한다.
+    if getattr(resp, 'status_code', 200) >= 400:
+        raise RuntimeError(f'냉장고요리 검색 실패(HTTP {resp.status_code})')
     data = resp.get_json(silent=True) if hasattr(resp, 'get_json') else None
     return (data or {}).get('recipes') or []
 
