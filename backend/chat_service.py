@@ -21,7 +21,7 @@ KST = timezone(timedelta(hours=9))
 MAX_HISTORY = 10
 MAX_INGREDIENTS = 40
 SEARCH_LIMIT = 15  # AI 가 뜻으로 가려 보여 주는 요리 수(쿡 AI 화면: 처음 5개 + 「요리 더 보기」로 5개씩)
-SORT_MATCH_FLOOR = 30  # 요리 찾기의 냉장고 매칭률 하한(%). 기본은 30~100%
+SORT_MATCH_FLOOR = 10  # 요리 찾기의 냉장고 매칭률 하한(%). 기본은 10~100% (2026-12-19 30→10 완화)
 FRIDGE_MATCH_FLOOR = 25  # 냉장고 우선 모드에서 키워드 없이도 보여줄 최소 매칭률(%)
 MAX_KEYWORDS = 5         # 한 칸 안의 같은 뜻 낱말 개수 상한
 MAX_KEYWORD_GROUPS = 3   # 낱말 칸 개수 상한(칸마다 모두 있어야 한다)
@@ -1052,7 +1052,7 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         # 줄 세우기는 AI 가 맞는 것을 가린 뒤 `handle_chat` 에서 한다(인기 점수는 `with_popularity` 로 같이 받는다).
         params['sort_by'] = 'match_rate'
         params['with_popularity'] = 1
-        # 매칭률 30% 는 **하한(문)이 아니라 순서**로 지킨다. 매칭률 높은 순 상위 후보를 뽑으면 30% 이상이 먼저 오고,
+        # 매칭률 하한(SORT_MATCH_FLOOR) 은 **문이 아니라 순서**로 지킨다. 매칭률 높은 순 상위 후보를 뽑으면 하한 이상이 먼저 오고,
         # 모자랄 때만 낮은 것이 이어진다. 하한을 문으로 걸면 후보가 5개뿐이던 때가 있었다(보리새우: 냉장고와 30% 이상 겹치는 글이 5건, 2026-12-19).
     else:
         params['sort_by'] = 'match_rate'
@@ -2044,7 +2044,7 @@ def handle_chat(get_db, filter_search=None):
                 recipes = sorted(recipes, key=lambda r: (-int(r.get('match_rate') or 0), _order.get(r.get('id'), 10 ** 6)))
                 if sort_mode == 'popular':
                     recipes = sorted(recipes, key=lambda r: -float(r.get('popularity') or 0))
-            # 보여 줄 것 중에 매칭률이 하한(30%) 미만이 섞였으면 그렇다고 밝힌다(냉장고와 30% 이상 겹치는 글이 모자랐다는 뜻).
+            # 보여 줄 것 중에 매칭률이 하한 미만이 섞였으면 그렇다고 밝힌다(냉장고와 하한 이상 겹치는 글이 모자랐다는 뜻).
             parsed['match_relaxed'] = bool(sort_mode and parsed.get('match_floor') and recipes
                                            and any(int(r.get('match_rate') or 0) < parsed['match_floor'] for r in recipes))
     else:
