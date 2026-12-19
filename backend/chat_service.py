@@ -1006,6 +1006,19 @@ def _pick_expiry_ingredients(raw, fridge, include=None, exclude=None):
     return out
 
 
+def _request_text(messages, limit=3):
+    """2차 호출(맞는 것 고르기)에 넘길 「사용자 요청」. **마지막 말 하나만 넘기면 안 된다.**
+
+    정렬 카드를 누르면 마지막 말이 「인기순으로 보여 줘」, 이어 묻는 말은 「내 냉장고와 맞는 순으로」 같은 것이라, 그것만 보고는 무엇을 찾는지 알 수 없어
+    엉뚱한 요리가 골라졌다(2026-12-19 녹화: 「보리새우로 할 수 있는 반찬」 → 밑반찬 1개). 최근 사용자 말을 순서대로 같이 보여 준다.
+    """
+    texts = [(m.get('content') or '').strip() for m in messages if m.get('role') == 'user']
+    texts = [t for t in texts if t][-limit:]
+    if len(texts) <= 1:
+        return texts[0] if texts else ''
+    return '\n'.join(f'- {t}' for t in texts[:-1]) + f'\n- (가장 최근) {texts[-1]}'
+
+
 def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingredients,
                        my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None, params_out=None,
                        sort=None):
@@ -1974,6 +1987,18 @@ def handle_chat(get_db, filter_search=None):
         if not recipes and parsed['exclude_ingredients']:
             recipes = _find([], [], [], True)
 
+        if (recipes and groups and parsed['include_ingredients'] and not search_failed[0]
+                and len(recipes) < RERANK_CANDIDATES):
+            # 「반찬」「요리」 같은 **분류 낱말**을 꼭 들어가야 하는 조건으로 걸면, 재료는 맞는데 제목·본문에 그 낱말이 없는 글이 다 빠진다
+            # (보리새우 350건 → 「반찬」까지 걸면 25건). 낱말 없이 한 번 더 찾아 모자란 만큼 채운다 — 맞는지는 뒤의 AI 가 뜻으로 가린다.
+            _progress('후보가 적어서 조금 더 넓게 찾는 중이에요')
+            _relaxed_before = parsed.get('match_relaxed')
+            wider = _find([], parsed['include_ingredients'], parsed['exclude_ingredients'],
+                          parsed['ignore_fridge'], parsed['expiry_ingredients'])
+            parsed['match_relaxed'] = _relaxed_before
+            have = {r.get('id') for r in recipes}
+            recipes = recipes + [r for r in wider if r.get('id') not in have][:RERANK_CANDIDATES - len(recipes)]
+
         if search_failed[0] and not recipes:
             refunded = usage_quota.refund(get_db, usage, 'chat', reason='search_error') if usage else None
             return jsonify({
@@ -1997,7 +2022,8 @@ def handle_chat(get_db, filter_search=None):
             _progress(f'후보 {len(recipes)}개를 찾았어요. 질문에 맞는 것만 고르는 중이에요')
             common = _load_common_ingredients(get_db)
             t_llm2 = time.time()
-            ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
+            _ask_text = _request_text(messages)
+            ranked = _rerank_with_llm(_ask_text, recipes, provider, api_key,
                                       want=SEARCH_LIMIT, my_ingredients=ingredients,
                                       common=common, exempt=parsed['include_ingredients'])
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
@@ -2010,7 +2036,7 @@ def handle_chat(get_db, filter_search=None):
                 if len(wider) > len(recipes):
                     recipes = wider
                     n_considered = len(recipes)
-                    ranked = _rerank_with_llm(last_user, recipes, provider, api_key,
+                    ranked = _rerank_with_llm(_ask_text, recipes, provider, api_key,
                                               want=SEARCH_LIMIT, my_ingredients=ingredients, common=common,
                                               exempt=parsed['include_ingredients'])
             _pool = list(recipes)  # 후보를 뽑은 순서(정렬 기준과 상관없이 매칭률 높은 순)
@@ -2023,7 +2049,7 @@ def handle_chat(get_db, filter_search=None):
                 #  - 매칭순: 후보를 뽑은 순서(매칭률 높은 순)
                 #  - 인기순: 인기 점수 높은 순(점수가 같으면 그 순서 유지 — `sorted` 는 안정 정렬이다)
                 _order = {r.get('id'): i for i, r in enumerate(_pool)}
-                recipes = sorted(recipes, key=lambda r: _order.get(r.get('id'), 10 ** 6))
+                recipes = sorted(recipes, key=lambda r: (-int(r.get('match_rate') or 0), _order.get(r.get('id'), 10 ** 6)))
                 if sort_mode == 'popular':
                     recipes = sorted(recipes, key=lambda r: -float(r.get('popularity') or 0))
     else:
