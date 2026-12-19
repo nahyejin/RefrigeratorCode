@@ -2,6 +2,8 @@
  * 쿡 AI 안의 식단 짜기 카드(2026-12-18).
  *
  * 흐름: 확인(「3크레딧으로 짜기」) → 짜는 중 → 결과(요일별 메뉴 + 「캘린더에 담기」) → 담음.
+ * 결과 카드 안에서 **전부 고칠 수 있다**(2026-12-19 「화면에서 보기」 대신): 시작일 바꾸기, 한 끼마다 ⋯ → 다른 요리로 / 날짜 바꾸기 / 빼기.
+ * 모두 무료고 서버 호출이 없다(「다른 요리로」만 식단 짜기 화면과 같은 검색으로 후보를 한 번 받는다).
  * **크레딧은 확인 버튼을 눌러야 든다** — 말만 한 것으로는 안 든다. 담기는 식단 짜기 화면과 같은 저장 함수를 쓰고, 이미 계획이 있는
  * 날이 있으면 묻는다(그대로 두고 빈 날만 / 덮어쓰기 / 하나 더). 마이캘린더의 식단 짜기 화면은 그대로 있고, 카드의 「식단 화면에서 보기」로 간다.
  */
@@ -12,12 +14,12 @@ import { shortRecipeTitle } from '../utils/recipeTitle';
 import { openCookMode } from '../utils/cookMode';
 import { track } from '../utils/track';
 import {
-  planClashes, requestMealPlan, saveMealPlan,
-  type PlanBasket, type PlanDayRecipe,
+  addDays, dateChoices, daysBetween, fetchPlanCandidates, planClashes, requestMealPlan, saveMealPlan,
+  type PlanBasket, type PlanCandidate, type PlanDayRecipe,
 } from '../utils/planTool';
-import { shortDate, type PlanMode } from '../utils/mealPlan';
+import { shortDate, toDateKey, type PlanMode } from '../utils/mealPlan';
 
-export type MealPlanPhase = 'confirm' | 'loading' | 'result' | 'saved' | 'cancelled' | 'expired' | 'failed';
+export type MealPlanPhase = 'confirm' | 'loading' | 'result' | 'saved' | 'cancelled' | 'expired' | 'failed' | 'discarded';
 export type MealPlanState = {
   phase: MealPlanPhase;
   /** 사용자가 말한 조건(서버가 그대로 식단 짜기에 넘긴다) */
@@ -66,8 +68,67 @@ type Props = {
   onOpen: (path: string) => void;
 };
 
+const chipStyle = (on: boolean): React.CSSProperties => ({
+  height: 38, padding: '0 10px', borderRadius: 10, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+  background: on ? C.g900 : '#fff', color: on ? '#fff' : C.g900, fontSize: 13, fontWeight: 700,
+});
+
 const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
   const [busy, setBusy] = React.useState(false);
+  /** 열려 있는 끼니(⋯)와 그 안에서 날짜를 고르는 중인지, 시작일 고르는 중인지 */
+  const [openRow, setOpenRow] = React.useState<number | null>(null);
+  const [pickDate, setPickDate] = React.useState(false);
+  const [pickStart, setPickStart] = React.useState(false);
+  const [note, setNote] = React.useState('');
+  const pool = React.useRef<PlanCandidate[] | null>(null);
+  const closePanels = () => { setOpenRow(null); setPickDate(false); setPickStart(false); };
+
+  /** 고친 결과를 반영한다. 날짜순으로 다시 세우고, 겹침 확인은 다시 하게 한다. */
+  const edit = (plan: PlanDayRecipe[], dates: string[], basket: PlanBasket | undefined) => {
+    const order = plan.map((_, k) => k).sort((a, b) => (dates[a] < dates[b] ? -1 : dates[a] > dates[b] ? 1 : a - b));
+    track('recipe_action', 'plan_edit');
+    setNote('');
+    closePanels();
+    if (plan.length === 0) { onChange({ ...state, phase: 'discarded', plan: [], dates: [], clash: undefined }); return; }
+    onChange({ ...state, plan: order.map(k => plan[k]), dates: order.map(k => dates[k]), basket, clash: undefined });
+  };
+
+  const removeAt = (i: number) => {
+    const plan = state.plan || [];
+    // 요리가 달라지면 「사야 할 재료」 숫자는 더 맞지 않는다 — 틀린 숫자를 두지 않고 뺀다.
+    edit(plan.filter((_, k) => k !== i), state.dates.filter((_, k) => k !== i), null);
+  };
+
+  const moveTo = (i: number, date: string) => {
+    const dates = [...state.dates];
+    dates[i] = date;
+    edit(state.plan || [], dates, state.basket);
+  };
+
+  const shiftStart = (start: string) => {
+    const delta = daysBetween(state.dates[0], start);
+    edit(state.plan || [], state.dates.map(d => addDays(d, delta)), state.basket);
+  };
+
+  const swapAt = async (i: number) => {
+    if (busy || !state.plan) return;
+    setBusy(true);
+    setNote('');
+    try {
+      if (pool.current === null) pool.current = await fetchPlanCandidates();
+      const used = new Set(state.plan.map(r => r.id));
+      const others = (pool.current || []).filter(r => !used.has(r.id));
+      if (others.length === 0) { setNote('바꿀 요리가 더 없어요'); return; }
+      const next = others[Math.floor(Math.random() * others.length)];
+      const plan = state.plan.map((r, k) => (k !== i ? r : {
+        id: next.id, title: next.title, link: next.link, thumbnail: next.thumbnail,
+        why: typeof next.match_rate === 'number' ? `냉장고 재료와 **${Math.round(next.match_rate)}%** 맞아요` : undefined,
+      }));
+      edit(plan, state.dates, null);
+    } finally {
+      setBusy(false);
+    }
+  };
   const run = async () => {
     if (busy) return;
     setBusy(true);
@@ -83,15 +144,25 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
     if (busy || !state.plan) return;
     setBusy(true);
     try {
-      const clash = await planClashes(state.dates, state.plan);
+      // 지난 날로 옮겨 둔 끼니는 담지 않는다(오늘부터).
+      const today = toDateKey(new Date());
+      const keep = state.dates.map((d, k) => k).filter(k => state.dates[k] >= today);
+      if (keep.length === 0) { setNote('오늘 이후 날짜로 바꿔 주세요'); return; }
+      const dates = keep.map(k => state.dates[k]);
+      const plan = keep.map(k => state.plan![k]);
+      const clash = await planClashes(dates, plan);
       if (mode === null && clash.length > 0) { onChange({ ...state, clash }); return; }
-      const count = saveMealPlan(state.dates, state.plan, mode ?? 'overwrite', clash);
+      const count = saveMealPlan(dates, plan, mode ?? 'overwrite', clash);
       track('recipe_action', 'plan_apply');
       onChange({ ...state, phase: 'saved', savedCount: count, clash: undefined });
     } finally {
       setBusy(false);
     }
   };
+
+  if (state.phase === 'discarded') {
+    return <div style={{ marginTop: 8, fontSize: 12.5, color: C.g500 }}>식단을 모두 뺐어요. 다시 짜려면 「일주일 식단 짜 줘」라고 말해 주세요.</div>;
+  }
 
   if (state.phase === 'cancelled' || state.phase === 'expired') {
     return (
@@ -158,35 +229,95 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
             <InlineBold text={state.summary} />
           </div>
         )}
-        <div style={{ marginTop: 10 }}>
-          {plan.map((r, i) => (
-            <div
-              key={`${r.id}-${i}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => { track('recipe_open', String(r.id)); openCookMode({ id: r.id, title: r.title, link: r.link, myIngredients: [] }); }}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-              style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: i < plan.length - 1 ? `1px solid ${C.g100}` : 'none', cursor: 'pointer' }}
+        {/* 시작일 바꾸기 — 모든 끼니를 같은 만큼 옮긴다. */}
+        {state.dates.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              onClick={() => { setPickStart(v => !v); setOpenRow(null); setPickDate(false); }}
+              style={{ border: 'none', background: C.g100, borderRadius: 10, height: 34, padding: '0 12px', fontSize: 13, fontWeight: 700, color: C.g700, cursor: 'pointer' }}
             >
-              {/* 사진이 먼저 보여야 무슨 요리인지 바로 안다 — 식단 짜기 화면과 같은 사진을 쓴다. 안 불러와져도 자리는 남긴다. */}
-              <span style={{ flex: 'none', width: 64, height: 64, borderRadius: 12, overflow: 'hidden', background: C.g100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {r.thumbnail ? (
-                  <img
-                    src={getProxiedImageUrl(r.thumbnail)}
-                    alt=""
-                    loading="lazy"
-                    onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
-                ) : (
-                  <span aria-hidden style={{ fontSize: 22 }}>&#127869;</span>
-                )}
-              </span>
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
-                <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 14, fontWeight: 700, color: C.g900, lineHeight: 1.3, marginTop: 1, wordBreak: 'keep-all' }}>{shortRecipeTitle(r.title)}</span>
-                {r.why && <span style={{ display: 'block', fontSize: 12.5, color: C.g500, marginTop: 2, lineHeight: 1.4, wordBreak: 'keep-all' }}><InlineBold text={r.why} /></span>}
-              </span>
+              {dayLabel(state.dates[0])}부터 · 날짜 바꾸기 {pickStart ? '▴' : '▾'}
+            </button>
+            {pickStart && (
+              <div style={{ marginTop: 8, background: C.g100, borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: C.g500, marginBottom: 6 }}>시작일을 골라 주세요</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {dateChoices().map(d => (
+                    <button key={d} type="button" onClick={() => shiftStart(d)} style={chipStyle(d === state.dates[0])}>{dayLabel(d)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        <div style={{ marginTop: 6 }}>
+          {plan.map((r, i) => (
+            <div key={`${r.id}-${i}`} style={{ borderBottom: i < plan.length - 1 ? `1px solid ${C.g100}` : 'none' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px 0' }}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => { track('recipe_open', String(r.id)); openCookMode({ id: r.id, title: r.title, link: r.link, myIngredients: [] }); }}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
+                  style={{ display: 'flex', gap: 12, alignItems: 'center', flex: 1, minWidth: 0, cursor: 'pointer' }}
+                >
+                  {/* 사진이 먼저 보여야 무슨 요리인지 바로 안다 — 식단 짜기 화면과 같은 사진을 쓴다. 안 불러와져도 자리는 남긴다. */}
+                  <span style={{ flex: 'none', width: 64, height: 64, borderRadius: 12, overflow: 'hidden', background: C.g100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {r.thumbnail ? (
+                      <img
+                        src={getProxiedImageUrl(r.thumbnail)}
+                        alt=""
+                        loading="lazy"
+                        onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    ) : (
+                      <span aria-hidden style={{ fontSize: 22 }}>&#127869;</span>
+                    )}
+                  </span>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
+                    <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 14, fontWeight: 700, color: C.g900, lineHeight: 1.3, marginTop: 1, wordBreak: 'keep-all' }}>{shortRecipeTitle(r.title)}</span>
+                    {r.why && <span style={{ display: 'block', fontSize: 12.5, color: C.g500, marginTop: 2, lineHeight: 1.4, wordBreak: 'keep-all' }}><InlineBold text={r.why} /></span>}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="이 끼니 바꾸기"
+                  aria-expanded={openRow === i}
+                  onClick={() => { setOpenRow(openRow === i ? null : i); setPickDate(false); setPickStart(false); setNote(''); }}
+                  style={{ flex: 'none', width: 40, height: 40, borderRadius: 12, border: 'none', background: openRow === i ? C.g900 : C.g100, color: openRow === i ? '#fff' : C.g700, fontSize: 18, fontWeight: 800, cursor: 'pointer', lineHeight: 1 }}
+                >
+                  &#8943;
+                </button>
+              </div>
+              {openRow === i && (
+                <div style={{ marginBottom: 10, background: C.g100, borderRadius: 14, padding: 8 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" disabled={busy} onClick={() => void swapAt(i)}
+                      style={{ flex: 1, height: 42, borderRadius: 10, border: 'none', background: '#fff', fontSize: 13.5, fontWeight: 700, color: busy ? C.g500 : C.g900, cursor: 'pointer' }}>
+                      {busy ? '찾는 중…' : '다른 요리로'}
+                    </button>
+                    <button type="button" onClick={() => setPickDate(v => !v)}
+                      style={{ flex: 1, height: 42, borderRadius: 10, border: 'none', background: pickDate ? C.g900 : '#fff', fontSize: 13.5, fontWeight: 700, color: pickDate ? '#fff' : C.g900, cursor: 'pointer' }}>
+                      날짜 바꾸기
+                    </button>
+                    <button type="button" onClick={() => removeAt(i)}
+                      style={{ flex: 1, height: 42, borderRadius: 10, border: 'none', background: '#fff', fontSize: 13.5, fontWeight: 700, color: C.del, cursor: 'pointer' }}>
+                      빼기
+                    </button>
+                  </div>
+                  {pickDate && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                      {dateChoices().map(d => (
+                        <button key={d} type="button" onClick={() => moveTo(i, d)} style={chipStyle(d === state.dates[i])}>{dayLabel(d)}</button>
+                      ))}
+                    </div>
+                  )}
+                  {note && <div style={{ fontSize: 12.5, color: C.del, marginTop: 8 }}>{note}</div>}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -217,11 +348,13 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <button type="button" onClick={() => onOpen('/plan')} style={btn(false, 1)}>화면에서 보기</button>
-            <button type="button" disabled={busy} onClick={() => void save(null)} style={btn(true, 1.4, busy)}>
-              {busy ? '담는 중…' : '캘린더에 담기'}
-            </button>
+          <div style={{ marginTop: 14 }}>
+            {note && openRow === null && <div style={{ fontSize: 12.5, color: C.del, marginBottom: 8 }}>{note}</div>}
+            <div style={{ display: 'flex' }}>
+              <button type="button" disabled={busy} onClick={() => void save(null)} style={btn(true, 1, busy)}>
+                {busy ? '담는 중…' : '캘린더에 담기'}
+              </button>
+            </div>
           </div>
         )}
       </div>

@@ -525,8 +525,8 @@ const RecipeChatWidget: React.FC = () => {
         if (pc.phase === 'confirm') next = { ...next, planCard: { ...pc, phase: 'expired' as const } };
         // 짜는 중에 대화를 떠났다 — 결과를 못 받았다. 다시 짜게 한다(크레딧은 다시 든다는 걸 버튼에 적는다).
         else if (pc.phase === 'loading') next = { ...next, planCard: { ...pc, phase: 'failed' as const, error: '짜는 중에 화면을 나갔어요. 식단 짜기 화면의 「지난 식단」에서 확인하거나 다시 짜 주세요.' } };
-        // 날짜가 지난 식단은 담지 않는다(첫 칸이 내일이었다).
-        else if (pc.phase === 'result' && (pc.dates[0] || '') <= toDateKey(new Date())) next = { ...next, planCard: { ...pc, phase: 'expired' as const } };
+        // 날짜가 모두 지난 식단은 담지 않는다(카드에서 오늘부터 고를 수 있어 마지막 날 기준).
+        else if (pc.phase === 'result' && (pc.dates[pc.dates.length - 1] || '') < toDateKey(new Date())) next = { ...next, planCard: { ...pc, phase: 'expired' as const } };
       }
       return next;
     }));

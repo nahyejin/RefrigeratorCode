@@ -112,3 +112,59 @@ export function saveMealPlan(dates: string[], plan: PlanDayRecipe[], mode: PlanM
   const skipped = mode === 'fill' ? new Set(clashDates) : new Set<string>();
   return meals.filter(m => !skipped.has(m.date)).length;
 }
+
+/** 식단 짜기 화면(`WeeklyPlan`)이 「다른 요리로」에 쓰는 최소 매칭률 — 같은 기준으로 맞춘다. */
+const SWAP_MIN_MATCH = 20;
+
+export type PlanCandidate = PlanDayRecipe & { match_rate?: number };
+
+/**
+ * 카드에서 「다른 요리로」를 눌렀을 때 바꿔 넣을 후보(무료, 크레딧 안 든다). 식단 짜기 화면과 같은 검색을 쓴다 —
+ * 지금 냉장고 재료로 매칭률 높은 순 60개 중 매칭률이 너무 낮은 것은 뺀다. 못 받으면 빈 배열.
+ */
+export async function fetchPlanCandidates(): Promise<PlanCandidate[]> {
+  const inputs = await planInputs();
+  if (inputs.ingredients.length === 0) return [];
+  const params = new URLSearchParams({
+    my_ingredients: inputs.ingredients.join(','),
+    sort_by: 'match_rate',
+    size: '60',
+    page: '1',
+  });
+  if (inputs.expiring.length) params.set('applied_expiry_ingredients', inputs.expiring.join(','));
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/recipes/filter?${params}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const rows: any[] = Array.isArray(data?.recipes) ? data.recipes : [];
+    const hasRate = rows.some(r => typeof r.match_rate === 'number');
+    return rows
+      .filter(r => r && r.id && r.link && (!hasRate || Number(r.match_rate) >= SWAP_MIN_MATCH))
+      .map(r => ({
+        id: Number(r.id), title: String(r.title || ''), link: String(r.link), thumbnail: r.thumbnail || undefined,
+        match_rate: typeof r.match_rate === 'number' ? r.match_rate : undefined,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** 오늘부터 `count`일의 날짜(YYYY-MM-DD) — 날짜 바꾸기에서 고를 수 있는 칸. */
+export function dateChoices(count = 14): string[] {
+  const base = new Date();
+  return Array.from({ length: count }, (_, i) =>
+    toDateKey(new Date(base.getFullYear(), base.getMonth(), base.getDate() + i)));
+}
+
+/** `YYYY-MM-DD` 에 `n`일을 더한다. */
+export function addDays(key: string, n: number): string {
+  const [y, m, d] = key.split('-').map(Number);
+  return toDateKey(new Date(y, m - 1, d + n));
+}
+
+/** 두 날짜 키 사이의 일수(b - a). */
+export function daysBetween(a: string, b: string): number {
+  const [ay, am, ad] = a.split('-').map(Number);
+  const [by, bm, bd] = b.split('-').map(Number);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
+}
