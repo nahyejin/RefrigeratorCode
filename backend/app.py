@@ -1801,7 +1801,8 @@ def google_callback():
         import traceback
         print(f"[Google Callback] Error: {str(e)}")
         print(f"[Google Callback] Traceback: {traceback.format_exc()}")
-        return jsonify({'error': str(e), 'traceback': traceback.format_exc()}), 500
+        # 내부 오류 내용·트레이스백은 응답으로 내보내지 않는다(로그에만 남김) — 2026-12-19 보안 점검
+        return jsonify({'error': '구글 로그인 중 오류가 발생했습니다.'}), 500
 
 # =====================
 # 카카오 로그인
@@ -1896,7 +1897,8 @@ def kakao_callback():
         return _oauth_success_response(token, user, 'kakao')
         
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print(f"[Kakao Callback] Error: {e}")
+        return jsonify({'error': '카카오 로그인 중 오류가 발생했습니다.'}), 500
 
 # =====================
 # 네이버 로그인
@@ -1987,7 +1989,8 @@ def naver_callback():
         return _oauth_success_response(token, user, 'naver')
         
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print(f"[Naver Callback] Error: {e}")
+        return jsonify({'error': '네이버 로그인 중 오류가 발생했습니다.'}), 500
 
 # =====================
 # 일반 회원가입/로그인
@@ -2146,7 +2149,17 @@ def login():
         # 유효성 검사
         if not email or not password:
             return jsonify({'error': '이메일과 비밀번호를 입력해주세요.'}), 400
-        
+
+        # 무차별 대입 방지: 틀린 횟수를 이메일·IP 별로 세어 넘으면 잠시 막는다(맞게 로그인하면 이메일 쪽은 지운다)
+        _lk_e, _lk_i = f'login:e:{email.lower()}', f'login:ip:{_client_ip()}'
+        if _rl_over(_lk_e, LOGIN_FAIL_LIMIT, LOGIN_WINDOW) or _rl_over(_lk_i, LOGIN_IP_FAIL_LIMIT, LOGIN_WINDOW):
+            return jsonify({'error': '로그인 시도가 너무 많아요. 15분 뒤에 다시 시도해 주세요.'}), 429
+
+        def _fail():
+            _rl_add(_lk_e, LOGIN_WINDOW)
+            _rl_add(_lk_i, LOGIN_WINDOW)
+            return jsonify({'error': '이메일 또는 비밀번호가 올바르지 않습니다.'}), 401
+
         ensure_users_table()
         db = get_db()
         cursor = db.cursor()
@@ -2160,7 +2173,7 @@ def login():
             user = cursor.fetchone()
             
             if not user:
-                return jsonify({'error': '이메일 또는 비밀번호가 올바르지 않습니다.'}), 401
+                return _fail()
             
             # DictCursor를 사용하므로 딕셔너리로 접근
             user_id = user['id']
@@ -2174,18 +2187,19 @@ def login():
             # 비밀번호 확인
             if not password_hash:
                 print(f"[로그인 실패] 비밀번호 해시가 없습니다.")
-                return jsonify({'error': '이메일 또는 비밀번호가 올바르지 않습니다.'}), 401
+                return _fail()
             
             password_match = check_password_hash(password_hash, password)
-            print(f"[비밀번호 검증] 결과: {password_match}, 입력 비밀번호 길이: {len(password)}")
+            print(f"[비밀번호 검증] 결과: {password_match}")
             
             if not password_match:
                 print(f"[로그인 실패] 비밀번호가 일치하지 않습니다.")
-                return jsonify({'error': '이메일 또는 비밀번호가 올바르지 않습니다.'}), 401
+                return _fail()
             
             # JWT 토큰 생성
             token = generate_jwt_token(user_id, user_email, user_nickname, provider='local')
             _log_auth_event(user_id, 'login', 'local')
+            _rl_clear(_lk_e)
             
             return jsonify({
                 'message': '로그인되었습니다.',
@@ -2214,9 +2228,74 @@ def login():
 # 인증 코드 저장소 (실제 운영에서는 Redis 등을 사용하는 것이 좋습니다)
 email_verification_codes = {}
 
+# ── 시도 횟수 제한(2026-12-19 보안 점검) ──────────────────────────────────────────
+# 로그인·인증코드·이메일 찾기에 횟수 제한이 없어서, 비밀번호나 6자리 코드를 기계로 계속 넣어 볼 수 있었다.
+# 서버 메모리에 「최근 N초 동안 몇 번」을 센다(서버가 다시 시작되면 초기화, 워커가 2개라 실제 허용치는 최대 2배 — 기본 방어용).
+import threading as _threading
+_rl_lock = _threading.Lock()
+_rl_hits = {}
+
+
+def _client_ip():
+    """요청 IP. 프록시(Railway) 뒤라 `X-Forwarded-For` 의 첫 값을 쓴다(속여도 자기 한도만 피할 뿐 남을 막지는 못한다)."""
+    xff = (request.headers.get('X-Forwarded-For') or '').split(',')[0].strip()
+    return xff or request.remote_addr or '?'
+
+
+def _rl_recent(key, window, now):
+    q = [t for t in _rl_hits.get(key, ()) if now - t < window]
+    if q:
+        _rl_hits[key] = q
+    else:
+        _rl_hits.pop(key, None)
+    return q
+
+
+def _rl_over(key, limit, window):
+    """최근 `window`초 동안 `key` 가 `limit` 번 이상 기록됐으면 True."""
+    with _rl_lock:
+        return len(_rl_recent(key, window, time.time())) >= limit
+
+
+def _rl_add(key, window):
+    with _rl_lock:
+        now = time.time()
+        q = _rl_recent(key, window, now)
+        q.append(now)
+        _rl_hits[key] = q
+        if len(_rl_hits) > 20000:  # 메모리 보호 — 오래된 절반을 버린다
+            for k in sorted(_rl_hits, key=lambda x: _rl_hits[x][-1])[:10000]:
+                _rl_hits.pop(k, None)
+
+
+def _rl_clear(key):
+    with _rl_lock:
+        _rl_hits.pop(key, None)
+
+
+CODE_MAX_TRIES = 5        # 인증코드는 틀리면 5번까지, 넘으면 그 코드는 버리고 다시 받게 한다
+LOGIN_FAIL_LIMIT = 10     # 같은 이메일로 15분 안에 10번 틀리면 잠시 막는다
+LOGIN_IP_FAIL_LIMIT = 40  # 같은 IP 에서 15분 안에 40번 틀려도 막는다
+LOGIN_WINDOW = 900
+
+
+def _code_mismatch(email):
+    """인증코드를 틀렸을 때: 횟수를 세고, 넘으면 코드를 버린다. 돌려줄 (응답, 상태코드)."""
+    data = email_verification_codes.get(email)
+    if data is not None:
+        data['tries'] = data.get('tries', 0) + 1
+        if data['tries'] >= CODE_MAX_TRIES:
+            email_verification_codes.pop(email, None)
+            return jsonify({'error': '인증 코드를 너무 많이 틀렸어요. 코드를 다시 받아 주세요.'}), 400
+    return jsonify({'error': '인증 코드가 올바르지 않습니다.'}), 400
+
+
+def _codes_equal(a, b):
+    return hmac.compare_digest(str(a).encode('utf-8'), str(b).encode('utf-8'))
+
 def generate_verification_code():
     """6자리 인증 코드 생성"""
-    return ''.join(random.choices(string.digits, k=6))
+    return ''.join(secrets.choice(string.digits) for _ in range(6))
 
 def send_verification_email(email, code):
     """인증 코드 이메일 발송"""
@@ -2370,7 +2449,14 @@ def send_verification_code():
         
         if '@' not in email:
             return jsonify({'error': '올바른 이메일 형식이 아닙니다.'}), 400
-        
+
+        # 남용 방지: 같은 이메일로 60초 안에 다시 못 보내고(메일 폭탄·SMTP 비용), 한 시간에 5번·같은 IP 는 20번까지
+        _ek, _ik = f'code:e:{email.lower()}', f'code:ip:{_client_ip()}'
+        if _rl_over(_ek, 1, 60) or _rl_over(_ek, 5, 3600) or _rl_over(_ik, 20, 3600):
+            return jsonify({'error': '인증 코드를 너무 자주 요청했어요. 잠시 뒤에 다시 시도해 주세요.'}), 429
+        _rl_add(_ek, 3600)
+        _rl_add(_ik, 3600)
+
         # 인증 코드 생성
         code = generate_verification_code()
         
@@ -2382,7 +2468,7 @@ def send_verification_code():
         }
         
         # 이메일 발송
-        print(f"[인증 코드 발송 API] 이메일: {email}, 코드 생성 완료: {code}")
+        print(f"[인증 코드 발송 API] 이메일: {email}, 코드 생성 완료")
         send_result = send_verification_email(email, code)
         print(f"[인증 코드 발송 API] 이메일 발송 결과: {send_result}")
         
@@ -2419,7 +2505,7 @@ def send_verification_code():
         import traceback
         print(f"[인증 코드 발송 API] 오류 발생: {e}")
         print(f"[인증 코드 발송 API] 트레이스백:\n{traceback.format_exc()}")
-        return jsonify({'error': f'서버 오류가 발생했습니다: {str(e)}'}), 500
+        return jsonify({'error': '서버 오류가 발생했습니다.'}), 500
 
 @app.route('/api/auth/verify-email-code', methods=['POST'])
 def verify_email_code():
@@ -2443,9 +2529,9 @@ def verify_email_code():
             del email_verification_codes[email]
             return jsonify({'error': '인증 코드가 만료되었습니다.'}), 400
         
-        # 코드 확인
-        if verification_data['code'] != code:
-            return jsonify({'error': '인증 코드가 올바르지 않습니다.'}), 400
+        # 코드 확인(틀리면 횟수를 세고, 5번 넘으면 코드를 버린다)
+        if not _codes_equal(verification_data['code'], code):
+            return _code_mismatch(email)
         
         # 인증 완료 표시
         email_verification_codes[email]['verified'] = True
@@ -2650,6 +2736,11 @@ def find_email():
         
         if not nickname:
             return jsonify({'error': '닉네임을 입력해주세요.'}), 400
+
+        # 닉네임을 바꿔 가며 이메일을 긁어 가지 못하게 한 시간에 같은 IP 20번까지
+        if _rl_over(f'findemail:ip:{_client_ip()}', 20, 3600):
+            return jsonify({'error': '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.'}), 429
+        _rl_add(f'findemail:ip:{_client_ip()}', 3600)
         
         ensure_users_table()
         db = get_db()
@@ -2674,9 +2765,9 @@ def find_email():
             else:
                 masked_email = '*' * len(email_parts[0]) + '@' + email_parts[1]
             
+            # 가린 이메일만 돌려준다. 전체 이메일(`full_email`)은 닉네임만 알면 누구나 남의 이메일을 알아낼 수 있어 뺐다(앱은 쓰지 않음).
             return jsonify({
                 'email': masked_email,
-                'full_email': email  # 실제 이메일도 반환 (보안상 주의 필요)
             }), 200
             
         except Exception as e:
@@ -2892,9 +2983,9 @@ def reset_password():
             del email_verification_codes[email]
             return jsonify({'error': '인증 코드가 만료되었습니다.'}), 400
         
-        # 인증 코드 확인
-        if verification_data['code'] != code:
-            return jsonify({'error': '인증 코드가 올바르지 않습니다.'}), 400
+        # 인증 코드 확인(틀리면 횟수를 세고, 5번 넘으면 코드를 버린다)
+        if not _codes_equal(verification_data['code'], code):
+            return _code_mismatch(email)
         
         # 인증 완료 확인
         if not verification_data.get('verified', False):
