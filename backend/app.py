@@ -698,9 +698,11 @@ def get_filtered_recipes():
     # 재료 하나는 **같은 뜻(사전 동의어) + 아주 비슷한 재료(대체표 유사도 0.85↑)** 중 하나만 있으면 된다
     # (2026-10-08 사용자 선택). 예전엔 이름이 정확히 같아야 해서 「보리새우」(전체 37개)+「어묵」이
     # 1건뿐이었다 — 레시피 작성자 대부분은 「새우」(877)·「생새우」 등으로 적는다.
+    # `exact_ingredients=1`(쿡 AI): 사용자가 재료를 **직접 말한** 경우라 비슷한 재료(알배추→양배추)는 넓히지 않는다. 같은 뜻 동의어만 쓴다(2026-12-19).
+    exact_ingredients = request.args.get('exact_ingredients') == '1'
     if include_ingredients:
         for ing in include_ingredients:
-            variants = _ingredient_variants(ing, with_similar=True)
+            variants = _ingredient_variants(ing, with_similar=not exact_ingredients)
             where_clauses.append(
                 "(" + " OR ".join(["FIND_IN_SET(%s, REPLACE(used_ingredients,' ','')) > 0"] * len(variants)) + ")"
             )

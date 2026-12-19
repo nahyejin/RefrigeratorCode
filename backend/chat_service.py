@@ -1034,6 +1034,8 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         params['keyword_groups'] = _json.dumps(groups, ensure_ascii=False)
     if include_ingredients:
         params['include_ingredients'] = ','.join(include_ingredients[:8])
+        # 사용자가 말한 재료는 그 재료(와 같은 뜻 동의어)만 — 알배추를 말했는데 양배추 요리가 섞이면 안 된다(2026-12-19 사용자).
+        params['exact_ingredients'] = 1
     if exclude_ingredients:
         params['exclude_ingredients'] = ','.join(exclude_ingredients[:8])
     if expiry_ingredients:
