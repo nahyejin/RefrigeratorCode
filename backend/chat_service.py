@@ -39,7 +39,7 @@ RECIPE_ACTIONS = ('done', 'undone', 'record', 'unrecord', 'favorite', 'unfavorit
 # 낱말 경계를 정규식으로 막는 건 끝없는 땜질이다 — 다음엔 `감자` 가
 # `고구마감자전` 에 걸린다. 대신 SQL 은 **넉넉히 후보만** 뽑고, 무엇이 질문에
 # 맞는지는 LLM 이 정한다. 고르면서 **왜 골랐는지 한 줄**도 같이 받는다.
-RERANK_CANDIDATES = 40  # 15개를 고르려면 후보가 그보다 넉넉해야 한다
+RERANK_CANDIDATES = 60  # 15개를 고르려면 후보가 그보다 넉넉해야 한다
 # 근거 한 줄의 길이. 카드 밑에 한 줄로 들어가야 한다.
 MAX_REASON_LEN = 28
 # 같은 주재료를 쓰는 것을 몇 개까지 내보낼지 (`_spread_ingredients`).
@@ -372,7 +372,8 @@ def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
 # 고르는 원칙
 1. **요청의 뜻으로 판단한다.** 낱말이 겹치는지가 아니라 상황·대상·목적, 그리고 사용자가 **피하려는 것**에 맞는지를 본다.
    (예: 「아이가 먹을 수 있는 음식」에 「아이스크림라떼」는 `아이` 라는 글자만 겹칠 뿐 맞지 않다.)
-2. **정반대인 것만 버린다.** 조금 어긋나도 손봐서 쓸 수 있으면(양념을 빼는 식) 살린다. 가까운 것이 있는데 빈 배열을 내지 마라 —
+2. **「반찬」「국」「요리」 같은 말은 분류일 뿐이다.** 제목에 그 말이 없어도 그렇게 먹을 수 있으면 맞는 것이다(후보는 재료를 기준으로 모았다).
+   **정반대인 것만 버린다.** 조금 어긋나도 손봐서 쓸 수 있으면(양념을 빼는 식) 살린다. 가까운 것이 있는데 빈 배열을 내지 마라 —
    빈 배열은 후보 전부가 요청과 반대일 때만이다.
 3. **주재료가 겹치지 않게 고른다.** 재료는 한 번 쓰면 없어진다. 전부 같은 재료를 쓰면 실제로는 하나밖에 못 만든다.
    같은 주재료(고기·생선·두부·주된 채소)는 많아야 네 개까지, 파·양파·간장 같은 양념과 밑재료는 겹쳐도 된다.
@@ -483,7 +484,7 @@ def _basis(considered, picked, parsed, matched_names, page_context, reranked=Fal
         lines.append('인기순으로 정렬했어요' if parsed['sort'] == 'popular' else '내 냉장고와 맞는 순(매칭률 높은 순)으로 정렬했어요')
         if parsed.get('match_floor'):
             lines.append('내 냉장고 매칭률 %d%% 이상만 봤어요' % parsed['match_floor']
-                         if not parsed.get('match_relaxed') else '매칭률 %d%% 이상은 너무 적어서 조건을 풀었어요' % parsed['match_floor'])
+                         if not parsed.get('match_relaxed') else '매칭률 %d%% 이상은 너무 적어서 낮은 것도 넣었어요' % parsed['match_floor'])
     elif matched_names:
         lines.append('냉장고에서 겹친 재료: ' + ', '.join(matched_names))
         lines.append('만들 수 있는 정도(매칭률)가 높은 순으로 정렬했어요')
@@ -1051,8 +1052,8 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         # 줄 세우기는 AI 가 맞는 것을 가린 뒤 `handle_chat` 에서 한다(인기 점수는 `with_popularity` 로 같이 받는다).
         params['sort_by'] = 'match_rate'
         params['with_popularity'] = 1
-        if mine:
-            params['match_rate_min'] = SORT_MATCH_FLOOR
+        # 매칭률 30% 는 **하한(문)이 아니라 순서**로 지킨다. 매칭률 높은 순 상위 후보를 뽑으면 30% 이상이 먼저 오고,
+        # 모자랄 때만 낮은 것이 이어진다. 하한을 문으로 걸면 후보가 5개뿐이던 때가 있었다(보리새우: 냉장고와 30% 이상 겹치는 글이 5건, 2026-12-19).
     else:
         params['sort_by'] = 'match_rate'
         # 낱말도 꼭 넣을 재료도 없는 순수 「냉장고로 뭐 해먹지」일 때만 하한을 둔다(재료를 짚었으면 그 재료가 이미 범위를 좁힌다).
@@ -1063,12 +1064,6 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
         params_out.clear()
         params_out.update(params)
     rows = filter_search(params) or []
-    if sort in ('popular', 'match') and params.get('match_rate_min') == SORT_MATCH_FLOOR and len(rows) < 5:
-        # 30% 이상으로는 너무 적다(재료를 짚으면 그 요리들은 내 냉장고와 덜 겹치는 일이 흔하다) — 하한만 풀고 같은 순서로 다시 찾는다.
-        params['match_rate_min'] = 0
-        if params_out is not None:
-            params_out.update(params)
-        rows = filter_search(params) or []
     recipes = []
     for row in rows:
         link = (row.get('link') or '').strip()
@@ -1947,7 +1942,6 @@ def handle_chat(get_db, filter_search=None):
                                                expiry_ingredients=expiry, params_out=used, sort=sort_mode or None)
                     if found:
                         more_params[0] = used
-                        parsed['match_relaxed'] = bool(sort_mode and parsed.get('match_floor') and used.get('match_rate_min') == 0)
                     return found
                 except Exception as e:  # noqa: BLE001
                     print(f"[chat] 냉장고요리 검색 실패(예전 검색으로 갑니다): {e}", flush=True)
@@ -1992,10 +1986,8 @@ def handle_chat(get_db, filter_search=None):
             # 「반찬」「요리」 같은 **분류 낱말**을 꼭 들어가야 하는 조건으로 걸면, 재료는 맞는데 제목·본문에 그 낱말이 없는 글이 다 빠진다
             # (보리새우 350건 → 「반찬」까지 걸면 25건). 낱말 없이 한 번 더 찾아 모자란 만큼 채운다 — 맞는지는 뒤의 AI 가 뜻으로 가린다.
             _progress('후보가 적어서 조금 더 넓게 찾는 중이에요')
-            _relaxed_before = parsed.get('match_relaxed')
             wider = _find([], parsed['include_ingredients'], parsed['exclude_ingredients'],
                           parsed['ignore_fridge'], parsed['expiry_ingredients'])
-            parsed['match_relaxed'] = _relaxed_before
             have = {r.get('id') for r in recipes}
             recipes = recipes + [r for r in wider if r.get('id') not in have][:RERANK_CANDIDATES - len(recipes)]
 
@@ -2052,6 +2044,9 @@ def handle_chat(get_db, filter_search=None):
                 recipes = sorted(recipes, key=lambda r: (-int(r.get('match_rate') or 0), _order.get(r.get('id'), 10 ** 6)))
                 if sort_mode == 'popular':
                     recipes = sorted(recipes, key=lambda r: -float(r.get('popularity') or 0))
+            # 보여 줄 것 중에 매칭률이 하한(30%) 미만이 섞였으면 그렇다고 밝힌다(냉장고와 30% 이상 겹치는 글이 모자랐다는 뜻).
+            parsed['match_relaxed'] = bool(sort_mode and parsed.get('match_floor') and recipes
+                                           and any(int(r.get('match_rate') or 0) < parsed['match_floor'] for r in recipes))
     else:
         # 지식/조언성 질문("다이어트용 양념이 뭐야?" 등) — 레시피를 찾아달라는 요청이
         # 아니므로 검색 자체를 안 한다. reply가 이미 질문에 직접 답했으니, 여기서 억지로
@@ -2095,7 +2090,7 @@ def handle_chat(get_db, filter_search=None):
         # LLM 경로: 검색이 끝난 지금 알 수 있는 「어떻게 정렬했는지」를 서버가 덧붙인다(재료를 임의로 짚어 말하지 않는다).
         _tail = '인기순으로 정렬했어요.' if sort_mode == 'popular' else '내 냉장고와 맞는 순으로 정렬했어요.'
         if parsed.get('match_relaxed'):
-            _tail += f' 냉장고 매칭률 {SORT_MATCH_FLOOR}% 이상은 너무 적어서 조건을 풀었어요.'
+            _tail += f' 냉장고 매칭률 {SORT_MATCH_FLOOR}% 이상은 너무 적어서 낮은 것도 넣었어요.'
         parsed['reply'] = parsed['reply'].rstrip() + '\n\n' + _tail
 
     basis = None
