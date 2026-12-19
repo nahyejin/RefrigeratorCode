@@ -695,6 +695,8 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
    다만 피하려는 것이 **특정 재료로 풀어 쓸 수 있으면** 그 재료를 제외 칸으로 옮긴다.
 2. **칸마다 역할이 다르다** (앱의 필터 칸에 그대로 옮겨진다).
    - `include_ingredients` — 사용자가 요리에 들어가야 한다고 말한 재료(「두부 요리」의 두부).
+   - `allow_similar` — 사용자가 「**비슷한** 재료」「그 **대신** 쓸 만한 것」처럼 **비슷한 재료까지 직접 허락했을 때만** true. 이때 `include_ingredients` 에는 기준이 되는 그 재료를 넣는다
+     (서버가 비슷한 재료까지 찾는다). 그렇게 말하지 않았으면 false — 사용자가 말한 재료는 그 재료로만 찾는다.
    - `keyword_groups` — 요리 이름·종류·맛. 재료 이름은 넣지 않는다.
    - `exclude_ingredients` — 사용자가 빼려는 재료.
    - `expiry_ingredients` — **사용자가 유통기한·임박 재료를 직접 말했을 때만** 그 냉장고 재료(주재료만, 많아야 3개, 아래 목록의 이름 그대로). 그 밖에는 비운다 — 네가 임의로 골라 좁히지 마라.
@@ -748,6 +750,7 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
   "exclude_ingredients": [],
   "expiry_ingredients": [],
   "ignore_fridge": false,
+  "allow_similar": false,
   "sort": "",
   "fridge_add": [],
   "fridge_remove": [],
@@ -1022,7 +1025,7 @@ def _request_text(messages, limit=3):
 
 def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingredients,
                        my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None, params_out=None,
-                       sort=None):
+                       sort=None, allow_similar=False):
     """**냉장고요리와 같은 검색**으로 후보를 모은다(2026-12-18). 규칙은 `app.get_filtered_recipes` 한 곳에 있다 —
     모든 낱말 포함·재료 사전 동의어·비슷한 재료 인정·역색인 매칭률이 그대로 적용된다.
 
@@ -1035,7 +1038,9 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
     if include_ingredients:
         params['include_ingredients'] = ','.join(include_ingredients[:8])
         # 사용자가 말한 재료는 그 재료(와 같은 뜻 동의어)만 — 알배추를 말했는데 양배추 요리가 섞이면 안 된다(2026-12-19 사용자).
-        params['exact_ingredients'] = 1
+        # (사용자가 「비슷한 재료」까지 직접 허락했을 때만 `allow_similar` 로 넓힌다.)
+        if not allow_similar:
+            params['exact_ingredients'] = 1
     if exclude_ingredients:
         params['exclude_ingredients'] = ','.join(exclude_ingredients[:8])
     if expiry_ingredients:
@@ -1730,6 +1735,8 @@ def handle_chat(get_db, filter_search=None):
         'topic': '',
         # 어떤 순서로 보여 줄지(popular | match). 사용자가 말했거나 카드에서 고른 값이다.
         'sort': '',
+        # 사용자가 「비슷한 재료」까지 직접 허락했는지(그때만 서버가 비슷한 재료로 넓힌다).
+        'allow_similar': False,
         # 레시피 검색이 필요한 요청인지. `intent` 에서 유도한다(예전 필드).
         'recipe_search': True,
     }
@@ -1803,6 +1810,7 @@ def handle_chat(get_db, filter_search=None):
                 extracted.get('expiry_ingredients'), ingredients, parsed['include_ingredients'],
                 parsed['exclude_ingredients'])
             parsed['ignore_fridge'] = bool(extracted.get('ignore_fridge'))
+            parsed['allow_similar'] = extracted.get('allow_similar') is True
             _sort = str(extracted.get('sort') or '').strip().lower()
             parsed['sort'] = _sort if _sort in ('popular', 'match') else ''
             intent = str(extracted.get('intent') or '').strip().lower()
@@ -1941,7 +1949,8 @@ def handle_chat(get_db, filter_search=None):
                     used = {}
                     found = _search_via_filter(filter_search, groups, include, exclude,
                                                ingredients, ignore, want=RERANK_CANDIDATES,
-                                               expiry_ingredients=expiry, params_out=used, sort=sort_mode or None)
+                                               expiry_ingredients=expiry, params_out=used, sort=sort_mode or None,
+                                               allow_similar=bool(parsed.get('allow_similar')))
                     if found:
                         more_params[0] = used
                     return found

@@ -15369,3 +15369,8 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - `backend/app.py` `/api/recipes/filter`: `exact_ingredients=1` 이면 「꼭 넣을 재료」를 같은 뜻 동의어(재료 사전)까지만 넓히고 비슷한 재료(유사도 ≥0.85)는 넓히지 않는다. 기본(냉장고요리 화면·쿡 픽 등 다른 호출)은 그대로 비슷한 재료까지 넓힌다.
 - `backend/chat_service.py` `_search_via_filter`: 쿡 AI 는 꼭 넣을 재료가 있으면 항상 `exact_ingredients=1` 을 보낸다(AI 첫 호출이 뽑은 재료는 사용자가 말한 것이라는 원칙 5와 맞춤). 음영: 비슷한 재료까지 넓혀 주던 덕에 재료가 드문 말(보리새우)은 후보가 줄 수 있다.
 - 확인: py_compile. 실제 건수는 배포 뒤 확인. **Railway 배포 필요**
+
+## 2026-12-19 쿡 AI — 「비슷한 재료로」라고 직접 말하면 비슷한 재료까지 찾기(`allow_similar`)
+- 문제(사용자 질문 「보리새우랑 비슷한 새우로 요리하고 싶어」): 직전 변경(`exact_ingredients`)으로 말한 재료만 찾게 되어, 사용자가 비슷한 재료를 **직접 허락**해도 보리새우만 나올 뻔했다.
+- `backend/chat_service.py`: AI 첫 호출 JSON 에 `allow_similar`(비슷한/대신 쓸 만한 재료까지 직접 말했을 때만 true, 이때 기준 재료를 `include_ingredients` 에 넣음) 추가, 칸 설명에 원칙으로 한 줄. true 면 `exact_ingredients` 를 보내지 않아 서버가 비슷한 재료(유사도 ≥0.85)까지 찾는다. 기본은 false(말한 재료만).
+- 확인: py_compile, 가짜 서버 시험(allow_similar true → exact 안 보냄 / false → 1 보냄). 실제 AI 가 이 표현에서 true 를 내는지는 배포 뒤 확인 필요. **Railway 배포 필요**
