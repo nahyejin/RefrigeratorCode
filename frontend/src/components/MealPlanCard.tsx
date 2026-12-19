@@ -68,6 +68,12 @@ type Props = {
   onOpen: (path: string) => void;
 };
 
+/** 한 끼의 ⋯ 메뉴 버튼들(다른 요리로 · 날짜 바꾸기 · 빼기) 공통 모양. 줄바꿈 금지. */
+const actStyle: React.CSSProperties = {
+  height: 42, minWidth: 0, padding: '0 2px', borderRadius: 10, border: 'none', cursor: 'pointer',
+  fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+};
+
 const chipStyle = (on: boolean): React.CSSProperties => ({
   height: 38, padding: '0 10px', borderRadius: 10, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
   background: on ? C.g900 : '#fff', color: on ? '#fff' : C.g900, fontSize: 13, fontWeight: 700,
@@ -293,18 +299,19 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
                 </button>
               </div>
               {openRow === i && (
-                <div style={{ marginBottom: 10, background: C.g100, borderRadius: 14, padding: 8 }}>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ marginBottom: 10, background: C.g100, borderRadius: 14, padding: 6 }}>
+                  {/* 글자가 두 줄로 꺾이면 안 된다 — 글자 길이에 맞춰 폭을 나누고(빼기는 짧다) 줄바꿈을 막는다. */}
+                  <div style={{ display: 'flex', gap: 4 }}>
                     <button type="button" disabled={busy} onClick={() => void swapAt(i)}
-                      style={{ flex: 1, height: 42, borderRadius: 10, border: 'none', background: '#fff', fontSize: 13.5, fontWeight: 700, color: busy ? C.g500 : C.g900, cursor: 'pointer' }}>
+                      style={{ ...actStyle, flex: '1.4 1 0', background: '#fff', color: busy ? C.g500 : C.g900 }}>
                       {busy ? '찾는 중…' : '다른 요리로'}
                     </button>
                     <button type="button" onClick={() => setPickDate(v => !v)}
-                      style={{ flex: 1, height: 42, borderRadius: 10, border: 'none', background: pickDate ? C.g900 : '#fff', fontSize: 13.5, fontWeight: 700, color: pickDate ? '#fff' : C.g900, cursor: 'pointer' }}>
+                      style={{ ...actStyle, flex: '1.4 1 0', background: pickDate ? C.g900 : '#fff', color: pickDate ? '#fff' : C.g900 }}>
                       날짜 바꾸기
                     </button>
                     <button type="button" onClick={() => removeAt(i)}
-                      style={{ flex: 1, height: 42, borderRadius: 10, border: 'none', background: '#fff', fontSize: 13.5, fontWeight: 700, color: C.del, cursor: 'pointer' }}>
+                      style={{ ...actStyle, flex: '0.8 1 0', background: '#fff', color: C.del }}>
                       빼기
                     </button>
                   </div>
