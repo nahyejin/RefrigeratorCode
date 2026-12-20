@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { track } from '../utils/track';
 import { openLoginGate } from '../utils/loginGate';
 import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../utils/usage';
-import { UsageLine, useUsage } from './UsageMeter';
+import { UsageLine, useIsAdmin, useUsage } from './UsageMeter';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
 import { UtensilsIcon, ChefHatIcon, CalendarCheckIcon, SearchIcon, RefrigeratorIcon, MenuIcon, PlusIcon, TrashIcon } from './ui/Icons';
@@ -32,6 +32,20 @@ const MAX_STORED_THREADS = 30;
 const TOP_NAV_HEIGHT = 56;
 // 서버가 AI 를 두 번 부르므로 보통 5~15초. 이보다 오래 소식이 없으면 멈춘 것으로 보고 끊는다(끊지 않으면 「거의 다 됐어요」 카드가 영원히 남는다).
 const CHAT_TIMEOUT_MS = 60_000;
+
+/**
+ * 관리자용 진단 줄(2026-12-20 「간단한 질문도 30초 넘게 걸린다」 — 어디서 걸리는지 로그를 못 보는 폰에서 바로 가르려고).
+ * 폰이 잰 전체 시간과 서버가 안에서 잰 시간을 나란히 둔다. 전체 − 서버가 크면 서버 밖(대기·네트워크), 서버 쪽 AI 가 크면 AI 가 느린 것이다.
+ */
+function timingLine(clientSec: number, server: unknown): string {
+  const t = server && typeof server === 'object' ? (server as Record<string, number>) : null;
+  if (!t || t.total == null) return `전체 ${clientSec.toFixed(1)}초`;
+  const parts = [`서버 ${t.total}초`];
+  if (t.ai1 != null) parts.push(`AI ${t.ai1}초`);
+  if (t.search != null) parts.push(`검색 ${t.search}초`);
+  if (t.ai2 != null) parts.push(`AI 고르기 ${t.ai2}초`);
+  return `전체 ${clientSec.toFixed(1)}초 (${parts.join(' · ')})`;
+}
 
 /**
  * 새 대화 첫 화면에 **보여만 주는** 할 수 있는 일 네 가지(2026-12-18). 누르는 카드가 아니다 — 눌렀더니 아래 칩만 뜬다는 지적이 있었다.
@@ -206,6 +220,8 @@ type ChatMessage = {
   typing?: boolean;
   /** 서버 오류·연결 실패로 답을 못 받아 안내 문구만 들어간 말풍선. 한 번 물었다고 치지 않는다. */
   failed?: boolean;
+  /** 관리자에게만 보이는 걸린 시간 한 줄(`timingLine`). */
+  timing?: string;
 };
 
 /** 타이핑 애니메이션 속도 — 한 번에 채우는 글자 수 / 그 간격(ms) */
@@ -347,6 +363,8 @@ const RecipeChatWidget: React.FC = () => {
   const navigate = useNavigate();
   // 이 대화창에서 한 번 물으면 몇 크레딧이 나가는지. 서버가 정한 값.
   const usageNow = useUsage();
+  // 로그인·로그아웃으로 바뀌면 다시 확인한다(사용량이 「회원」으로 오면 로그인한 것).
+  const isAdmin = useIsAdmin(!!usageNow && !usageNow.is_guest);
   const chatCost = (usageNow?.credits as any)?.chat ?? 1;
   const planCost = (usageNow?.credits as any)?.plan ?? 3;
   // 지난 대화 목록은 왼쪽에서 나오는 서랍이다(2026-12-18). 별도 화면이 아니라 대화 위에 겹쳐 열고 닫는다.
@@ -570,6 +588,7 @@ const RecipeChatWidget: React.FC = () => {
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+    const sentAt = performance.now();
     try {
       const response = await fetch(`${API_BASE_URL}/api/chat`, {
         method: 'POST',
@@ -590,6 +609,7 @@ const RecipeChatWidget: React.FC = () => {
       });
       const { status, data } = await readChatResponse(response, (text) =>
         setStages((prev) => (prev[prev.length - 1] === text ? prev : [...prev, text])));
+      const clientSec = (performance.now() - sentAt) / 1000;
       const ok = status >= 200 && status < 300;
       // 성공이든 한도 초과(429)든 서버가 최신 사용량을 함께 보낸다 — 다시 조회하지
       // 않고 그대로 반영해서, 화면 세 곳이 곧바로 같은 값을 보이게 한다.
@@ -673,6 +693,7 @@ const RecipeChatWidget: React.FC = () => {
           helpTitle: data.help_title || '',
           threadTitle: typeof data.thread_title === 'string' && data.thread_title.trim() ? data.thread_title.trim() : undefined,
           action: data.action || null,
+          timing: timingLine(clientSec, data.timing),
         },
       ]);
     } catch (err) {
@@ -916,6 +937,10 @@ const RecipeChatWidget: React.FC = () => {
                           {msg.basis.lines.map((line, i) => (<li key={i}>{line}</li>))}
                         </ul>
                       </details>
+                    )}
+                    {/* 관리자만: 걸린 시간(전체 / 서버 안). 느릴 때 어디서 걸리는지 가르는 용도. */}
+                    {isAdmin && !msg.typing && msg.timing && (
+                      <div style={{ marginTop: 6, fontSize: 11, color: 'var(--ink-500)' }}>⏱ {msg.timing}</div>
                     )}
                   </div>
                 </div>

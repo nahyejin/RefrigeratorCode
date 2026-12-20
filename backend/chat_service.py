@@ -1612,6 +1612,8 @@ def handle_chat(get_db, filter_search=None):
     # 알 수 없었다. 시간을 재서 남긴다 — 다음에 느릴 때 여기 로그만 보면
     # "두 번째 호출이 오래 걸렸다" 처럼 원인을 바로 알 수 있다. 동작은 안 바뀐다.
     t_start = time.time()
+    # 단계별 걸린 시간(초). 응답에 실어 보낸다 — 관리자 계정은 앱 말풍선 밑에서 바로 본다(로그를 못 볼 때 원인을 가르려고).
+    timing = {}
 
     body = request.get_json(silent=True) or {}
     quota_user_id, quota_device_id = usage_quota.caller_identity()
@@ -1772,6 +1774,7 @@ def handle_chat(get_db, filter_search=None):
             else:
                 raw = _call_groq(api_key, prompt)
             print(f"[chat][timing] 1차 호출(검색어 뽑기) {time.time() - t_llm1:.2f}초", flush=True)
+            timing['ai1'] = round(time.time() - t_llm1, 1)
             # 실제로 쓴 토큰을 원장 행에 붙인다 (크레딧 환산이 맞는지 나중에 검증용)
             if usage:
                 usage_quota.attach_tokens(get_db, usage.get('usage_id'))
@@ -1917,6 +1920,7 @@ def handle_chat(get_db, filter_search=None):
                 _stored = [m for m in messages if m.get('role') in ('user', 'assistant')] + [{'role': 'assistant', 'content': _ask}]
                 _remember(session_id, _stored, last_turn)
                 print(f"[chat][timing] 전체 {time.time() - t_start:.2f}초 (정렬을 묻는 중)", flush=True)
+                timing['total'] = round(time.time() - t_start, 1)
                 return jsonify({
                     'reply': _ask, 'recipes': [], 'basis': None, 'keywords': parsed['keywords'], 'keyword_heads': [], 'keyword': '',
                     'include_ingredients': [], 'exclude_ingredients': [], 'expiry_ingredients': [], 'ignore_fridge': False,
@@ -1926,7 +1930,7 @@ def handle_chat(get_db, filter_search=None):
                         {'key': 'popular', 'label': '인기순', 'hint': '많이 찾는 요리부터'},
                         {'key': 'match', 'label': '내 냉장고와 맞는 순', 'hint': '냉장고 재료로 만들기 쉬운 요리부터'},
                     ]},
-                    'provider': provider, 'usage': usage, 'remaining': (usage or {}).get('balance', 0),
+                    'provider': provider, 'usage': usage, 'remaining': (usage or {}).get('balance', 0), 'timing': timing,
                 })
         parsed['sort'] = sort_mode
         parsed['match_floor'] = 0 if fridge_free else SORT_MATCH_FLOOR
@@ -2019,6 +2023,7 @@ def handle_chat(get_db, filter_search=None):
         # 「아이가 먹을 음식」에 아이스크림을 내놓던 예전으로 돌아간다.
         # 호출이 깨졌을 때만(None) 예전 순서로 간다.
         print(f"[chat][timing] 검색(재시도 포함) {time.time() - t_search:.2f}초, 후보 {len(recipes)}건", flush=True)
+        timing['search'] = round(time.time() - t_search, 1)
         n_considered = len(recipes)
         reranked_ok = False
         if recipes:
@@ -2031,6 +2036,7 @@ def handle_chat(get_db, filter_search=None):
                                       common=common, exempt=parsed['include_ingredients'])
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
                   f"{time.time() - t_llm2:.2f}초", flush=True)
+            timing['ai2'] = round(time.time() - t_llm2, 1)
             if ranked == [] and not search_failed[0] and (parsed['expiry_ingredients'] or len(recipes) < 15):
                 # 후보를 다 떨어뜨렸다 — 후보가 좁았기 때문일 수 있다(임박 재료·낱말 조건). 조건을 풀어 후보를 넓히고 **한 번만** 다시 고른다.
                 _progress('맞는 게 없어서 조건을 풀고 다시 고르는 중이에요')
@@ -2163,6 +2169,7 @@ def handle_chat(get_db, filter_search=None):
             fridge_suggest = {'add': _missing, 'remove': []}
 
     print(f"[chat][timing] 전체 {time.time() - t_start:.2f}초", flush=True)
+    timing['total'] = round(time.time() - t_start, 1)
     return jsonify({
         'reply': parsed['reply'],
         'recipes': recipes,
@@ -2202,6 +2209,7 @@ def handle_chat(get_db, filter_search=None):
         'provider': provider,
         'usage': usage,
         'remaining': (usage or {}).get('balance', 0),
+        'timing': timing,
     })
 
 
