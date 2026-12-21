@@ -29,6 +29,12 @@ interface RecipeRowProps {
   myIngredients?: string[];
   substituteTable?: { [key: string]: { ingredient_b: string; similarity_score?: number }[] };
   onThumbnailError?: (recipeId: number) => void;
+  /**
+   * 「싸게 해 먹기」 구역에서만 넘긴다 — 이 레시피의 **주재료** 중 이번 주 시세가 내린 것(많이 내린 순).
+   * 정보 줄 맨 앞에 `▼무 33%` 로 하나만 보인다. 둘 이상이면 `외 N` 을 붙인다(줄이 넘치지 않게).
+   * 하락은 파랑(국내 시세 관례: 오름 빨강 · 내림 파랑).
+   */
+  priceDrops?: { name: string; pct: number }[];
 }
 
 const normalize = (s: string) => (s || '').trim().toLowerCase();
@@ -42,7 +48,7 @@ const sourceOf = (platform?: string): 'naver' | 'youtube' | null => {
 
 const RecipeRow: React.FC<RecipeRowProps> = ({
   recipe, rank, recipeActionState, onRecipeAction,
-  myIngredients = [], substituteTable = {}, onThumbnailError,
+  myIngredients = [], substituteTable = {}, onThumbnailError, priceDrops,
 }) => {
   const [broken, setBroken] = React.useState(false);
   const [synonymDict, setSynonymDict] = React.useState<{ [key: string]: string } | null>(ingredientSynonymDictCache);
@@ -158,6 +164,15 @@ const RecipeRow: React.FC<RecipeRowProps> = ({
           marginTop: 4, fontSize: 12.5, lineHeight: 1.45, color: 'var(--ink-500)', wordBreak: 'keep-all',
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
         }}>
+          {priceDrops && priceDrops.length > 0 && (<>
+            <b style={{ fontWeight: 700, color: '#2C6BD6' }}>
+              <span aria-hidden style={{ fontSize: 9, marginRight: 2, verticalAlign: 1 }}>▼</span>
+              <span className="sr-only">시세 하락 </span>
+              {priceDrops[0].name} {priceDrops[0].pct}%
+              {priceDrops.length > 1 && <span style={{ fontWeight: 500, color: 'var(--ink-500)' }}> 외 {priceDrops.length - 1}</span>}
+            </b>
+            {used.length > 0 || recipe.comments ? ' · ' : ''}
+          </>)}
           {used.length > 0 && (
             <b style={{ fontWeight: 700, color: match.rate >= 70 ? '#2C6BD6' : 'var(--ink-900)' }}>
               {/* N=M 이 되는 순간 「딱 맞는다」 — 마크가 한 번 앉는다(처음 보일 때 1회·동시 2개까지, SnugMark) */}

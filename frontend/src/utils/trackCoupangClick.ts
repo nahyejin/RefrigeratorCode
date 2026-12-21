@@ -8,7 +8,9 @@ export type CoupangClickSource =
   /** 목록 사이에 끼운 광고 카드에서 나간 클릭 */
   | 'feed_card'
   /** (제거됨) 레시피 카드 하단에 붙어 있던 CTA — 과거 데이터 비교용으로만 남김 */
-  | 'card_cta';
+  | 'card_cta'
+  /** 요즘인기 › 싸게 해 먹기 — 시세가 내린 재료 카드의 '사러 가기' */
+  | 'cheap';
 
 interface CoupangClickPayload {
   source: CoupangClickSource;

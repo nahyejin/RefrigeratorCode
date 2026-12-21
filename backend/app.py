@@ -451,6 +451,147 @@ def get_premium_recipes():
     })
 
 
+_CHEAP_CACHE = {}
+_CHEAP_CACHE_TTL = 600
+
+
+@app.route('/api/recipes/cheap')
+def get_cheap_recipes():
+    """「싸게 해 먹기」 — 이번 주 시세가 내린 재료가 **주재료**인 레시피.
+
+    시세는 매일 배치(`scripts/fetch_market_prices.py`)가 KAMIS 에서 받아
+    `market_prices` 표에 둔다. 표가 없거나 비었으면 빈 목록과 `as_of: null`
+    을 돌려준다 — 화면은 '시세 준비 중'을 보여 주고, 다른 구역은 그대로다.
+
+    고르는 법(규칙은 `market_prices.py` 머리말):
+      1) DB 에서 내린 재료 이름 `LIKE` 로 거칠게 후보를 줄인다(인기 순).
+      2) 파이썬에서 '주재료인가'를 정확히 본다(제목 또는 재료 앞 3개).
+      3) 점수 = 0.7 × 인기(후보 안 순위) + 0.3 × 하락폭.
+      4) 한 재료가 목록을 다 먹지 않게 재료당 3개까지 먼저 채운다.
+
+    `ingredient` 를 주면 그 재료가 주재료인 레시피만 준다(화면의 재료 칩).
+
+    기간: 화면은 `period_type=all`(올린 날짜를 따지지 않음)로 부른다. 이 구역의
+    '요즘'은 **시세**이지 글이 올라온 날이 아니다 — '최근 7일'로 묶으면 무가
+    내린 주에 무국 레시피가 한두 개밖에 안 남는다. 다른 값도 premium 과 같게 받는다.
+    """
+    import market_prices as market
+    import premium_ingredients as premium
+
+    try:
+        size = int(request.args.get('size', 20))
+    except (TypeError, ValueError):
+        size = 20
+    size = max(1, min(size, 60))
+    period_type = request.args.get('period_type', 'month')
+    start_date = request.args.get('start_date')
+    end_date = request.args.get('end_date')
+    only = (request.args.get('ingredient') or '').strip()
+
+    if period_type == 'all':
+        where_clause, params = f"{WHERE_READY}", []
+    elif period_type == 'custom' and start_date and end_date:
+        where_clause = f"{WHERE_READY} AND post_time >= %s AND post_time <= %s"
+        params = [start_date, end_date]
+    else:
+        days = {'today': 1, 'week': 7}.get(period_type, 30)
+        where_clause = (f"{WHERE_READY} "
+                        "AND post_time >= DATE_SUB(NOW(), INTERVAL %s DAY)")
+        params = [days]
+
+    popularity = ("(1.0 * COALESCE(likes, 0) + 2.0 * COALESCE(comments, 0) "
+                  "+ 0.5 * COALESCE(hits, 0))")
+
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        as_of, drops = market.latest_drops(cursor)
+        targets = [d for d in drops if not only or d['name'] == only]
+        # 같은 시세·같은 조건이면 10분 동안 다시 훑지 않는다 — 재료 칩을 누를 때마다
+        # 카탈로그 4만여 건을 다시 거르지 않게. (시세는 하루 한 번 바뀐다)
+        cache_key = (as_of, only, period_type, start_date, end_date)
+        hit = _CHEAP_CACHE.get(cache_key)
+        if hit and time.time() - hit[0] < _CHEAP_CACHE_TTL:
+            scored = hit[1]
+        else:
+            candidates = []
+            if targets:
+                # 이름은 **통째로** 맞춘다. `LIKE '%무%'` 로 거르면 단무지·무염버터·양파('%파%')가
+                # 인기 순 후보 자리를 먼저 차지해 진짜 무 요리가 후보에서 밀려난다(한 글자 재료).
+                names = sorted({n.replace(' ', '') for d in targets for n in market.names_for(d['name'])})
+                marks = ",".join(["%s"] * len(names))
+                limit = max(size * 30, 600)
+                if _ingredient_index_ready(cursor):
+                    cursor.execute(
+                        f"""
+                        SELECT recipes.* FROM recipes
+                        JOIN (SELECT DISTINCT recipe_id FROM recipe_ingredient
+                              WHERE ingredient IN ({marks})) hit_ri ON hit_ri.recipe_id = recipes.id
+                        {where_clause}
+                        ORDER BY {popularity} DESC
+                        LIMIT %s
+                        """, names + params + [limit]
+                    )
+                else:
+                    token_sql = " OR ".join(
+                        ["CONCAT(',', REPLACE(used_ingredients, ' ', ''), ',') LIKE %s"] * len(names))
+                    cursor.execute(
+                        f"""
+                        SELECT * FROM recipes
+                        {where_clause}
+                        AND ({token_sql})
+                        ORDER BY {popularity} DESC
+                        LIMIT %s
+                        """, params + ["%," + n + ",%" for n in names] + [limit]
+                    )
+                candidates = cursor.fetchall()
+
+            scored = []
+            total = max(len(candidates), 1)
+            for index, recipe in enumerate(candidates):
+                tokens = premium.split_tokens(recipe.get('used_ingredients'))
+                hits = market.main_ingredient_drops(recipe.get('title') or '', tokens, targets)
+                if not hits:
+                    continue
+                base = 1 - index / total            # 후보는 이미 인기 순
+                score = (1 - market.PRICE_WEIGHT) * base + market.PRICE_WEIGHT * market.price_score(hits)
+                recipe['price_drops'] = hits
+                scored.append((score, recipe, hits[0]['name']))
+            scored.sort(key=lambda x: -x[0])
+            if len(_CHEAP_CACHE) > 64:
+                _CHEAP_CACHE.clear()
+            _CHEAP_CACHE[cache_key] = (time.time(), scored)
+    finally:
+        db.close()
+
+    PER_NAME = 3
+    picked, used, leftover = [], {}, []
+    for _, recipe, name in scored:
+        if only or used.get(name, 0) < PER_NAME:
+            used[name] = used.get(name, 0) + 1
+            picked.append(recipe)
+        else:
+            leftover.append(recipe)
+    picked = (picked + leftover)[:size]
+
+    # 레시피가 하나도 안 걸린 재료는 칩에서 뺀다 — 눌러도 빈 화면이면 안 된다.
+    with_recipes = {h['name'] for _, r, _ in scored for h in r['price_drops']}
+    falling = [d for d in drops if d['name'] in with_recipes or only == d['name']]
+    # 화면이 '냉장고에 이미 있나'를 볼 이름들(목살 = 목살·목심, 닭고기 = 닭·닭다리살 …).
+    falling = [{**d, 'aliases': market.names_for(d['name'])} for d in falling]
+
+    return jsonify({
+        'recipes': picked,
+        'falling': falling[:8],
+        'as_of': as_of,
+        'stale': market.is_stale(as_of),
+        'source': 'KAMIS',
+        'matched': len(scored),
+        'size': size,
+        'period_type': period_type,
+    })
+
+
 def _ingredient_index_ready(cursor):
     """역색인 표가 준비돼 있나. 한 번만 확인하고 기억한다.
 
@@ -7457,7 +7598,9 @@ def track_coupang_click():
     try:
         data = request.get_json(silent=True) or {}
         source = (data.get('source') or '')[:20]
-        if source not in ('pill', 'card_cta'):
+        # feed_card(목록 사이 광고 카드)는 화면이 보내고 있었는데 여기서 빠져 있어 조용히 버려졌다.
+        # cheap = 「싸게 해 먹기」 시세 카드의 '사러 가기'(2026-12-21).
+        if source not in ('pill', 'card_cta', 'feed_card', 'cheap'):
             return jsonify({'ok': True}), 200
 
         ensure_coupang_click_table()

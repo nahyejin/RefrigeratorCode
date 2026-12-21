@@ -48,6 +48,12 @@ set PYTHONIOENCODING=utf-8
 %CHAIN_PY% scripts\rescue_youtube_steps.py --commit --limit 300 --delay 15 --max-minutes 45 >> logs\youtube_rescue_daily.log 2>&1
 echo [%date% %time%] 유튜브 조리 순서 구제 끝(종료 코드 %ERRORLEVEL%) >> %CHAIN_LOG%
 
+echo [%date% %time%] 시장 시세(2026-12-21 추가 단계 — 「싸게 해 먹기」 KAMIS 소매가) >> %CHAIN_LOG%
+rem KAMIS 인증키는 backend\.env 의 KAMIS_CERT_KEY / KAMIS_CERT_ID. 없으면 바로 끝나고(종료 코드 2) 다음 단계로 간다.
+set PYTHONIOENCODING=utf-8
+%CHAIN_PY% scripts\fetch_market_prices.py --write >> logs\market_prices_daily.log 2>&1
+echo [%date% %time%] 시장 시세 끝(종료 코드 %ERRORLEVEL%) >> %CHAIN_LOG%
+
 echo [%date% %time%] DB 백업(2026-10-22 추가 단계) >> %CHAIN_LOG%
 call run_db_backup_daily.bat
 
