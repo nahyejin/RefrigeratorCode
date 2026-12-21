@@ -59,9 +59,10 @@ const initialFilterState: FilterState = {
 };
 
 // 기간 옵션 상수
-type PopularView = 'popular' | 'special' | 'rising' | 'naver' | 'youtube';
+type PopularView = 'popular' | 'cheap' | 'special' | 'rising' | 'naver' | 'youtube';
 const VIEW_CHIPS: { value: PopularView; label: string }[] = [
   { value: 'popular', label: '인기 레시피' },
+  { value: 'cheap', label: '싸게 해 먹기' },
   { value: 'special', label: '특별한 날' },
   { value: 'rising', label: '급상승' },
   { value: 'naver', label: '네이버' },
@@ -658,7 +659,7 @@ interface PopularSaved {
   shown: number;
   scrollY: number;
 }
-const VIEW_VALUES: PopularView[] = ['popular', 'special', 'rising', 'naver', 'youtube'];
+const VIEW_VALUES: PopularView[] = ['popular', 'cheap', 'special', 'rising', 'naver', 'youtube'];
 
 const Popular = () => {
   const nickname = "닉네임"; // 실제 닉네임 연동 필요
@@ -720,13 +721,27 @@ const Popular = () => {
   const [risingTab, setRisingTab] = useState<'dish' | 'theme'>(saved?.risingTab === 'theme' ? 'theme' : 'dish');
   /** 지금 보는 구역(칩). 인기 레시피 = 네이버·유튜브를 섞어서, 네이버/유튜브 칩은 한쪽만. */
   const [view, setView] = useState<PopularView>(saved?.view || 'popular');
+  /**
+   * 「싸게 해 먹기」(2026-12-21) — 이번 주 시세(KAMIS 소매가)가 내린 재료가 **주재료**인 레시피.
+   * 고르는 규칙은 서버(`backend/market_prices.py`) 한 곳에만 둔다. 화면은 받은 그대로 그린다.
+   * `cheapAsOf` 가 null 이면 시세를 아직 못 모은 것(배치 전) — '준비 중'을 보여 준다.
+   */
+  const [cheapPool, setCheapPool] = useState<any[]>([]);
+  const [cheapFalling, setCheapFalling] = useState<{ name: string; pct: number; vs_normal: number | null }[]>([]);
+  const [cheapAsOf, setCheapAsOf] = useState<string | null>(null);
+  const [cheapLoading, setCheapLoading] = useState(false);
+  /** 재료 칩으로 좁힌 재료. '' = 전체. */
+  const [cheapIngredient, setCheapIngredient] = useState('');
   // 쿡 픽(밖의 추천 챗봇)이 지금 보고 있는 구역을 읽도록 알린다(utils/pageContext, 2026-11-06).
   useEffect(() => {
     const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? view;
     const lines = [`보고 있는 구역: ${label}`];
     if (view === 'rising') lines.push(`급상승 기준: ${risingTab === 'dish' ? '요리' : '테마'}`);
+    if (view === 'cheap' && cheapFalling.length > 0) {
+      lines.push(`이번 주 시세가 내린 재료: ${cheapFalling.map(f => `${f.name} -${f.pct}%`).join(', ')}`);
+    }
     setPageContext({ page: 'popular', lines });
-  }, [view, risingTab]);
+  }, [view, risingTab, cheapFalling]);
   useEffect(() => () => setPageContext(null), []);
   /** 한 번에 그리는 행 수 — 100건이 넘는 목록의 행마다 재료 계산이 돌아서 끊어 그린다. */
   const [shown, setShown] = useState(Math.max(PAGE_SIZE, saved?.shown || PAGE_SIZE));
@@ -1201,6 +1216,41 @@ const Popular = () => {
     return () => { cancelled = true; };
   }, [period, dateRange]);
 
+  /**
+   * 「싸게 해 먹기」 — 이 칩을 처음 열 때 받아 온다(다른 구역만 보는 사람에게 요청을 보내지 않는다).
+   * 기간은 다른 구역과 똑같이 넘긴다. 재료 칩을 고르면 그 재료가 주재료인 것만 다시 받는다.
+   */
+  useEffect(() => {
+    if (view !== 'cheap') return;
+    let cancelled = false;
+    setCheapLoading(true);
+    (async () => {
+      const apiUrl = (import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'https://refrigeratorcode-production.up.railway.app';
+      let params = `period_type=${period}&size=40`;
+      if (period === 'custom' && dateRange[0] && dateRange[1]) {
+        const fmt = (d: Date) => d.toISOString().split('T')[0];
+        params += `&start_date=${fmt(dateRange[0])}&end_date=${fmt(dateRange[1])}`;
+      }
+      if (cheapIngredient) params += `&ingredient=${encodeURIComponent(cheapIngredient)}`;
+      try {
+        const res = await axios.get(`${apiUrl}/api/recipes/cheap?${params}`);
+        if (cancelled) return;
+        const list = Array.isArray(res.data?.recipes) ? res.data.recipes : [];
+        setCheapPool(filterRecipesWithValidThumbnails(list));
+        // 재료 칩은 '전체'로 받을 때만 바꾼다 — 하나를 고른 뒤에도 다른 칩으로 옮겨 갈 수 있어야 한다.
+        if (!cheapIngredient) setCheapFalling(Array.isArray(res.data?.falling) ? res.data.falling : []);
+        setCheapAsOf(res.data?.as_of || null);
+      } catch (err) {
+        // 이 구역만 못 받은 것이다. 나머지 화면은 그대로.
+        console.error('Failed to fetch cheap recipes:', err);
+        if (!cancelled) { setCheapPool([]); setCheapAsOf(null); }
+      } finally {
+        if (!cancelled) setCheapLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [view, period, dateRange, cheapIngredient]);
+
   // Fetch recipes and calculate popularity scores based on period filter
   useEffect(() => {
     (async () => {
@@ -1499,13 +1549,14 @@ const Popular = () => {
     const list = view === 'naver' ? naverRecipes
       : view === 'youtube' ? youtubeRecipes
       : view === 'special' ? premiumRecipes
+      : view === 'cheap' ? cheapPool
       : mixedRecipes;
     return list.filter((r: any) => !failedThumbnailIds.has(r.id));
-  }, [view, naverRecipes, youtubeRecipes, premiumRecipes, mixedRecipes, failedThumbnailIds]);
+  }, [view, naverRecipes, youtubeRecipes, premiumRecipes, cheapPool, mixedRecipes, failedThumbnailIds]);
 
   // 구역·기간이 바뀌면 다시 20건부터.
   // (되살린 첫 그림에서는 지우지 않는다 — 뒤로 왔을 때 「더 보기」로 펼쳐 둔 만큼 그대로 보여야 한다. 칸이 실제로 바뀔 때만.)
-  const shownSig = `${view}|${period}|${dateRange[0]?.getTime() ?? ''}|${dateRange[1]?.getTime() ?? ''}`;
+  const shownSig = `${view}|${cheapIngredient}|${period}|${dateRange[0]?.getTime() ?? ''}|${dateRange[1]?.getTime() ?? ''}`;
   const shownSigRef = React.useRef(shownSig);
   useEffect(() => {
     if (shownSigRef.current === shownSig) return;
@@ -1710,7 +1761,60 @@ const Popular = () => {
             전에는 「특별한 날」 가로 카드 → 「인기 레시피」 가로 카드 → 「급상승」 표가 위아래로 이어져
             한 화면에 카드 1.3장밖에 안 보였고, 구역마다 고르개(네이버/유튜브·요리/테마)가 따로 있었다.
             이제 칩 한 줄이 구역을 고르고, 레시피는 한 줄짜리 세로 행(`RecipeRow`)으로 5~6개씩 보인다. */}
-        {!loading && view !== 'rising' && viewRecipes.length === 0 && (
+        {/* 「싸게 해 먹기」 머리 — 내린 재료 칩(전체 + 재료별) · 기준일 · 출처.
+            값은 **시장 시세**다. 쿠팡 판매가와 다를 수 있어 그 말을 항상 붙이고, '최저가'라는 말은 쓰지 않는다. */}
+        {view === 'cheap' && cheapAsOf && (
+          <div style={{ margin: '6px 0 4px' }}>
+            {cheapFalling.length > 0 && (
+              <div style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
+                <Chip
+                  size="sm"
+                  interactive
+                  selected={cheapIngredient === ''}
+                  role="button"
+                  aria-pressed={cheapIngredient === ''}
+                  onClick={() => setCheapIngredient('')}
+                  style={{ flexShrink: 0, padding: '0 9px', fontSize: 12.5 }}
+                >
+                  전체
+                </Chip>
+                {cheapFalling.map(f => (
+                  <Chip
+                    key={f.name}
+                    size="sm"
+                    interactive
+                    selected={cheapIngredient === f.name}
+                    role="button"
+                    aria-pressed={cheapIngredient === f.name}
+                    aria-label={`${f.name} 이번 주 ${f.pct}% 내림`}
+                    onClick={() => setCheapIngredient(cheapIngredient === f.name ? '' : f.name)}
+                    style={{ flexShrink: 0, padding: '0 9px', fontSize: 12.5 }}
+                  >
+                    {f.name}
+                    <span style={{ marginLeft: 4, fontWeight: 700, color: cheapIngredient === f.name ? 'inherit' : '#2C6BD6' }}>
+                      <span aria-hidden style={{ fontSize: 8, marginRight: 1, verticalAlign: 1 }}>▼</span>{f.pct}%
+                    </span>
+                  </Chip>
+                ))}
+              </div>
+            )}
+            <p style={{ margin: '8px 0 0', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-400)', wordBreak: 'keep-all' }}>
+              {cheapAsOf.slice(5).replace('-', '.')} 기준 · 1주 전보다 10% 넘게 내린 재료예요.<br />
+              시장 시세(KAMIS)라 쇼핑몰 판매가와 다를 수 있어요.
+            </p>
+          </div>
+        )}
+        {view === 'cheap' && !cheapLoading && !cheapAsOf && (
+          <p style={{ margin: '48px 0', textAlign: 'center', fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-500)' }}>
+            시세 정보를 준비 중이에요.<br />매일 아침 새로 모아서 보여 드릴게요.
+          </p>
+        )}
+        {view === 'cheap' && !cheapLoading && cheapAsOf && viewRecipes.length === 0 && (
+          <p style={{ margin: '48px 0', textAlign: 'center', fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-500)' }}>
+            {cheapFalling.length === 0 ? <>이번 주는 크게 내린 재료가 없어요.<br />다른 구역의 인기 레시피를 둘러보세요.</> : '이 기간에는 보여 드릴 레시피가 없어요.'}
+          </p>
+        )}
+        {!loading && view !== 'rising' && view !== 'cheap' && viewRecipes.length === 0 && (
           <p style={{ margin: '48px 0', textAlign: 'center', fontSize: 13.5, color: 'var(--ink-500)' }}>
             이 기간에는 보여 드릴 레시피가 없어요.
           </p>
@@ -1719,7 +1823,8 @@ const Popular = () => {
           <RecipeRow
             key={`${view}-${recipe.id}`}
             recipe={recipe}
-            rank={view === 'special' ? undefined : index + 1}
+            rank={view === 'special' || view === 'cheap' ? undefined : index + 1}
+            priceDrops={view === 'cheap' ? recipe.price_drops : undefined}
             // 「특별한 날」 행은 상태 맵(buttonStates)을 만드는 목록(유튜브·네이버)에 없을 수 있다 — 맵에 없으면 기기 목록을 직접 본다.
             recipeActionState={lookupRecipeActionState(buttonStates, recipe.id) || getRecipeActionState(recipe.id)}
             onRecipeAction={(r) => handleRecipeAction(recipe.id, { action: r.action })}

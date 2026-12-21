@@ -451,6 +451,105 @@ def get_premium_recipes():
     })
 
 
+@app.route('/api/recipes/cheap')
+def get_cheap_recipes():
+    """「싸게 해 먹기」 — 이번 주 시세가 내린 재료가 **주재료**인 레시피.
+
+    시세는 매일 배치(`scripts/fetch_market_prices.py`)가 KAMIS 에서 받아
+    `market_prices` 표에 둔다. 표가 없거나 비었으면 빈 목록과 `as_of: null`
+    을 돌려준다 — 화면은 '시세 준비 중'을 보여 주고, 다른 구역은 그대로다.
+
+    고르는 법(규칙은 `market_prices.py` 머리말):
+      1) DB 에서 내린 재료 이름 `LIKE` 로 거칠게 후보를 줄인다(인기 순).
+      2) 파이썬에서 '주재료인가'를 정확히 본다(제목 또는 재료 앞 3개).
+      3) 점수 = 0.7 × 인기(후보 안 순위) + 0.3 × 하락폭.
+      4) 한 재료가 목록을 다 먹지 않게 재료당 3개까지 먼저 채운다.
+
+    `ingredient` 를 주면 그 재료가 주재료인 레시피만 준다(화면의 재료 칩).
+    기간 파라미터는 `/api/recipes/premium` 과 같다 — 위 기간 바가 이 구역에도 걸린다.
+    """
+    import market_prices as market
+    import premium_ingredients as premium
+
+    size = int(request.args.get('size', 20))
+    size = max(1, min(size, 60))
+    period_type = request.args.get('period_type', 'month')
+    start_date = request.args.get('start_date')
+    end_date = request.args.get('end_date')
+    only = (request.args.get('ingredient') or '').strip()
+
+    if period_type == 'custom' and start_date and end_date:
+        where_clause = f"{WHERE_READY} AND post_time >= %s AND post_time <= %s"
+        params = [start_date, end_date]
+    else:
+        days = {'today': 1, 'week': 7}.get(period_type, 30)
+        where_clause = (f"{WHERE_READY} "
+                        "AND post_time >= DATE_SUB(NOW(), INTERVAL %s DAY)")
+        params = [days]
+
+    popularity = ("(1.0 * COALESCE(likes, 0) + 2.0 * COALESCE(comments, 0) "
+                  "+ 0.5 * COALESCE(hits, 0))")
+
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        as_of, drops = market.latest_drops(cursor)
+        targets = [d for d in drops if not only or d['name'] == only]
+        candidates = []
+        if targets:
+            names = sorted({n for d in targets for n in market.names_for(d['name'])})
+            like_sql = " OR ".join(["used_ingredients LIKE %s"] * len(names))
+            cursor.execute(
+                f"""
+                SELECT * FROM recipes
+                {where_clause}
+                AND ({like_sql})
+                ORDER BY {popularity} DESC
+                LIMIT %s
+                """, params + ["%" + n + "%" for n in names] + [max(size * 30, 600)]
+            )
+            candidates = cursor.fetchall()
+    finally:
+        db.close()
+
+    scored = []
+    total = max(len(candidates), 1)
+    for index, recipe in enumerate(candidates):
+        tokens = premium.split_tokens(recipe.get('used_ingredients'))
+        hits = market.main_ingredient_drops(recipe.get('title') or '', tokens, targets)
+        if not hits:
+            continue
+        base = 1 - index / total            # 후보는 이미 인기 순
+        score = (1 - market.PRICE_WEIGHT) * base + market.PRICE_WEIGHT * market.price_score(hits)
+        recipe['price_drops'] = hits
+        scored.append((score, recipe, hits[0]['name']))
+    scored.sort(key=lambda x: -x[0])
+
+    PER_NAME = 3
+    picked, used, leftover = [], {}, []
+    for _, recipe, name in scored:
+        if only or used.get(name, 0) < PER_NAME:
+            used[name] = used.get(name, 0) + 1
+            picked.append(recipe)
+        else:
+            leftover.append(recipe)
+    picked = (picked + leftover)[:size]
+
+    # 레시피가 하나도 안 걸린 재료는 칩에서 뺀다 — 눌러도 빈 화면이면 안 된다.
+    with_recipes = {h['name'] for _, r, _ in scored for h in r['price_drops']}
+    falling = [d for d in drops if d['name'] in with_recipes or only == d['name']]
+
+    return jsonify({
+        'recipes': picked,
+        'falling': falling[:8],
+        'as_of': as_of,
+        'source': 'KAMIS',
+        'matched': len(scored),
+        'size': size,
+        'period_type': period_type,
+    })
+
+
 def _ingredient_index_ready(cursor):
     """역색인 표가 준비돼 있나. 한 번만 확인하고 기억한다.
 
