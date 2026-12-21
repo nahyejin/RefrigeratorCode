@@ -271,7 +271,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                   aria-label={`${i + 1}위 ${f.name}, 지난주보다 ${f.pct}% 내림${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
                   style={{
                     display: 'grid', gridTemplateColumns: '22px 1fr auto', alignItems: 'center', columnGap: 10,
-                    width: '100%', minHeight: 40, padding: '0', textAlign: 'left',
+                    width: '100%', minHeight: 44, padding: '0', textAlign: 'left',
                     border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
                   }}
                 >
@@ -279,16 +279,17 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     textAlign: 'center', fontSize: 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
                     color: i < 3 ? 'var(--ink-900)' : 'var(--ink-400)',
                   }}>{i + 1}</span>
-                  <span style={{ minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 6, overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                    <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink-900)' }}>{f.name}</span>
-                    {f.price_now != null && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {f.unit ? `${f.unit} ` : ''}{won(f.price_now)}
+                  {/* 두 줄: 재료 이름 / 단위 가격 · 냉장고에 있음. 한 줄에 몰면 320px 폰에서 '돼지 앞다리살 100g …'처럼
+                      가격이 잘렸다(QA 2026-12-21). 이름은 줄이지 않는다 — 순위판에서 가장 중요한 글자다. */}
+                  <span style={{ minWidth: 0, display: 'block', padding: '7px 0' }}>
+                    <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, lineHeight: 1.35, color: 'var(--ink-900)', wordBreak: 'keep-all' }}>{f.name}</span>
+                    {(f.price_now != null || owns(f)) && (
+                      <span style={{ display: 'block', marginTop: 1, fontSize: 11.5, lineHeight: 1.4, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {f.price_now != null && <>{f.unit ? `${f.unit} ` : ''}{won(f.price_now)}</>}
+                        {f.price_now != null && owns(f) && ' · '}
+                        {/* 냉장고에 있는 재료는 순위판에서 바로 구분된다 — 무엇을 사야 하는지가 한눈에 보인다. */}
+                        {owns(f) && <span style={{ fontWeight: 700, color: LEAF }}>냉장고에 있음</span>}
                       </span>
-                    )}
-                    {/* 냉장고에 있는 재료는 순위판에서 바로 구분된다 — 무엇을 사야 하는지가 한눈에 보인다. */}
-                    {owns(f) && (
-                      <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, color: LEAF }}>있음</span>
                     )}
                   </span>
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>

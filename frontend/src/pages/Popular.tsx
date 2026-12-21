@@ -740,8 +740,19 @@ const Popular = () => {
   /** 마지막 시세가 일주일 넘게 묵었다(배치 PC 가 꺼져 있었다). '이번 주'라고 말하지 않는다. */
   const [cheapStale, setCheapStale] = useState(false);
   const [cheapLoading, setCheapLoading] = useState(false);
+  /** 받아 오다 실패(서버·네트워크). '시세를 모으는 중'과 다르다 — 다시 시도할 수 있게 따로 둔다. */
+  const [cheapError, setCheapError] = useState(false);
+  /** '다시 시도'를 누를 때마다 올려 같은 조건으로 다시 받는다. */
+  const [cheapRetry, setCheapRetry] = useState(0);
   /** 재료 칩으로 좁힌 재료. '' = 전체. */
   const [cheapIngredient, setCheapIngredient] = useState(saved?.cheapIngredient || '');
+  // 되살린 화면의 재료가 이번 주 순위에서 빠졌으면(지난주엔 무가 내렸는데 이번 주엔 아님) 고른 것을 푼다.
+  // 그대로 두면 순위판은 보이는데 목록만 '레시피가 없어요'로 비는 어긋난 화면이 된다.
+  useEffect(() => {
+    if (cheapIngredient && cheapFalling.length > 0 && !cheapFalling.some(f => f.name === cheapIngredient)) {
+      setCheapIngredient('');
+    }
+  }, [cheapIngredient, cheapFalling]);
   // 쿡 픽(밖의 추천 챗봇)이 지금 보고 있는 구역을 읽도록 알린다(utils/pageContext, 2026-11-06).
   useEffect(() => {
     const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? view;
@@ -1258,16 +1269,17 @@ const Popular = () => {
         if (fallingSrc) setCheapFalling(Array.isArray(fallingSrc.falling) ? fallingSrc.falling : []);
         setCheapAsOf(res.data?.as_of || null);
         setCheapStale(!!res.data?.stale);
+        setCheapError(false);
       } catch (err) {
         // 이 구역만 못 받은 것이다. 나머지 화면은 그대로.
         console.error('Failed to fetch cheap recipes:', err);
-        if (!cancelled) { setCheapPool([]); setCheapAsOf(null); }
+        if (!cancelled) { setCheapPool([]); setCheapAsOf(null); setCheapError(true); }
       } finally {
         if (!cancelled) setCheapLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [view, cheapIngredient]);
+  }, [view, cheapIngredient, cheapRetry]);
 
   // Fetch recipes and calculate popularity scores based on period filter
   useEffect(() => {
@@ -1798,7 +1810,17 @@ const Popular = () => {
         {view === 'cheap' && cheapLoading && cheapPool.length === 0 && (
           <div style={{ margin: '48px 0', display: 'flex', justifyContent: 'center' }}><LoadingIndicator /></div>
         )}
-        {view === 'cheap' && !cheapLoading && (!cheapAsOf || cheapStale) && (
+        {view === 'cheap' && !cheapLoading && cheapError && (
+          <div style={{ margin: '56px 0', textAlign: 'center' }}>
+            <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>시세를 불러오지 못했어요</p>
+            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>인터넷 연결을 확인하고 다시 시도해 주세요.</p>
+            <button type="button" onClick={() => setCheapRetry(n => n + 1)} style={{
+              height: 36, padding: '0 14px', borderRadius: 18, border: '1px solid var(--line-300)', background: 'var(--surface)',
+              fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ink-700)', cursor: 'pointer',
+            }}>다시 시도</button>
+          </div>
+        )}
+        {view === 'cheap' && !cheapLoading && !cheapError && (!cheapAsOf || cheapStale) && (
           <div style={{ margin: '56px 0', textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>이번 주 시세를 모으고 있어요</p>
             <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>매일 아침 새로 모아서<br />싸진 재료로 해 먹을 요리를 골라 드릴게요.</p>

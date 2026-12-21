@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Iterable
 
 # ---------------------------------------------------------------------------
@@ -80,6 +81,11 @@ MARKET_ITEMS: list[dict] = [
     {'item': '새우', 'kind': None, 'name': '새우', 'names': ['새우', '새우살', '칵테일새우']},
     {'item': '굴', 'kind': None, 'name': '굴', 'names': ['굴', '생굴']},
 ]
+
+# 거의 모든 요리에 조금씩 들어가는 향신 채소. 재료 목록 앞쪽에 자주 오지만 요리의 '주인공'은
+# 아니다 — 대파가 싸다고 소고기무국을 '대파 요리'로 내밀면 엉뚱하다. **제목에 있을 때만**
+# 주재료로 친다(대파전·마늘종볶음은 그대로 잡힌다).
+AROMATICS = {'대파', '쪽파', '파', '마늘', '통마늘', '깐마늘', '풋고추', '청양고추', '고추'}
 
 DROP_MIN_PCT = 10          # 1주일 전보다 이만큼(%) 이상 내려야 '하락'
 MAIN_TOP_N = 3             # 재료 목록 앞 몇 개를 주재료로 볼지
@@ -289,6 +295,23 @@ def names_for(ingredient: str) -> list[str]:
     return sorted(_NAMES_BY_INGREDIENT.get(ingredient, {ingredient}), key=len, reverse=True)
 
 
+# 한 글자 재료가 제목 단어 첫머리에 와도 재료가 아닌 말.
+_TITLE_FALSE_STARTS = {'무침', '무조건', '무한', '무료', '무지개', '굴림'}
+
+
+def _in_title(name: str, title_n: str, title_words: list[str]) -> bool:
+    """재료 이름이 제목에 '요리 이름의 일부'로 들어갔나.
+
+    두 글자 이상은 그냥 들어 있으면 된다(애호박전 · 대패삼겹살볶음).
+    한 글자(무·굴·파)는 **제목 단어의 첫머리**일 때만 — '굴국밥'·'무생채'는 맞고,
+    '단무지'·'콩나물무침'은 아니다.
+    """
+    if len(name) >= 2:
+        return name in title_n
+    return any(w.startswith(name) and not any(w.startswith(x) for x in _TITLE_FALSE_STARTS)
+               for w in title_words)
+
+
 def main_ingredient_drops(title: str, tokens: list[str], drops: list[dict]) -> list[dict]:
     """이 레시피의 **주재료** 중 내린 것.
 
@@ -299,17 +322,22 @@ def main_ingredient_drops(title: str, tokens: list[str], drops: list[dict]) -> l
     head = [_norm(t) for t in tokens[:MAIN_TOP_N]]
     all_tokens = {_norm(t) for t in tokens}
     title_n = _norm(title)
+    title_words = [w for w in re.split(r'[^0-9A-Za-z가-힣]+', title or '') if w]
     hits = []
     for d in drops:
         names = [_norm(n) for n in names_for(d['name'])]
         in_recipe = any(n in all_tokens for n in names)
         if not in_recipe:
             continue
-        in_head = any(n in head for n in names)
-        in_title = any(len(n) >= 2 and n in title_n for n in names)
+        in_title = any(_in_title(n, title_n, title_words) for n in names)
+        aromatic = any(n in AROMATICS for n in names_for(d['name'])) or d['name'] in AROMATICS
+        in_head = not aromatic and any(n in head for n in names)
         if in_head or in_title:
-            hits.append({'name': d['name'], 'pct': d['pct']})
-    hits.sort(key=lambda h: -h['pct'])
+            hits.append({'name': d['name'], 'pct': d['pct'], '_title': in_title})
+    # 제목에 든 재료가 먼저다 — 굴국밥의 배지는 '무'가 아니라 '굴'이어야 한다. 그다음 많이 내린 순.
+    hits.sort(key=lambda h: (not h['_title'], -h['pct']))
+    for h in hits:
+        h.pop('_title')
     return hits
 
 

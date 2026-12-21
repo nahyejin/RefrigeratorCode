@@ -451,6 +451,10 @@ def get_premium_recipes():
     })
 
 
+_CHEAP_CACHE = {}
+_CHEAP_CACHE_TTL = 600
+
+
 @app.route('/api/recipes/cheap')
 def get_cheap_recipes():
     """「싸게 해 먹기」 — 이번 주 시세가 내린 재료가 **주재료**인 레시피.
@@ -474,7 +478,10 @@ def get_cheap_recipes():
     import market_prices as market
     import premium_ingredients as premium
 
-    size = int(request.args.get('size', 20))
+    try:
+        size = int(request.args.get('size', 20))
+    except (TypeError, ValueError):
+        size = 20
     size = max(1, min(size, 60))
     period_type = request.args.get('period_type', 'month')
     start_date = request.args.get('start_date')
@@ -500,35 +507,62 @@ def get_cheap_recipes():
     try:
         as_of, drops = market.latest_drops(cursor)
         targets = [d for d in drops if not only or d['name'] == only]
-        candidates = []
-        if targets:
-            names = sorted({n for d in targets for n in market.names_for(d['name'])})
-            like_sql = " OR ".join(["used_ingredients LIKE %s"] * len(names))
-            cursor.execute(
-                f"""
-                SELECT * FROM recipes
-                {where_clause}
-                AND ({like_sql})
-                ORDER BY {popularity} DESC
-                LIMIT %s
-                """, params + ["%" + n + "%" for n in names] + [max(size * 30, 600)]
-            )
-            candidates = cursor.fetchall()
+        # 같은 시세·같은 조건이면 10분 동안 다시 훑지 않는다 — 재료 칩을 누를 때마다
+        # 카탈로그 4만여 건을 다시 거르지 않게. (시세는 하루 한 번 바뀐다)
+        cache_key = (as_of, only, period_type, start_date, end_date)
+        hit = _CHEAP_CACHE.get(cache_key)
+        if hit and time.time() - hit[0] < _CHEAP_CACHE_TTL:
+            scored = hit[1]
+        else:
+            candidates = []
+            if targets:
+                # 이름은 **통째로** 맞춘다. `LIKE '%무%'` 로 거르면 단무지·무염버터·양파('%파%')가
+                # 인기 순 후보 자리를 먼저 차지해 진짜 무 요리가 후보에서 밀려난다(한 글자 재료).
+                names = sorted({n.replace(' ', '') for d in targets for n in market.names_for(d['name'])})
+                marks = ",".join(["%s"] * len(names))
+                limit = max(size * 30, 600)
+                if _ingredient_index_ready(cursor):
+                    cursor.execute(
+                        f"""
+                        SELECT recipes.* FROM recipes
+                        JOIN (SELECT DISTINCT recipe_id FROM recipe_ingredient
+                              WHERE ingredient IN ({marks})) hit_ri ON hit_ri.recipe_id = recipes.id
+                        {where_clause}
+                        ORDER BY {popularity} DESC
+                        LIMIT %s
+                        """, names + params + [limit]
+                    )
+                else:
+                    token_sql = " OR ".join(
+                        ["CONCAT(',', REPLACE(used_ingredients, ' ', ''), ',') LIKE %s"] * len(names))
+                    cursor.execute(
+                        f"""
+                        SELECT * FROM recipes
+                        {where_clause}
+                        AND ({token_sql})
+                        ORDER BY {popularity} DESC
+                        LIMIT %s
+                        """, params + ["%," + n + ",%" for n in names] + [limit]
+                    )
+                candidates = cursor.fetchall()
+
+            scored = []
+            total = max(len(candidates), 1)
+            for index, recipe in enumerate(candidates):
+                tokens = premium.split_tokens(recipe.get('used_ingredients'))
+                hits = market.main_ingredient_drops(recipe.get('title') or '', tokens, targets)
+                if not hits:
+                    continue
+                base = 1 - index / total            # 후보는 이미 인기 순
+                score = (1 - market.PRICE_WEIGHT) * base + market.PRICE_WEIGHT * market.price_score(hits)
+                recipe['price_drops'] = hits
+                scored.append((score, recipe, hits[0]['name']))
+            scored.sort(key=lambda x: -x[0])
+            if len(_CHEAP_CACHE) > 64:
+                _CHEAP_CACHE.clear()
+            _CHEAP_CACHE[cache_key] = (time.time(), scored)
     finally:
         db.close()
-
-    scored = []
-    total = max(len(candidates), 1)
-    for index, recipe in enumerate(candidates):
-        tokens = premium.split_tokens(recipe.get('used_ingredients'))
-        hits = market.main_ingredient_drops(recipe.get('title') or '', tokens, targets)
-        if not hits:
-            continue
-        base = 1 - index / total            # 후보는 이미 인기 순
-        score = (1 - market.PRICE_WEIGHT) * base + market.PRICE_WEIGHT * market.price_score(hits)
-        recipe['price_drops'] = hits
-        scored.append((score, recipe, hits[0]['name']))
-    scored.sort(key=lambda x: -x[0])
 
     PER_NAME = 3
     picked, used, leftover = [], {}, []
