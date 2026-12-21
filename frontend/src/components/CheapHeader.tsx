@@ -7,10 +7,11 @@ import Sheet from './ui/Sheet';
  *
  * 한 화면이 하는 말은 하나다: **"이번 주엔 ○○가 싸요. 그걸로 이런 걸 해 먹어요."**
  *
- *   [재료 칩]    전체 · 무 ▼28% · 애호박 ▼21% …     ← 목록을 좁힌다(구역 칩과 모양을 다르게: 파랑 면)
- *   [시세 카드]  전체  → 한 줄 요약 "이번 주엔 무가 가장 많이 내렸어요 · 1개 2,100원"(누르면 무로 좁힘)
- *               재료  → 금액 + 평년·지난주·이번 주 막대(골라서 들어온 사람에게만 자세히)
- *               맨 아래 "12.18 · KAMIS 전국 평균 소매가 ⓘ" — 숫자 바로 옆에 출처
+ *   전체  → [순위판]  이번 주 싸진 재료 TOP 5(+ 더 보기): 순위 · 재료 · 단위 가격 · ▼%.
+ *                     줄을 누르면 그 재료 요리로 좁힌다. 한눈에 '뭐가 싸졌나'를 본다.
+ *   재료  → [재료 칩]  전체 · 무 ▼28% · …  (다른 재료로 바로 옮기기 / '전체'로 순위판 복귀)
+ *           [시세 카드] 금액 + 평년·지난주·이번 주 막대(골라서 들어온 사람에게만 자세히)
+ *   둘 다 맨 아래 "12.18 · KAMIS 전국 평균 소매가 ⓘ" — 숫자 바로 옆에 출처
  *   [목록 제목]  싸진 재료로 만드는 요리 5 / 애호박 요리 1
  *
  * 다듬은 기록(v1 → v3):
@@ -19,6 +20,8 @@ import Sheet from './ui/Sheet';
  *       어느 줄이 큰 갈래인지 안 보였다. 기간 드롭다운 자리의 기준일은 숫자와 멀었다.
  * - v3: 전체일 땐 카드를 한 줄로 접고, 재료를 골랐을 때만 막대를 편다. 재료 칩은 파랑 면.
  *       기준일·출처는 카드 안으로. 건수는 목록 제목에 붙인다.
+ * - v5: 전체의 가로 칩 + 1위 요약 → **순위판**. 칩은 4개째부터 화면 밖이라 '이번 주 뭐가 싸졌나'를
+ *       한눈에 못 봤다. 순위판 → 재료 선택 → 칩 + 상세 카드 의 두 단계로 나눈다.
  *
  * 규칙: 퍼센트보다 **금액**을 먼저 쓴다("800원 내렸어요"가 "28%"보다 바로 와닿는다).
  * 하락은 파랑(국내 시세 관례). '최저가'라는 말은 쓰지 않는다 — 시장 시세이지 판매가가 아니다.
@@ -35,6 +38,8 @@ export interface FallingIngredient {
 }
 
 const DOWN = '#2C6BD6';
+/** 순위판에 처음 보이는 줄 수. 서버는 최대 8개까지 준다. */
+const RANK_PREVIEW = 5;
 const DOWN_SOFT = '#EDF3FD';
 const won = (n?: number | null) => (n == null ? '' : `${n.toLocaleString('ko-KR')}원`);
 
@@ -42,13 +47,6 @@ const won = (n?: number | null) => (n == null ? '' : `${n.toLocaleString('ko-KR'
 export const shortDate = (iso: string) => {
   const [, m, d] = iso.slice(0, 10).split('-');
   return `${Number(m)}.${Number(d)}`;
-};
-
-/** 한국어 조사: 받침 있으면 '이', 없으면 '가'. (무가 / 애호박이 / 삼겹살이) */
-const iGa = (word: string) => {
-  const c = word.charCodeAt(word.length - 1);
-  if (c < 0xac00 || c > 0xd7a3) return '이(가)';
-  return (c - 0xac00) % 28 ? '이' : '가';
 };
 
 /** 평년·지난주·이번 주 세 값을 가로 막대로. 가장 비싼 값이 꽉 찬 폭이다. */
@@ -113,8 +111,8 @@ interface CheapHeaderProps {
 
 const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, asOf, count }) => {
   const [infoOpen, setInfoOpen] = React.useState(false);
+  const [expanded, setExpanded] = React.useState(false);
   const picked = falling.find(f => f.name === selected);
-  const top = falling[0];
   if (falling.length === 0) return null;
 
   const sourceLine = (
@@ -133,79 +131,113 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
     </button>
   );
 
-  return (
-    <div style={{ marginTop: 12 }}>
-      <div role="group" aria-label="시세가 내린 재료" style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
-        {[{ name: '', pct: 0 } as FallingIngredient, ...falling].map(f => {
-          const on = selected === f.name;
-          return (
-            <Chip
-              key={f.name || '__all'} size="sm" interactive selected={on} role="button" aria-pressed={on}
-              aria-label={f.name ? `${f.name}, 지난주보다 ${f.pct}% 내림` : '전체'}
-              onClick={() => onSelect(on && f.name ? '' : f.name)}
-              style={{
-                flexShrink: 0, padding: '0 10px', fontSize: 12.5,
-                // 구역 칩(검정 알약)과 층을 나눈다 — 이 줄은 '목록 좁히기'라 한 단계 가벼운 파랑 면.
-                ...(on ? { background: DOWN_SOFT, borderColor: DOWN, color: DOWN, fontWeight: 700 } : {}),
-              }}
-            >
-              {f.name || '전체'}
-              {f.name && (
-                <span aria-hidden style={{ marginLeft: 4, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>
-                  <span style={{ fontSize: 8, marginRight: 1, verticalAlign: 1 }}>▼</span>{f.pct}%
-                </span>
-              )}
-            </Chip>
-          );
-        })}
-      </div>
-
-      {picked ? (
-        <div style={{ marginTop: 10, padding: '13px 16px 6px', borderRadius: 14, background: 'var(--surface-sub)' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--ink-900)' }}>{picked.name}</span>
-            {picked.price_now != null && (
-              <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink-900)', fontVariantNumeric: 'tabular-nums' }}>
-                {picked.unit ? `${picked.unit} ` : ''}{won(picked.price_now)}
-              </span>
-            )}
-          </div>
-          <div style={{ marginTop: 2, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-700)', wordBreak: 'keep-all' }}>
-            <DropSentence f={picked} />
-          </div>
-          <PriceBars f={picked} />
-          {sourceLine}
-        </div>
-      ) : top && (
-        // 전체: 한 줄 요약. 윗부분을 누르면 그 재료로 좁힌다.
-        // (카드 통째를 버튼으로 만들면 안의 ⓘ 버튼과 겹친다 — 누를 곳을 나눈다)
-        <div style={{ marginTop: 10, padding: '0 14px 4px 16px', borderRadius: 14, background: 'var(--surface-sub)' }}>
-          <button
-            type="button"
-            onClick={() => onSelect(top.name)}
-            aria-label={`${top.name} 요리만 보기`}
+  /** 재료를 고른 뒤 다른 재료로 바로 옮겨 가는 칩 줄(파랑 면 — 구역 칩과 층을 나눈다). */
+  const chipRow = (
+    <div role="group" aria-label="시세가 내린 재료" style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
+      {[{ name: '', pct: 0 } as FallingIngredient, ...falling].map(f => {
+        const on = selected === f.name;
+        return (
+          <Chip
+            key={f.name || '__all'} size="sm" interactive selected={on} role="button" aria-pressed={on}
+            aria-label={f.name ? `${f.name}, 지난주보다 ${f.pct}% 내림` : '전체 재료 순위 보기'}
+            onClick={() => onSelect(on && f.name ? '' : f.name)}
             style={{
-              display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '12px 0 0', textAlign: 'left',
-              border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
+              flexShrink: 0, padding: '0 10px', fontSize: 12.5,
+              ...(on ? { background: DOWN_SOFT, borderColor: DOWN, color: DOWN, fontWeight: 700 } : {}),
             }}
           >
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: 'var(--ink-900)', wordBreak: 'keep-all' }}>
-                이번 주엔 <span style={{ color: DOWN }}>{top.name}</span>{iGa(top.name)} 가장 많이 내렸어요
+            {f.name || '전체'}
+            {f.name && (
+              <span aria-hidden style={{ marginLeft: 4, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ fontSize: 8, marginRight: 1, verticalAlign: 1 }}>▼</span>{f.pct}%
               </span>
-              <span style={{ display: 'block', marginTop: 2, fontSize: 12.5, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums', wordBreak: 'keep-all' }}>
-                {top.price_now != null && <>지금 {top.unit ? `${top.unit} ` : ''}{won(top.price_now)}</>}
-                {top.price_now != null && top.price_week_ago != null && top.price_week_ago > top.price_now
-                  ? <> · <b style={{ color: DOWN, fontWeight: 700 }}>지난주보다 {won(top.price_week_ago - top.price_now)} 싸요</b></>
-                  : <> · <b style={{ color: DOWN, fontWeight: 700 }}>{top.pct}% 내림</b></>}
-              </span>
-            </span>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="none" stroke="var(--ink-400)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M6 3.5 10.5 8 6 12.5" />
-            </svg>
-          </button>
+            )}
+          </Chip>
+        );
+      })}
+    </div>
+  );
+
+  const visible = expanded ? falling : falling.slice(0, RANK_PREVIEW);
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      {picked ? (
+        <>
+          {chipRow}
+          <div style={{ marginTop: 10, padding: '13px 16px 6px', borderRadius: 14, background: 'var(--surface-sub)' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--ink-900)' }}>{picked.name}</span>
+              {picked.price_now != null && (
+                <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink-900)', fontVariantNumeric: 'tabular-nums' }}>
+                  {picked.unit ? `${picked.unit} ` : ''}{won(picked.price_now)}
+                </span>
+              )}
+            </div>
+            <div style={{ marginTop: 2, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-700)', wordBreak: 'keep-all' }}>
+              <DropSentence f={picked} />
+            </div>
+            <PriceBars f={picked} />
+            {sourceLine}
+          </div>
+        </>
+      ) : (
+        // 전체: **이번 주 싸진 재료 순위.** 한눈에 "뭐가 싸졌나"를 읽고, 줄을 누르면 그 재료 요리로 좁힌다.
+        // 가로 칩은 4개째부터 화면 밖으로 밀려 '무엇이 싸졌는지'를 한눈에 못 봤다(2026-12-21 피드백).
+        // 모양은 급상승 순위 행과 같은 문법(순위 · 이름 · 오른쪽 고정 칸 변화)이다.
+        <section aria-label="이번 주 싸진 재료" style={{ padding: '13px 16px 4px', borderRadius: 14, background: 'var(--surface-sub)' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>이번 주 싸진 재료</span>
+            <span style={{ fontSize: 11, color: 'var(--ink-400)' }}>지난주 대비</span>
+          </div>
+          <ol style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+            {visible.map((f, i) => (
+              <li key={f.name} style={{ borderTop: i === 0 ? 0 : '1px solid var(--line-200)' }}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(f.name)}
+                  aria-label={`${i + 1}위 ${f.name}, 지난주보다 ${f.pct}% 내림. ${f.name} 요리 보기`}
+                  style={{
+                    display: 'grid', gridTemplateColumns: '22px 1fr auto', alignItems: 'center', columnGap: 10,
+                    width: '100%', minHeight: 40, padding: '0', textAlign: 'left',
+                    border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  <span style={{
+                    textAlign: 'center', fontSize: 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+                    color: i < 3 ? 'var(--ink-900)' : 'var(--ink-400)',
+                  }}>{i + 1}</span>
+                  <span style={{ minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 6, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink-900)' }}>{f.name}</span>
+                    {f.price_now != null && (
+                      <span style={{ fontSize: 12, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {f.unit ? `${f.unit} ` : ''}{won(f.price_now)}
+                      </span>
+                    )}
+                  </span>
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>
+                    <span aria-hidden style={{ fontSize: 9, marginRight: 2, verticalAlign: 1 }}>▼</span>{f.pct}%
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {falling.length > RANK_PREVIEW && (
+            <button
+              type="button"
+              onClick={() => setExpanded(v => !v)}
+              aria-expanded={expanded}
+              style={{
+                display: 'block', width: '100%', height: 36, borderRadius: 0, borderTop: '1px solid var(--line-200)',
+                borderLeft: 0, borderRight: 0, borderBottom: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)',
+              }}
+            >
+              {expanded ? '접기' : `${falling.length - RANK_PREVIEW}개 더 보기`}
+            </button>
+          )}
           {sourceLine}
-        </div>
+        </section>
       )}
 
       {count > 0 && (
