@@ -15432,3 +15432,10 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 프론트: `Signup.tsx`(인증 필수 — 안 하면 「이메일 인증을 완료해 주세요.」, 8자 문구·안내·초록 체크 기준), `ResetPassword.tsx`, `MyPage.tsx` 8자로.
 - **주의(운영 확인 필요):** 이 변경은 운영 서버가 인증 메일을 실제로 보낼 수 있다는 전제다. 이 PC 의 `backend/.env` 에 SMTP 3값은 있으나 Railway 쪽은 확인 못 함. SMTP 가 비어 있으면 서버는 코드를 로그에만 찍고 「발송됨」을 돌려줘서(`send_verification_email`) 메일이 안 오고, Railway 일부 요금제는 외부 SMTP 포트를 막는다. → 배포 후 비밀번호 찾기로 본인 메일에 코드가 오는지 한 번 확인할 것. 안 오면 Railway 변수 `REQUIRE_EMAIL_VERIFICATION=false` 로 임시 해제.
 - 확인: python 문법, tsc, 375px 미리보기(가짜 서버) — 7자 입력 시 빨간 안내, 인증 안 하고 가입 → 「이메일 인증을 완료해 주세요.」, 인증 뒤 가입 요청 본문에 `code` 포함. **Railway 배포 + 앱 배포(웹) 필요**
+
+## 2026-12-21 「싸게 해 먹기」 합침 — 다른 세션 작업을 main 에 병합
+- 다른 세션(`claude/cheap-ingredients` 브랜치)에서 작업하던 「요즘인기 안의 싸게 해 먹기」 기능을 main 에 합침(충돌 없음). 보안 2차 작업과 겹치는 파일(`backend/app.py`)이 있었으나 서로 다른 자리라 자동으로 합쳐짐.
+- 기능 요약: 매일 배치(`scripts/fetch_market_prices.py`)가 KAMIS(aT 농산물유통정보) 공개 API 에서 받아 온 일별 소매가격을 `market_prices` 표에 쌓고, 전주 대비 10% 이상 내리고 평년보다 비싸지 않은 재료를 추려 그 재료가 **주재료**로 들어간 레시피를 추천(`GET /api/recipes/cheap`). 점수 = 0.7×인기 + 0.3×하락폭. 요즘인기 화면에 구역 추가 + 전용 전체 화면(이번 주 싸진 재료 순위판) + 재료 칩으로 필터. 없는 재료는 「사러 가기」(쿠팡) → 돌아오면 「사셨나요?」 → 내 냉장고에 담기, 있는 재료는 「냉장고에 있어요」. QA 로 한 글자 재료 후보 누락(무↔단무지 등)·향신 채소 처리·배지 순서·좁은 화면·실패 화면을 손봄.
+- 새 파일: `backend/market_prices.py`(KAMIS 품목↔쿡매치 재료 이름 매핑·점수 계산), `scripts/fetch_market_prices.py`(배치, `KAMIS_CERT_KEY`/`KAMIS_CERT_ID` 필요 — 무료 발급), `frontend/src/components/CheapHeader.tsx`, `frontend/src/utils/usePurchaseConfirm.tsx`. `run_daily_chain.bat` 에 시세 배치 단계 추가.
+- 병합 후 확인: python 문법(새 파일 포함), tsc, 375px/1024px 미리보기로 「싸게 해 먹기」 탭 진입 시 에러 없이 로딩 상태로 전환(지금 배포된 서버엔 아직 이 기능이 없어 실제 목록은 배포 후에 뜸).
+- **Railway 배포(새 표 `market_prices` 생성·배치 추가) + `backend/.env` 에 `KAMIS_CERT_KEY`/`KAMIS_CERT_ID` 필요 — 사용자가 KAMIS 에서 무료 발급해 넣어야 시세가 쌓임**. 웹 변경 포함이라 앱 배포(웹)도 필요.
