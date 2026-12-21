@@ -1,6 +1,10 @@
 import React from 'react';
 import Chip from './ui/Chip';
 import Sheet from './ui/Sheet';
+import { resolveCoupangUrl } from '../utils/coupangLink';
+import { preloadCoupangAds } from '../utils/recipeUtils';
+import { trackCoupangClick } from '../utils/trackCoupangClick';
+import { track } from '../utils/track';
 
 /**
  * 「싸게 해 먹기」 머리 — 요즘인기 › 싸게 해 먹기 구역 맨 위(2026-12-21).
@@ -35,6 +39,8 @@ export interface FallingIngredient {
   price_now?: number | null;
   price_week_ago?: number | null;
   price_normal?: number | null;
+  /** 냉장고에 있나를 볼 이름들(서버 `names_for`). 없으면 이름 하나로만 본다. */
+  aliases?: string[];
 }
 
 const DOWN = '#2C6BD6';
@@ -42,6 +48,16 @@ const DOWN = '#2C6BD6';
 const RANK_PREVIEW = 5;
 const DOWN_SOFT = '#EDF3FD';
 const won = (n?: number | null) => (n == null ? '' : `${n.toLocaleString('ko-KR')}원`);
+
+const LEAF = 'var(--brand-leaf, #1E9252)';
+const norm = (s: string) => (s || '').replace(/\s+/g, '').toLowerCase();
+
+/** 한국어 조사: 받침 있으면 '이', 없으면 '가'. (무가 / 애호박이) */
+const iGa = (word: string) => {
+  const c = word.charCodeAt(word.length - 1);
+  if (c < 0xac00 || c > 0xd7a3) return '이(가)';
+  return (c - 0xac00) % 28 ? '이' : '가';
+};
 
 /** '12.18' — 연도는 뺀다(이번 주 이야기라 헷갈릴 일이 없다). */
 export const shortDate = (iso: string) => {
@@ -107,10 +123,25 @@ interface CheapHeaderProps {
   asOf: string;
   /** 아래 목록 건수 — 목록 제목에 붙인다. 0 이면 제목을 그리지 않는다(빈 화면 문구가 대신 말한다). */
   count: number;
+  /** 내 냉장고 재료 이름. 있는 재료엔 '사러 가기' 대신 '냉장고에 있어요'. */
+  myIngredients?: string[];
 }
 
-const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, asOf, count }) => {
+const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, asOf, count, myIngredients = [] }) => {
   const [infoOpen, setInfoOpen] = React.useState(false);
+  /**
+   * 쿠팡 파트너스 링크 표(coupang_ads.csv)를 다 읽은 뒤에만 '사러 가기'를 그린다.
+   * 먼저 그리면 그 순간 링크는 파트너스가 아니라 그냥 쿠팡 검색이라 수수료가 안 붙는다(CoupangAdCard 와 같은 이유).
+   */
+  const [adsReady, setAdsReady] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    preloadCoupangAds().then(() => { if (alive) setAdsReady(true); }).catch(() => { if (alive) setAdsReady(true); });
+    return () => { alive = false; };
+  }, []);
+  const mine = React.useMemo(() => new Set(myIngredients.map(norm)), [myIngredients]);
+  /** 이름이 **통째로** 같아야 있음으로 본다(`무말랭이`가 있다고 `무`가 있는 게 아니다). */
+  const owns = (f: FallingIngredient) => (f.aliases?.length ? f.aliases : [f.name]).some(n => mine.has(norm(n)));
   const [expanded, setExpanded] = React.useState(false);
   const picked = falling.find(f => f.name === selected);
   if (falling.length === 0) return null;
@@ -178,6 +209,44 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
               <DropSentence f={picked} />
             </div>
             <PriceBars f={picked} />
+            {owns(picked) ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 12, fontSize: 12.5, fontWeight: 600, color: LEAF }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4.4 12.6l5.2 5.2 10-11.6" />
+                </svg>
+                냉장고에 {picked.name}{iGa(picked.name)} 있어요
+              </div>
+            ) : adsReady && (() => {
+              const url = resolveCoupangUrl(picked.name);
+              if (!url) return null;
+              return (
+                <>
+                  {/* 문구에 시세 금액을 넣지 않는다 — '2,100원에 사기'처럼 읽히면 쿠팡 판매가와 달라 거짓이 된다. */}
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    onClick={() => {
+                      trackCoupangClick({ source: 'cheap', ingredient: picked.name });
+                      track('coupang_click', picked.name);
+                    }}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+                      height: 42, marginTop: 12, borderRadius: 10, background: 'var(--brand)',
+                      color: '#1A1A1E', fontSize: 14, fontWeight: 700, textDecoration: 'none',
+                    }}
+                  >
+                    {picked.name} 사러 가기
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M6 3.5 10.5 8 6 12.5" />
+                    </svg>
+                  </a>
+                  <div style={{ marginTop: 6, fontSize: 10.5, lineHeight: 1.45, color: 'var(--ink-400)', textAlign: 'center', wordBreak: 'keep-all' }}>
+                    쿠팡으로 이동해요 · 쿠팡 파트너스 활동으로 수수료를 받을 수 있어요
+                  </div>
+                </>
+              );
+            })()}
             {sourceLine}
           </div>
         </>
@@ -196,7 +265,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                 <button
                   type="button"
                   onClick={() => onSelect(f.name)}
-                  aria-label={`${i + 1}위 ${f.name}, 지난주보다 ${f.pct}% 내림. ${f.name} 요리 보기`}
+                  aria-label={`${i + 1}위 ${f.name}, 지난주보다 ${f.pct}% 내림${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
                   style={{
                     display: 'grid', gridTemplateColumns: '22px 1fr auto', alignItems: 'center', columnGap: 10,
                     width: '100%', minHeight: 40, padding: '0', textAlign: 'left',
@@ -213,6 +282,10 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                       <span style={{ fontSize: 12, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {f.unit ? `${f.unit} ` : ''}{won(f.price_now)}
                       </span>
+                    )}
+                    {/* 냉장고에 있는 재료는 순위판에서 바로 구분된다 — 무엇을 사야 하는지가 한눈에 보인다. */}
+                    {owns(f) && (
+                      <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, color: LEAF }}>있음</span>
                     )}
                   </span>
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>

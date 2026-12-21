@@ -731,6 +731,8 @@ const Popular = () => {
    */
   const [cheapPool, setCheapPool] = useState<any[]>([]);
   const [cheapFalling, setCheapFalling] = useState<FallingIngredient[]>([]);
+  const cheapFallingRef = React.useRef<FallingIngredient[]>([]);
+  cheapFallingRef.current = cheapFalling;
   const [cheapAsOf, setCheapAsOf] = useState<string | null>(null);
   /** 마지막 시세가 일주일 넘게 묵었다(배치 PC 가 꺼져 있었다). '이번 주'라고 말하지 않는다. */
   const [cheapStale, setCheapStale] = useState(false);
@@ -1238,12 +1240,19 @@ const Popular = () => {
       let params = `period_type=all&size=40`;
       if (cheapIngredient) params += `&ingredient=${encodeURIComponent(cheapIngredient)}`;
       try {
-        const res = await axios.get(`${apiUrl}/api/recipes/cheap?${params}`);
+        // 재료를 고른 채로 **되살아난** 화면(뒤로 오기)은 재료 순위를 한 번도 안 받았다 — 그대로 두면
+        // 칩 줄이 통째로 사라져 '전체'로 돌아갈 길이 없다. 그때만 전체 순위를 같이 받는다.
+        const needFalling = !!cheapIngredient && cheapFallingRef.current.length === 0;
+        const [res, all] = await Promise.all([
+          axios.get(`${apiUrl}/api/recipes/cheap?${params}`),
+          needFalling ? axios.get(`${apiUrl}/api/recipes/cheap?period_type=all&size=1`).catch(() => null) : Promise.resolve(null),
+        ]);
         if (cancelled) return;
         const list = Array.isArray(res.data?.recipes) ? res.data.recipes : [];
         setCheapPool(filterRecipesWithValidThumbnails(list));
         // 재료 칩은 '전체'로 받을 때만 바꾼다 — 하나를 고른 뒤에도 다른 칩으로 옮겨 갈 수 있어야 한다.
-        if (!cheapIngredient) setCheapFalling(Array.isArray(res.data?.falling) ? res.data.falling : []);
+        const fallingSrc = !cheapIngredient ? res.data : all?.data;
+        if (fallingSrc) setCheapFalling(Array.isArray(fallingSrc.falling) ? fallingSrc.falling : []);
         setCheapAsOf(res.data?.as_of || null);
         setCheapStale(!!res.data?.stale);
       } catch (err) {
@@ -1779,6 +1788,7 @@ const Popular = () => {
             onSelect={setCheapIngredient}
             asOf={cheapAsOf}
             count={viewRecipes.length}
+            myIngredients={myIngredients}
           />
         )}
         {view === 'cheap' && cheapLoading && cheapPool.length === 0 && (

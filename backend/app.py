@@ -543,6 +543,8 @@ def get_cheap_recipes():
     # 레시피가 하나도 안 걸린 재료는 칩에서 뺀다 — 눌러도 빈 화면이면 안 된다.
     with_recipes = {h['name'] for _, r, _ in scored for h in r['price_drops']}
     falling = [d for d in drops if d['name'] in with_recipes or only == d['name']]
+    # 화면이 '냉장고에 이미 있나'를 볼 이름들(목살 = 목살·목심, 닭고기 = 닭·닭다리살 …).
+    falling = [{**d, 'aliases': market.names_for(d['name'])} for d in falling]
 
     return jsonify({
         'recipes': picked,
@@ -7561,7 +7563,9 @@ def track_coupang_click():
     try:
         data = request.get_json(silent=True) or {}
         source = (data.get('source') or '')[:20]
-        if source not in ('pill', 'card_cta'):
+        # feed_card(목록 사이 광고 카드)는 화면이 보내고 있었는데 여기서 빠져 있어 조용히 버려졌다.
+        # cheap = 「싸게 해 먹기」 시세 카드의 '사러 가기'(2026-12-21).
+        if source not in ('pill', 'card_cta', 'feed_card', 'cheap'):
             return jsonify({'ok': True}), 200
 
         ensure_coupang_click_table()
