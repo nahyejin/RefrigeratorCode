@@ -204,8 +204,8 @@ const Signup: React.FC = () => {
     if (!password || !password.trim()) {
       newFieldErrors.password = '비밀번호를 입력해주세요.';
       hasError = true;
-    } else if (password.length < 4) {
-      newFieldErrors.password = '비밀번호는 최소 4자 이상이어야 합니다.';
+    } else if (password.length < 8) {
+      newFieldErrors.password = '비밀번호는 8자 이상이어야 해요.';
       hasError = true;
     }
 
@@ -230,12 +230,11 @@ const Signup: React.FC = () => {
       return;
     }
 
-    // 이메일 인증 확인 (선택사항 - 개발 환경에서는 생략 가능)
-    // 운영 환경에서는 이메일 인증을 필수로 할 수 있습니다
-    // if (!emailVerified) {
-    //   setError('이메일 인증을 완료해주세요.');
-    //   return;
-    // }
+    // 이메일 인증 필수(2026-12-21) — 서버도 가입 때 코드를 다시 확인한다.
+    if (!emailVerified) {
+      setError('이메일 인증을 완료해 주세요.');
+      return;
+    }
 
     setError('');
     setLoading(true);
@@ -418,7 +417,7 @@ const Signup: React.FC = () => {
           <div className="w-full">
             <NeangteolInput 
               type="password" 
-              placeholder="비밀번호 입력 * (최소 4자 이상)" 
+              placeholder="비밀번호 입력 * (8자 이상)" 
               value={password}
               onChange={(e) => {
                 const value = e.target.value;
@@ -426,8 +425,8 @@ const Signup: React.FC = () => {
                 if (fieldErrors.password) {
                   setFieldErrors({ ...fieldErrors, password: undefined });
                 }
-                if (value.length > 0 && value.length < 4) {
-                  setPasswordError('비밀번호는 최소 4자 이상이어야 합니다.');
+                if (value.length > 0 && value.length < 8) {
+                  setPasswordError('비밀번호는 8자 이상이어야 해요.');
                 } else {
                   setPasswordError('');
                 }
@@ -445,7 +444,7 @@ const Signup: React.FC = () => {
                 {passwordError}
               </div>
             )}
-            {password.length >= 4 && !passwordError && !fieldErrors.password && (
+            {password.length >= 8 && !passwordError && !fieldErrors.password && (
               <div className="text-[13px] text-green-600 mt-1 px-2">
                 ✓ 사용 가능한 비밀번호입니다.
               </div>

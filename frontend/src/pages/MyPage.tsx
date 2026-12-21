@@ -977,8 +977,8 @@ const MyPage: React.FC = () => {
     const newError: ErrorState = { password: '', phone: '' };
     
     // 비밀번호가 입력된 경우에만 검증
-    if (edit.password && edit.password !== '●●●●●●●' && edit.password.length < 4) {
-      newError.password = '비밀번호는 최소 4자 이상이어야 합니다.';
+    if (edit.password && edit.password !== '●●●●●●●' && edit.password.length < 8) {
+      newError.password = '비밀번호는 8자 이상이어야 해요.';
       valid = false;
     }
     

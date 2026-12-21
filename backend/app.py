@@ -2020,8 +2020,8 @@ def signup():
             return jsonify({'error': '올바른 이메일 형식이 아닙니다.'}), 400
         
         # 비밀번호 길이 검사
-        if len(password) < 4:
-            return jsonify({'error': '비밀번호는 최소 4자 이상이어야 합니다.'}), 400
+        if len(password) < PASSWORD_MIN_LEN:
+            return jsonify({'error': f'비밀번호는 {PASSWORD_MIN_LEN}자 이상이어야 해요.'}), 400
         
         # 남용 방지(2026-12-21): 가짜 이메일로 계정을 대량으로 만들어 가입 크레딧을 긁어 가는 자동 가입을 막는다.
         # IP 별(공유 와이파이를 생각해 넉넉히) + 서버 전체(평소 가입은 하루 몇 건이라 닿지 않는 값).
@@ -2031,8 +2031,8 @@ def signup():
         _rl_add(_sg_ip, 3600)
         _rl_add('signup:all', 3600)
 
-        # 이메일 인증 확인 (켜져 있으면 필수)
-        require_email_verification = os.getenv('REQUIRE_EMAIL_VERIFICATION', 'false').lower() == 'true'
+        # 이메일 인증 확인 — 기본은 필수(2026-12-21). 메일이 안 가는 등 급할 때만 Railway 변수 REQUIRE_EMAIL_VERIFICATION=false 로 끈다.
+        require_email_verification = os.getenv('REQUIRE_EMAIL_VERIFICATION', 'true').lower() != 'false'
         if require_email_verification:
             # 화면에서 인증한 코드를 가입 요청에 같이 보낸다. 서버는 그 코드가 맞는지 다시 계산해 본다.
             if not str(data.get('code') or '').strip():
@@ -2190,7 +2190,7 @@ def login():
             password_hash = user['password']
             
             # 디버깅 로그
-            print(f"[로그인 시도] 이메일: {email}, 비밀번호 해시 존재: {bool(password_hash)}, 해시 길이: {len(str(password_hash)) if password_hash else 0}, 해시 값: {str(password_hash)[:20] if password_hash else 'None'}...")
+            print(f"[로그인 시도] 이메일: {email}, 비밀번호 해시 존재: {bool(password_hash)}")
             
             # 비밀번호 확인
             if not password_hash:
@@ -2282,6 +2282,7 @@ def _rl_clear(key):
         _rl_hits.pop(key, None)
 
 
+PASSWORD_MIN_LEN = 8      # 새 비밀번호(가입·재설정·변경)의 최소 길이. 이미 가입한 사람의 로그인은 길이를 보지 않는다(2026-12-21)
 CODE_MAX_TRIES = 5        # 같은 이메일로 30분 안에 5번 틀리면(워커별) 맞는 코드도 잠시 받지 않는다
 CODE_FAIL_WINDOW = 1800
 CODE_IP_FAIL_LIMIT = 30   # 같은 IP 에서 30분 안에 30번 틀려도 막는다
@@ -2942,8 +2943,8 @@ def update_profile():
             
             # 비밀번호 업데이트 (일반 로그인 사용자만, 비밀번호가 제공된 경우만)
             if provider == 'local' and password:
-                if len(password) < 4:
-                    return jsonify({'error': '비밀번호는 최소 4자 이상이어야 합니다.'}), 400
+                if len(password) < PASSWORD_MIN_LEN:
+                    return jsonify({'error': f'비밀번호는 {PASSWORD_MIN_LEN}자 이상이어야 해요.'}), 400
                 from werkzeug.security import generate_password_hash
                 password_hash = generate_password_hash(password)
                 update_fields.append("password = %s")
@@ -2990,8 +2991,8 @@ def reset_password():
             return jsonify({'error': '이메일, 인증 코드, 새 비밀번호를 모두 입력해주세요.'}), 400
         
         # 비밀번호 길이 검사
-        if len(new_password) < 4:
-            return jsonify({'error': '비밀번호는 최소 4자 이상이어야 합니다.'}), 400
+        if len(new_password) < PASSWORD_MIN_LEN:
+            return jsonify({'error': f'비밀번호는 {PASSWORD_MIN_LEN}자 이상이어야 해요.'}), 400
         
         # 코드 확인 — 맞는 코드를 아는 것이 곧 이메일 인증이다(저장된 인증 표시를 따로 보지 않는다).
         _ok, _err = _code_check(email, code)
