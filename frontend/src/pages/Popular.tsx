@@ -10,6 +10,7 @@ import Chip from '../components/ui/Chip';
 import MenuSelect from '../components/ui/MenuSelect';
 import RecipeRow from '../components/RecipeRow';
 import CheapHeader, { FallingIngredient } from '../components/CheapHeader';
+import { usePurchaseConfirm } from '../utils/usePurchaseConfirm';
 import LoadingIndicator from '../components/LoadingIndicator';
 import Toast from '../components/Toast';
 import BottomNavBar from '../components/BottomNavBar';
@@ -731,6 +732,8 @@ const Popular = () => {
    */
   const [cheapPool, setCheapPool] = useState<any[]>([]);
   const [cheapFalling, setCheapFalling] = useState<FallingIngredient[]>([]);
+  /** 「싸게 해 먹기」 사러 가기 → 돌아오면 '사셨나요?' → 내 냉장고에 담기. 담으면 이 화면이 다시 그려져 '냉장고에 있어요'로 바뀐다. */
+  const cheapPurchase = usePurchaseConfirm({ source: 'cheap' });
   const cheapFallingRef = React.useRef<FallingIngredient[]>([]);
   cheapFallingRef.current = cheapFalling;
   const [cheapAsOf, setCheapAsOf] = useState<string | null>(null);
@@ -1789,6 +1792,7 @@ const Popular = () => {
             asOf={cheapAsOf}
             count={viewRecipes.length}
             myIngredients={myIngredients}
+            onBuyClick={cheapPurchase.markPending}
           />
         )}
         {view === 'cheap' && cheapLoading && cheapPool.length === 0 && (
@@ -2004,6 +2008,8 @@ const Popular = () => {
       
       {/* 완료 직후 — 쓴 재료를 냉장고에서 뺄지 묻는다. */}
 
+      {/* 「싸게 해 먹기」 사러 가기에서 돌아왔을 때 — 사셨나요? → 내 냉장고에 담기 */}
+      {cheapPurchase.ui}
       <BottomNavBar activeTab="popularity" />
     </>
   );

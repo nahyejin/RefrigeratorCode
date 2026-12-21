@@ -125,9 +125,11 @@ interface CheapHeaderProps {
   count: number;
   /** 내 냉장고 재료 이름. 있는 재료엔 '사러 가기' 대신 '냉장고에 있어요'. */
   myIngredients?: string[];
+  /** '사러 가기'를 누른 순간 — 돌아오면 '사셨나요? → 냉장고에 담기'를 묻는다(utils/usePurchaseConfirm). */
+  onBuyClick?: (name: string) => void;
 }
 
-const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, asOf, count, myIngredients = [] }) => {
+const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, asOf, count, myIngredients = [], onBuyClick }) => {
   const [infoOpen, setInfoOpen] = React.useState(false);
   /**
    * 쿠팡 파트너스 링크 표(coupang_ads.csv)를 다 읽은 뒤에만 '사러 가기'를 그린다.
@@ -229,6 +231,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     onClick={() => {
                       trackCoupangClick({ source: 'cheap', ingredient: picked.name });
                       track('coupang_click', picked.name);
+                      onBuyClick?.(picked.name);
                     }}
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
