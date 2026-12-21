@@ -52,6 +52,9 @@ print(f"[환경변수 로드 확인] RAILWAY_ENVIRONMENT: {os.getenv('RAILWAY_EN
 
 app = Flask(__name__)
 app.secret_key = os.getenv('SECRET_KEY', secrets.token_hex(32))
+# 요청 본문 상한(2026-12-21 보안 2차) — 이보다 큰 본문은 읽지 않고 413 으로 끊는다.
+# 가장 큰 정상 요청은 사진 인식(사진 5장 합 16MB)이라 그 위로 넉넉히 잡았다.
+app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024
 
 # 재료 매칭률 계산에서 조미료는 낮은 가중치, 나머지 식재료는 높은 가중치를 준다.
 # chat_service.py의 _load_seasoning_set() / frontend/src/utils/recipeUtils.ts의
@@ -2020,18 +2023,23 @@ def signup():
         if len(password) < 4:
             return jsonify({'error': '비밀번호는 최소 4자 이상이어야 합니다.'}), 400
         
-        # 이메일 인증 확인 (운영 환경에서만 필수, 개발 환경에서는 선택)
+        # 남용 방지(2026-12-21): 가짜 이메일로 계정을 대량으로 만들어 가입 크레딧을 긁어 가는 자동 가입을 막는다.
+        # IP 별(공유 와이파이를 생각해 넉넉히) + 서버 전체(평소 가입은 하루 몇 건이라 닿지 않는 값).
+        _sg_ip = f'signup:ip:{_client_ip()}'
+        if _rl_over(_sg_ip, SIGNUP_IP_LIMIT, 3600) or _rl_over('signup:all', SIGNUP_ALL_LIMIT, 3600):
+            return jsonify({'error': '가입 요청이 몰렸어요. 잠시 뒤에 다시 시도해 주세요.'}), 429
+        _rl_add(_sg_ip, 3600)
+        _rl_add('signup:all', 3600)
+
+        # 이메일 인증 확인 (켜져 있으면 필수)
         require_email_verification = os.getenv('REQUIRE_EMAIL_VERIFICATION', 'false').lower() == 'true'
         if require_email_verification:
-            if email not in email_verification_codes:
+            # 화면에서 인증한 코드를 가입 요청에 같이 보낸다. 서버는 그 코드가 맞는지 다시 계산해 본다.
+            if not str(data.get('code') or '').strip():
                 return jsonify({'error': '이메일 인증이 필요합니다.'}), 400
-            
-            verification_data = email_verification_codes[email]
-            if not verification_data.get('verified', False):
-                return jsonify({'error': '이메일 인증이 완료되지 않았습니다.'}), 400
-            
-            # 인증 완료 후 코드 삭제
-            del email_verification_codes[email]
+            _ok, _err = _code_check(email, data.get('code'))
+            if not _ok:
+                return _err
         
         ensure_users_table()
         db = get_db()
@@ -2225,8 +2233,9 @@ def login():
 # 이메일 중복 체크 및 인증
 # =====================
 
-# 인증 코드 저장소 (실제 운영에서는 Redis 등을 사용하는 것이 좋습니다)
-email_verification_codes = {}
+# 인증 코드는 서버 메모리에 저장하지 않는다 — 워커(-w 2)마다 메모리가 따로라 보낸 쪽과 확인하는 쪽이 다르면
+# 「코드가 없다」가 났다(비밀번호 찾기가 반쯤 실패). 이메일·시각으로 계산해 어느 워커든 같은 코드를 낸다(email_codes.py).
+import email_codes
 
 # ── 시도 횟수 제한(2026-12-19 보안 점검) ──────────────────────────────────────────
 # 로그인·인증코드·이메일 찾기에 횟수 제한이 없어서, 비밀번호나 6자리 코드를 기계로 계속 넣어 볼 수 있었다.
@@ -2273,21 +2282,37 @@ def _rl_clear(key):
         _rl_hits.pop(key, None)
 
 
-CODE_MAX_TRIES = 5        # 인증코드는 틀리면 5번까지, 넘으면 그 코드는 버리고 다시 받게 한다
+CODE_MAX_TRIES = 5        # 같은 이메일로 30분 안에 5번 틀리면(워커별) 맞는 코드도 잠시 받지 않는다
+CODE_FAIL_WINDOW = 1800
+CODE_IP_FAIL_LIMIT = 30   # 같은 IP 에서 30분 안에 30번 틀려도 막는다
+SIGNUP_IP_LIMIT = 10      # 같은 IP 에서 한 시간에 가입 시도 10번까지
+SIGNUP_ALL_LIMIT = 40     # 서버 전체(한 워커 기준)로 한 시간에 40번까지 — 평소 가입은 하루 몇 건
+CHECK_IP_LIMIT = 120      # 이메일·닉네임 중복 확인은 한 시간에 같은 IP 120번까지(가입 여부 긁어 가기 방지)
 LOGIN_FAIL_LIMIT = 10     # 같은 이메일로 15분 안에 10번 틀리면 잠시 막는다
 LOGIN_IP_FAIL_LIMIT = 40  # 같은 IP 에서 15분 안에 40번 틀려도 막는다
 LOGIN_WINDOW = 900
 
 
-def _code_mismatch(email):
-    """인증코드를 틀렸을 때: 횟수를 세고, 넘으면 코드를 버린다. 돌려줄 (응답, 상태코드)."""
-    data = email_verification_codes.get(email)
-    if data is not None:
-        data['tries'] = data.get('tries', 0) + 1
-        if data['tries'] >= CODE_MAX_TRIES:
-            email_verification_codes.pop(email, None)
-            return jsonify({'error': '인증 코드를 너무 많이 틀렸어요. 코드를 다시 받아 주세요.'}), 400
-    return jsonify({'error': '인증 코드가 올바르지 않습니다.'}), 400
+def _code_secret():
+    """인증코드를 만드는 비밀값 — 로그인 토큰과 같은 서버 키(없으면 이 프로세스의 임시 키)."""
+    return os.getenv('JWT_SECRET_KEY') or os.getenv('SECRET_KEY') or app.secret_key
+
+
+def _code_check(email, code):
+    """인증코드가 맞는지 본다. 돌려줄 (맞음?, 틀렸을 때의 (응답, 상태코드)).
+
+    코드를 저장해 두지 않으므로 예전처럼 「5번 틀리면 코드를 버린다」를 못 한다. 대신 **틀린 횟수**를 세어
+    같은 이메일로 30분에 5번(워커 2개라 실제론 최대 10번)을 넘으면 맞는 코드도 잠시 받지 않는다.
+    """
+    _ek, _ik = f'codefail:e:{email.lower()}', f'codefail:ip:{_client_ip()}'
+    if _rl_over(_ek, CODE_MAX_TRIES, CODE_FAIL_WINDOW) or _rl_over(_ik, CODE_IP_FAIL_LIMIT, CODE_FAIL_WINDOW):
+        return False, (jsonify({'error': '인증 코드를 너무 많이 틀렸어요. 잠시 뒤에 다시 해 주세요.'}), 429)
+    if email_codes.matches(email, code, _code_secret()):
+        _rl_clear(_ek)
+        return True, None
+    _rl_add(_ek, CODE_FAIL_WINDOW)
+    _rl_add(_ik, CODE_FAIL_WINDOW)
+    return False, (jsonify({'error': '인증 코드가 올바르지 않거나 만료됐어요.'}), 400)
 
 
 def _codes_equal(a, b):
@@ -2404,6 +2429,13 @@ def check_email():
         if '@' not in email:
             return jsonify({'error': '올바른 이메일 형식이 아닙니다.'}), 400
         
+        # 남용 방지(2026-12-21): 가입 여부·닉네임을 기계로 긁어 가는 걸 막는다.
+        _ck = f'check:ip:{_client_ip()}'
+        if _rl_over(_ck, CHECK_IP_LIMIT, 3600):
+            _m = '요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.'
+            return jsonify({'available': False, 'message': _m, 'error': _m}), 429
+        _rl_add(_ck, 3600)
+
         ensure_users_table()
         db = get_db()
         cursor = db.cursor()
@@ -2458,14 +2490,9 @@ def send_verification_code():
         _rl_add(_ik, 3600)
 
         # 인증 코드 생성
-        code = generate_verification_code()
+        code = email_codes.issue(email, _code_secret())
         
-        # 인증 코드 저장 (10분 유효)
-        email_verification_codes[email] = {
-            'code': code,
-            'expires_at': datetime.utcnow() + timedelta(minutes=10),
-            'verified': False
-        }
+        # 저장하지 않는다 — 코드는 이메일·시각으로 계산되고, 확인할 때 다시 계산한다(10~20분 유효).
         
         # 이메일 발송
         print(f"[인증 코드 발송 API] 이메일: {email}, 코드 생성 완료")
@@ -2518,23 +2545,10 @@ def verify_email_code():
         if not email or not code:
             return jsonify({'error': '이메일과 인증 코드를 입력해주세요.'}), 400
         
-        # 인증 코드 확인
-        if email not in email_verification_codes:
-            return jsonify({'error': '인증 코드가 만료되었거나 존재하지 않습니다.'}), 400
-        
-        verification_data = email_verification_codes[email]
-        
-        # 만료 확인
-        if datetime.utcnow() > verification_data['expires_at']:
-            del email_verification_codes[email]
-            return jsonify({'error': '인증 코드가 만료되었습니다.'}), 400
-        
-        # 코드 확인(틀리면 횟수를 세고, 5번 넘으면 코드를 버린다)
-        if not _codes_equal(verification_data['code'], code):
-            return _code_mismatch(email)
-        
-        # 인증 완료 표시
-        email_verification_codes[email]['verified'] = True
+        # 코드 확인 — 저장된 것과 비교하지 않고 계산으로 맞춰 본다(워커가 달라도 된다). 틀린 횟수는 시간당 제한.
+        _ok, _err = _code_check(email, code)
+        if not _ok:
+            return _err
         
         return jsonify({
             'message': '이메일 인증이 완료되었습니다.',
@@ -2559,6 +2573,13 @@ def check_nickname():
         if not nickname:
             return jsonify({'error': '닉네임을 입력해주세요.'}), 400
         
+        # 남용 방지(2026-12-21): 가입 여부·닉네임을 기계로 긁어 가는 걸 막는다.
+        _ck = f'check:ip:{_client_ip()}'
+        if _rl_over(_ck, CHECK_IP_LIMIT, 3600):
+            _m = '요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.'
+            return jsonify({'available': False, 'message': _m, 'error': _m}), 429
+        _rl_add(_ck, 3600)
+
         ensure_users_table()
         db = get_db()
         cursor = db.cursor()
@@ -2972,24 +2993,10 @@ def reset_password():
         if len(new_password) < 4:
             return jsonify({'error': '비밀번호는 최소 4자 이상이어야 합니다.'}), 400
         
-        # 인증 코드 확인
-        if email not in email_verification_codes:
-            return jsonify({'error': '인증 코드가 만료되었거나 존재하지 않습니다.'}), 400
-        
-        verification_data = email_verification_codes[email]
-        
-        # 만료 시간 확인
-        if datetime.utcnow() > verification_data['expires_at']:
-            del email_verification_codes[email]
-            return jsonify({'error': '인증 코드가 만료되었습니다.'}), 400
-        
-        # 인증 코드 확인(틀리면 횟수를 세고, 5번 넘으면 코드를 버린다)
-        if not _codes_equal(verification_data['code'], code):
-            return _code_mismatch(email)
-        
-        # 인증 완료 확인
-        if not verification_data.get('verified', False):
-            return jsonify({'error': '이메일 인증이 완료되지 않았습니다.'}), 400
+        # 코드 확인 — 맞는 코드를 아는 것이 곧 이메일 인증이다(저장된 인증 표시를 따로 보지 않는다).
+        _ok, _err = _code_check(email, code)
+        if not _ok:
+            return _err
         
         ensure_users_table()
         db = get_db()
@@ -3016,8 +3023,7 @@ def reset_password():
             db.commit()
             print(f"[비밀번호 재설정] 비밀번호 업데이트 완료")
             
-            # 인증 코드 삭제
-            del email_verification_codes[email]
+            # (코드를 저장하지 않으므로 지울 것이 없다 — 10~20분 뒤 저절로 못 쓰게 된다)
             
             return jsonify({
                 'message': '비밀번호가 성공적으로 변경되었습니다.'

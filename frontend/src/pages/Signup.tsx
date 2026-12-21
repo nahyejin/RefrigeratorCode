@@ -251,6 +251,8 @@ const Signup: React.FC = () => {
           email: email.trim(),
           password,
           nickname: nickname.trim(),
+          // 서버가 가입 때 인증을 확인하도록 켜 두면 이 코드로 다시 맞춰 본다(켜져 있지 않으면 무시된다).
+          ...(emailVerified ? { code: verificationCode } : {}),
         }),
       });
 

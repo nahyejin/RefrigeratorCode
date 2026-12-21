@@ -25,6 +25,7 @@
 import hashlib
 import os
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
@@ -729,6 +730,44 @@ def status(get_db, user_id=None, device_id=None):
     }
 
 
+# ── 비회원 AI 호출 폭주 막기(2026-12-21 보안 2차) ─────────────────────────────────
+# 비회원 체험은 기기 식별자(`X-Device-Id`, 클라이언트가 정해 보내는 값) 하나당 6크레딧이다.
+# 사람이 앱을 지우고 다시 깔아 또 받는 건 사용자 결정(2026-10-22)으로 막지 않는다. 하지만 **자동 호출이
+# 식별자를 계속 바꿔 가며** 보내면 하루 무료 한도(Gemini 무료 키)를 몇 분에 다 써서 전원이 AI 를 못 쓰게 된다.
+# 그래서 사람이 쓰는 속도보다 훨씬 넉넉한 선에서 「IP 별」과 「서버 전체」로 시간당 호출 수를 막는다.
+# 서버 메모리에 센다(재시작하면 초기화, 워커 2개라 실제 허용치는 최대 2배 — 기본 방어용).
+GUEST_AI_PER_IP_HOUR = int(os.getenv("GUEST_AI_PER_IP_HOUR", "40"))
+GUEST_AI_ALL_HOUR = int(os.getenv("GUEST_AI_ALL_HOUR", "150"))
+_guest_lock = threading.Lock()
+_guest_hits = {}
+
+
+def _guest_flood(ip, now=None):
+    """비회원 AI 호출이 한꺼번에 몰렸으면 True(몰린 경우엔 세지 않는다). 아니면 한 번 센 뒤 False."""
+    now = time.time() if now is None else now
+    keys = (("all", GUEST_AI_ALL_HOUR), (f"ip:{ip}", GUEST_AI_PER_IP_HOUR))
+    with _guest_lock:
+        for key, limit in keys:
+            recent = [t for t in _guest_hits.get(key, ()) if now - t < 3600]
+            _guest_hits[key] = recent
+            if len(recent) >= limit:
+                return True
+        for key, _ in keys:
+            _guest_hits[key].append(now)
+        if len(_guest_hits) > 5000:  # 메모리 보호 — 비어 가는 IP 칸부터 버린다
+            for k in [k for k, v in _guest_hits.items() if k != "all" and (not v or now - v[-1] >= 3600)]:
+                _guest_hits.pop(k, None)
+    return False
+
+
+def _guest_ip():
+    """비회원 호출의 IP. 프록시(Railway) 뒤라 `X-Forwarded-For` 의 첫 값을 쓴다(app.py `_client_ip` 와 같은 규칙)."""
+    from flask import request
+
+    xff = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    return xff or request.remote_addr or "?"
+
+
 def consume(get_db, kind, user_id=None, device_id=None, detail=None):
     """크레딧을 차감한다. 모자라면 `QuotaDenied`.
 
@@ -743,6 +782,13 @@ def consume(get_db, kind, user_id=None, device_id=None, detail=None):
         raise QuotaDenied("daily", st)
     if cost > st["balance"]:
         raise QuotaDenied("balance", st)
+    if user_id is None:
+        try:
+            flooded = _guest_flood(_guest_ip())
+        except Exception:  # noqa: BLE001  (요청 밖에서 불리는 등 — 막지 않고 지나간다)
+            flooded = False
+        if flooded:
+            raise QuotaDenied("daily", st)
 
     db = get_db()
     cursor = db.cursor()
