@@ -42,6 +42,10 @@ function timingLine(clientSec: number, server: unknown): string {
   if (!t || t.total == null) return `전체 ${clientSec.toFixed(1)}초`;
   const parts = [`서버 ${t.total}초`];
   if (t.ai1 != null) parts.push(`AI ${t.ai1}초`);
+  if (t.ddl != null && t.ddl >= 0.5) parts.push(`첫 준비 ${t.ddl}초`);
+  if (t.credit != null) parts.push(`크레딧 ${t.credit}초`);
+  if (t.attach != null) parts.push(`기록 ${t.attach}초`);
+  if (t.db_n != null) parts.push(`DB연결 ${t.db_n}번 ${t.db_s}초`);
   if (t.search != null) parts.push(`검색 ${t.search}초`);
   if (t.ai2 != null) parts.push(`AI 고르기 ${t.ai2}초`);
   return `전체 ${clientSec.toFixed(1)}초 (${parts.join(' · ')})`;

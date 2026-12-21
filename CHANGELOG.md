@@ -15406,3 +15406,10 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - `backend/chat_service.py`: 응답에 `timing`(ai1·search·ai2·total, 초) 추가(요리 찾기 정렬 카드 응답 포함). 동작은 안 바뀜. **Railway 배포 필요**
 - `frontend/src/components/RecipeChatWidget.tsx`: 관리자 계정에만 답 말풍선 밑에 「⏱ 전체 N초 (서버 N초 · AI N초 …)」 한 줄. 전체 − 서버가 크면 서버 밖(대기·네트워크), 서버 안 AI 가 크면 AI 지연. 관리자 확인은 로그인 상태가 바뀌면 다시 함.
 - 확인: python 문법, tsc, 375px 미리보기(가짜 서버 응답)에서 관리자일 때 줄 표시. **앱 배포 필요(웹)**
+
+## 2026-12-21 쿡 AI — 느린 응답: 서버 안에서 AI 말고 17초가 걸림 → 진단을 더 쪼갬
+- 사용자 폰 실측(관리자 줄): 「더 달달하게 만드는 법」 **전체 21.8초 (서버 21.4초 · AI 4.4초)**. 네트워크(0.4초)가 아니라 **서버 안**이고, AI 는 4.4초뿐 → 나머지 약 17초는 AI 를 부르기 전후 서버 일(크레딧 차감·기록).
+- 단서: 크레딧 차감(`usage_quota.consume`)은 DB 연결을 새로 2번(상태 조회 → 기록 넣기) + 토큰 기록 1번, 쿼리 10여 개. 운영에서 DB 한 번 거치는 `/api/usage` 만 해도 1.0~4.9초(DB 없는 `/api/health` 0.4~1.3초). 이 PC↔DB `SELECT 1` 왕복 0.2~0.6초(서버↔DB 는 미측정). 표는 작음(llm_usage 346행·색인 있음)이라 쿼리 자체는 아님. DB 에서 `SELECT * FROM recipes` 전체 읽기가 461초째 돌고 있었음(누가 돌리는지 미확인).
+- `backend/chat_service.py`: `timing` 에 구간 추가 — `ddl`(표 준비, 프로세스당 한 번만 길어야 함), `credit`(차감), `attach`(토큰 기록), `db_n`·`db_s`(DB 연결 횟수·연결에 쓴 시간). 동작은 안 바뀜(`get_db` 를 시간 재는 껍데기로 감싸 넘길 뿐). **Railway 배포 필요**
+- `frontend/src/components/RecipeChatWidget.tsx`: 관리자 줄에 위 구간을 함께 표시.
+- 확인: python 문법, 가짜 DB·AI 로 timing 키·연결 횟수(4번) 확인, tsc. 실제 값은 배포 후 폰에서. **앱 배포 필요(웹)**

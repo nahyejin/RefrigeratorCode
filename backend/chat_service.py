@@ -1614,6 +1614,16 @@ def handle_chat(get_db, filter_search=None):
     t_start = time.time()
     # 단계별 걸린 시간(초). 응답에 실어 보낸다 — 관리자 계정은 앱 말풍선 밑에서 바로 본다(로그를 못 볼 때 원인을 가르려고).
     timing = {}
+    # DB 연결을 몇 번, 얼마나 오래 열었나(크레딧 차감·기록이 연결을 따로 연다). 서버↔DB 왕복이 느리면 여기서 드러난다.
+    _conn = {'n': 0, 's': 0.0}
+
+    def _timed_db():
+        t0 = time.time()
+        try:
+            return get_db()
+        finally:
+            _conn['n'] += 1
+            _conn['s'] += time.time() - t0
 
     body = request.get_json(silent=True) or {}
     quota_user_id, quota_device_id = usage_quota.caller_identity()
@@ -1751,9 +1761,14 @@ def handle_chat(get_db, filter_search=None):
         # 한도는 **사용자별**이다. 예전엔 프로세스 전역 카운터 하나를 모든
         # 사용자가 나눠 썼다 (usage_quota 모듈 머리말 참고).
         try:
+            t_credit = time.time()
+            usage_quota.ensure_tables(_timed_db)  # 프로세스당 한 번만 실제로 돈다(이미 했으면 바로 끝)
+            timing['ddl'] = round(time.time() - t_credit, 1)
+            t_credit = time.time()
             usage = usage_quota.consume(
-                get_db, 'chat', user_id=quota_user_id, device_id=quota_device_id
+                _timed_db, 'chat', user_id=quota_user_id, device_id=quota_device_id
             )
+            timing['credit'] = round(time.time() - t_credit, 1)
         except usage_quota.QuotaDenied as denied:
             return jsonify({
                 'error': usage_quota.denied_message(denied),
@@ -1777,7 +1792,9 @@ def handle_chat(get_db, filter_search=None):
             timing['ai1'] = round(time.time() - t_llm1, 1)
             # 실제로 쓴 토큰을 원장 행에 붙인다 (크레딧 환산이 맞는지 나중에 검증용)
             if usage:
-                usage_quota.attach_tokens(get_db, usage.get('usage_id'))
+                t_att = time.time()
+                usage_quota.attach_tokens(_timed_db, usage.get('usage_id'))
+                timing['attach'] = round(time.time() - t_att, 1)
             extracted = _extract_json(raw) or {}
             if isinstance(extracted.get('reply'), str) and extracted['reply'].strip():
                 parsed['reply'] = extracted['reply'].strip()
@@ -1921,6 +1938,7 @@ def handle_chat(get_db, filter_search=None):
                 _remember(session_id, _stored, last_turn)
                 print(f"[chat][timing] 전체 {time.time() - t_start:.2f}초 (정렬을 묻는 중)", flush=True)
                 timing['total'] = round(time.time() - t_start, 1)
+                timing['db_n'], timing['db_s'] = _conn['n'], round(_conn['s'], 1)
                 return jsonify({
                     'reply': _ask, 'recipes': [], 'basis': None, 'keywords': parsed['keywords'], 'keyword_heads': [], 'keyword': '',
                     'include_ingredients': [], 'exclude_ingredients': [], 'expiry_ingredients': [], 'ignore_fridge': False,
@@ -2170,6 +2188,7 @@ def handle_chat(get_db, filter_search=None):
 
     print(f"[chat][timing] 전체 {time.time() - t_start:.2f}초", flush=True)
     timing['total'] = round(time.time() - t_start, 1)
+    timing['db_n'], timing['db_s'] = _conn['n'], round(_conn['s'], 1)
     return jsonify({
         'reply': parsed['reply'],
         'recipes': recipes,
