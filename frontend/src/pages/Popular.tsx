@@ -9,6 +9,7 @@ import SegmentedToggle from '../components/ui/SegmentedToggle';
 import Chip from '../components/ui/Chip';
 import MenuSelect from '../components/ui/MenuSelect';
 import RecipeRow from '../components/RecipeRow';
+import CheapHeader, { FallingIngredient } from '../components/CheapHeader';
 import LoadingIndicator from '../components/LoadingIndicator';
 import Toast from '../components/Toast';
 import BottomNavBar from '../components/BottomNavBar';
@@ -658,6 +659,8 @@ interface PopularSaved {
   dateRange: [string | null, string | null];
   shown: number;
   scrollY: number;
+  /** 「싸게 해 먹기」에서 고른 재료('' = 전체). 레시피를 보고 돌아와도 같은 목록·같은 자리. */
+  cheapIngredient?: string;
 }
 const VIEW_VALUES: PopularView[] = ['popular', 'cheap', 'special', 'rising', 'naver', 'youtube'];
 
@@ -727,11 +730,13 @@ const Popular = () => {
    * `cheapAsOf` 가 null 이면 시세를 아직 못 모은 것(배치 전) — '준비 중'을 보여 준다.
    */
   const [cheapPool, setCheapPool] = useState<any[]>([]);
-  const [cheapFalling, setCheapFalling] = useState<{ name: string; pct: number; vs_normal: number | null }[]>([]);
+  const [cheapFalling, setCheapFalling] = useState<FallingIngredient[]>([]);
   const [cheapAsOf, setCheapAsOf] = useState<string | null>(null);
+  /** 마지막 시세가 일주일 넘게 묵었다(배치 PC 가 꺼져 있었다). '이번 주'라고 말하지 않는다. */
+  const [cheapStale, setCheapStale] = useState(false);
   const [cheapLoading, setCheapLoading] = useState(false);
   /** 재료 칩으로 좁힌 재료. '' = 전체. */
-  const [cheapIngredient, setCheapIngredient] = useState('');
+  const [cheapIngredient, setCheapIngredient] = useState(saved?.cheapIngredient || '');
   // 쿡 픽(밖의 추천 챗봇)이 지금 보고 있는 구역을 읽도록 알린다(utils/pageContext, 2026-11-06).
   useEffect(() => {
     const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? view;
@@ -1218,7 +1223,11 @@ const Popular = () => {
 
   /**
    * 「싸게 해 먹기」 — 이 칩을 처음 열 때 받아 온다(다른 구역만 보는 사람에게 요청을 보내지 않는다).
-   * 기간은 다른 구역과 똑같이 넘긴다. 재료 칩을 고르면 그 재료가 주재료인 것만 다시 받는다.
+   * 재료 칩을 고르면 그 재료가 주재료인 것만 다시 받는다.
+   *
+   * **기간 바를 걸지 않는다**(`period_type=all`). 이 구역의 '요즘'은 시세이지 글이 올라온 날이 아니다 —
+   * '최근 7일'로 묶으면 무가 내린 주에 무국 레시피가 한두 개밖에 안 남는다. 그래서 이 구역에선 기간
+   * 드롭다운 자리에 '시세 기준일'을 놓는다(같은 자리에 다른 뜻의 조건이 걸려 있으면 헷갈린다).
    */
   useEffect(() => {
     if (view !== 'cheap') return;
@@ -1226,11 +1235,7 @@ const Popular = () => {
     setCheapLoading(true);
     (async () => {
       const apiUrl = (import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'https://refrigeratorcode-production.up.railway.app';
-      let params = `period_type=${period}&size=40`;
-      if (period === 'custom' && dateRange[0] && dateRange[1]) {
-        const fmt = (d: Date) => d.toISOString().split('T')[0];
-        params += `&start_date=${fmt(dateRange[0])}&end_date=${fmt(dateRange[1])}`;
-      }
+      let params = `period_type=all&size=40`;
       if (cheapIngredient) params += `&ingredient=${encodeURIComponent(cheapIngredient)}`;
       try {
         const res = await axios.get(`${apiUrl}/api/recipes/cheap?${params}`);
@@ -1240,6 +1245,7 @@ const Popular = () => {
         // 재료 칩은 '전체'로 받을 때만 바꾼다 — 하나를 고른 뒤에도 다른 칩으로 옮겨 갈 수 있어야 한다.
         if (!cheapIngredient) setCheapFalling(Array.isArray(res.data?.falling) ? res.data.falling : []);
         setCheapAsOf(res.data?.as_of || null);
+        setCheapStale(!!res.data?.stale);
       } catch (err) {
         // 이 구역만 못 받은 것이다. 나머지 화면은 그대로.
         console.error('Failed to fetch cheap recipes:', err);
@@ -1249,7 +1255,7 @@ const Popular = () => {
       }
     })();
     return () => { cancelled = true; };
-  }, [view, period, dateRange, cheapIngredient]);
+  }, [view, cheapIngredient]);
 
   // Fetch recipes and calculate popularity scores based on period filter
   useEffect(() => {
@@ -1570,9 +1576,9 @@ const Popular = () => {
     saveScreenState('popular', entryKey, {
       view, risingTab, period,
       dateRange: [dateRange[0]?.toISOString() ?? null, dateRange[1]?.toISOString() ?? null],
-      shown, scrollY: Math.round(scrollYRef.current),
+      shown, scrollY: Math.round(scrollYRef.current), cheapIngredient,
     } satisfies PopularSaved);
-  }, [entryKey, view, risingTab, period, dateRange, shown]);
+  }, [entryKey, view, risingTab, period, dateRange, shown, cheapIngredient]);
   const persistRef = React.useRef(persist);
   persistRef.current = persist;
   useEffect(() => { persist(); }, [persist]);
@@ -1667,6 +1673,9 @@ const Popular = () => {
 
         {/* 건수(왼쪽) · 기간(오른쪽). 기간은 이 화면의 모든 구역에 걸리는 조건이다 —
             셋뿐이던 검은 알약 퀵버튼을 같은 줄의 작은 드롭다운으로 줄였다(마이캘린더 기간과 같은 부품). */}
+        {/* 「싸게 해 먹기」에선 이 줄을 그리지 않는다 — 건수는 목록 제목에, 기준일은 시세 카드 안에 있고,
+            기간은 이 구역에 걸리지 않는다(글이 올라온 날이 아니라 시세가 '요즘'이다). */}
+        {view !== 'cheap' && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '14px 0 4px', minHeight: 28 }}>
           <span style={{ fontSize: 12.5, color: 'var(--ink-500)' }}>{countNote}</span>
           <MenuSelect<string>
@@ -1686,6 +1695,7 @@ const Popular = () => {
             }}
           />
         </div>
+        )}
 
         {/* 기간선택 모달 */}
         {dateModalOpen && (
@@ -1761,70 +1771,59 @@ const Popular = () => {
             전에는 「특별한 날」 가로 카드 → 「인기 레시피」 가로 카드 → 「급상승」 표가 위아래로 이어져
             한 화면에 카드 1.3장밖에 안 보였고, 구역마다 고르개(네이버/유튜브·요리/테마)가 따로 있었다.
             이제 칩 한 줄이 구역을 고르고, 레시피는 한 줄짜리 세로 행(`RecipeRow`)으로 5~6개씩 보인다. */}
-        {/* 「싸게 해 먹기」 머리 — 내린 재료 칩(전체 + 재료별) · 기준일 · 출처.
-            값은 **시장 시세**다. 쿠팡 판매가와 다를 수 있어 그 말을 항상 붙이고, '최저가'라는 말은 쓰지 않는다. */}
-        {view === 'cheap' && cheapAsOf && (
-          <div style={{ margin: '6px 0 4px' }}>
-            {cheapFalling.length > 0 && (
-              <div style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
-                <Chip
-                  size="sm"
-                  interactive
-                  selected={cheapIngredient === ''}
-                  role="button"
-                  aria-pressed={cheapIngredient === ''}
-                  onClick={() => setCheapIngredient('')}
-                  style={{ flexShrink: 0, padding: '0 9px', fontSize: 12.5 }}
-                >
-                  전체
-                </Chip>
-                {cheapFalling.map(f => (
-                  <Chip
-                    key={f.name}
-                    size="sm"
-                    interactive
-                    selected={cheapIngredient === f.name}
-                    role="button"
-                    aria-pressed={cheapIngredient === f.name}
-                    aria-label={`${f.name} 이번 주 ${f.pct}% 내림`}
-                    onClick={() => setCheapIngredient(cheapIngredient === f.name ? '' : f.name)}
-                    style={{ flexShrink: 0, padding: '0 9px', fontSize: 12.5 }}
-                  >
-                    {f.name}
-                    <span style={{ marginLeft: 4, fontWeight: 700, color: cheapIngredient === f.name ? 'inherit' : '#2C6BD6' }}>
-                      <span aria-hidden style={{ fontSize: 8, marginRight: 1, verticalAlign: 1 }}>▼</span>{f.pct}%
-                    </span>
-                  </Chip>
-                ))}
-              </div>
-            )}
-            <p style={{ margin: '8px 0 0', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-400)', wordBreak: 'keep-all' }}>
-              {cheapAsOf.slice(5).replace('-', '.')} 기준 · 1주 전보다 10% 넘게 내린 재료예요.<br />
-              시장 시세(KAMIS)라 쇼핑몰 판매가와 다를 수 있어요.
-            </p>
+        {/* 「싸게 해 먹기」 머리 — 재료 칩 + 시세 카드 + 「이렇게 골랐어요」 시트(components/CheapHeader). */}
+        {view === 'cheap' && cheapAsOf && !cheapStale && (
+          <CheapHeader
+            falling={cheapFalling}
+            selected={cheapIngredient}
+            onSelect={setCheapIngredient}
+            asOf={cheapAsOf}
+            count={viewRecipes.length}
+          />
+        )}
+        {view === 'cheap' && cheapLoading && cheapPool.length === 0 && (
+          <div style={{ margin: '48px 0', display: 'flex', justifyContent: 'center' }}><LoadingIndicator /></div>
+        )}
+        {view === 'cheap' && !cheapLoading && (!cheapAsOf || cheapStale) && (
+          <div style={{ margin: '56px 0', textAlign: 'center' }}>
+            <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>이번 주 시세를 모으고 있어요</p>
+            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>매일 아침 새로 모아서<br />싸진 재료로 해 먹을 요리를 골라 드릴게요.</p>
+            <button type="button" onClick={() => setView('popular')} style={{
+              height: 36, padding: '0 14px', borderRadius: 18, border: '1px solid var(--line-300)', background: 'var(--surface)',
+              fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ink-700)', cursor: 'pointer',
+            }}>인기 레시피 보기</button>
           </div>
         )}
-        {view === 'cheap' && !cheapLoading && !cheapAsOf && (
-          <p style={{ margin: '48px 0', textAlign: 'center', fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-500)' }}>
-            시세 정보를 준비 중이에요.<br />매일 아침 새로 모아서 보여 드릴게요.
-          </p>
-        )}
-        {view === 'cheap' && !cheapLoading && cheapAsOf && viewRecipes.length === 0 && (
-          <p style={{ margin: '48px 0', textAlign: 'center', fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-500)' }}>
-            {cheapFalling.length === 0 ? <>이번 주는 크게 내린 재료가 없어요.<br />다른 구역의 인기 레시피를 둘러보세요.</> : '이 기간에는 보여 드릴 레시피가 없어요.'}
-          </p>
+        {view === 'cheap' && !cheapLoading && cheapAsOf && !cheapStale && viewRecipes.length === 0 && (
+          <div style={{ margin: '56px 0', textAlign: 'center' }}>
+            <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>
+              {cheapFalling.length === 0 ? '이번 주는 크게 내린 재료가 없어요' : '이 재료로 고를 레시피가 아직 없어요'}
+            </p>
+            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>
+              {cheapFalling.length === 0 ? <>값이 크게 움직이면<br />바로 여기에 모아 드릴게요.</> : '다른 재료를 골라 보세요.'}
+            </p>
+            {cheapFalling.length === 0 && (
+              <button type="button" onClick={() => setView('popular')} style={{
+                height: 36, padding: '0 14px', borderRadius: 18, border: '1px solid var(--line-300)', background: 'var(--surface)',
+                fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ink-700)', cursor: 'pointer',
+              }}>인기 레시피 보기</button>
+            )}
+          </div>
         )}
         {!loading && view !== 'rising' && view !== 'cheap' && viewRecipes.length === 0 && (
           <p style={{ margin: '48px 0', textAlign: 'center', fontSize: 13.5, color: 'var(--ink-500)' }}>
             이 기간에는 보여 드릴 레시피가 없어요.
           </p>
         )}
-        {view !== 'rising' && viewRecipes.slice(0, shown).map((recipe, index) => (
+        {/* 재료 칩을 바꾸는 동안엔 이전 목록을 흐리게 남겨 둔다(빈 화면으로 깜빡이지 않게). */}
+        <div style={{ opacity: view === 'cheap' && cheapLoading && cheapPool.length > 0 ? 0.45 : 1, transition: 'opacity .15s' }}>
+        {view !== 'rising' && !(view === 'cheap' && cheapStale) && viewRecipes.slice(0, shown).map((recipe, index) => (
           <RecipeRow
             key={`${view}-${recipe.id}`}
             recipe={recipe}
             rank={view === 'special' || view === 'cheap' ? undefined : index + 1}
-            priceDrops={view === 'cheap' ? recipe.price_drops : undefined}
+            // 재료 칩으로 좁혔으면 줄마다 같은 배지가 반복된다 — 위 시세 카드가 이미 말하므로 뺀다.
+            priceDrops={view === 'cheap' && !cheapIngredient ? recipe.price_drops : undefined}
             // 「특별한 날」 행은 상태 맵(buttonStates)을 만드는 목록(유튜브·네이버)에 없을 수 있다 — 맵에 없으면 기기 목록을 직접 본다.
             recipeActionState={lookupRecipeActionState(buttonStates, recipe.id) || getRecipeActionState(recipe.id)}
             onRecipeAction={(r) => handleRecipeAction(recipe.id, { action: r.action })}
@@ -1835,6 +1834,7 @@ const Popular = () => {
             }}
           />
         ))}
+        </div>
         {view !== 'rising' && viewRecipes.length > shown && (
           <button
             type="button"

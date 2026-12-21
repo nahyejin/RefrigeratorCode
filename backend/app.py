@@ -466,7 +466,10 @@ def get_cheap_recipes():
       4) 한 재료가 목록을 다 먹지 않게 재료당 3개까지 먼저 채운다.
 
     `ingredient` 를 주면 그 재료가 주재료인 레시피만 준다(화면의 재료 칩).
-    기간 파라미터는 `/api/recipes/premium` 과 같다 — 위 기간 바가 이 구역에도 걸린다.
+
+    기간: 화면은 `period_type=all`(올린 날짜를 따지지 않음)로 부른다. 이 구역의
+    '요즘'은 **시세**이지 글이 올라온 날이 아니다 — '최근 7일'로 묶으면 무가
+    내린 주에 무국 레시피가 한두 개밖에 안 남는다. 다른 값도 premium 과 같게 받는다.
     """
     import market_prices as market
     import premium_ingredients as premium
@@ -478,7 +481,9 @@ def get_cheap_recipes():
     end_date = request.args.get('end_date')
     only = (request.args.get('ingredient') or '').strip()
 
-    if period_type == 'custom' and start_date and end_date:
+    if period_type == 'all':
+        where_clause, params = f"{WHERE_READY}", []
+    elif period_type == 'custom' and start_date and end_date:
         where_clause = f"{WHERE_READY} AND post_time >= %s AND post_time <= %s"
         params = [start_date, end_date]
     else:
@@ -543,6 +548,7 @@ def get_cheap_recipes():
         'recipes': picked,
         'falling': falling[:8],
         'as_of': as_of,
+        'stale': market.is_stale(as_of),
         'source': 'KAMIS',
         'matched': len(scored),
         'size': size,

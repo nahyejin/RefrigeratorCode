@@ -196,6 +196,8 @@ def summarize_drops(rows: Iterable[dict]) -> list[dict]:
     """하루치 행 → 재료별 [{name, pct, vs_normal}] (내린 것만, 많이 내린 순).
 
     한 재료에 품종이 여럿이면(소고기 부위 등) 변동률을 평균한다.
+    화면에 적을 **원 단위 가격**은 그 재료의 첫 행(대표 품종) 값을 쓴다 —
+    '삼겹살 100g 2,400원'처럼 사람이 믿는 건 퍼센트보다 금액이다.
     """
     by_name: dict[str, dict] = {}
     for r in rows:
@@ -203,7 +205,7 @@ def summarize_drops(rows: Iterable[dict]) -> list[dict]:
         if wow is None:
             continue
         vs_normal = _pct(r.get('price_now'), r.get('price_normal'))
-        acc = by_name.setdefault(r['ingredient'], {'wow': [], 'normal': []})
+        acc = by_name.setdefault(r['ingredient'], {'wow': [], 'normal': [], 'rep': r})
         acc['wow'].append(wow)
         if vs_normal is not None:
             acc['normal'].append(vs_normal)
@@ -217,17 +219,41 @@ def summarize_drops(rows: Iterable[dict]) -> list[dict]:
         # 평년보다 비싸면 '내렸다'고 하지 않는다.
         if vs_normal is not None and vs_normal > 0:
             continue
+        rep = acc['rep']
         drops.append({
             'name': name,
             'pct': round(-wow),
             'vs_normal': None if vs_normal is None else round(vs_normal),
+            'unit': rep.get('unit') or '',
+            'price_now': rep.get('price_now'),
+            'price_week_ago': rep.get('price_week_ago'),
+            'price_normal': rep.get('price_normal'),
         })
     drops.sort(key=lambda d: -d['pct'])
     return drops
 
 
+STALE_DAYS = 7              # 이보다 오래된 시세는 '이번 주'라고 말하지 않는다
+
+
+def is_stale(as_of: str | None) -> bool:
+    if not as_of:
+        return False
+    import datetime as _dt
+    try:
+        day = _dt.date.fromisoformat(str(as_of)[:10])
+    except ValueError:
+        return False
+    return (_dt.date.today() - day).days > STALE_DAYS
+
+
 def latest_drops(cursor) -> tuple[str | None, list[dict]]:
-    """가장 최근 수집일과 그날의 하락 재료. 표가 없거나 비었으면 (None, [])."""
+    """가장 최근 수집일과 그날의 하락 재료. 표가 없거나 비었으면 (None, []).
+
+    배치가 도는 PC 가 며칠 꺼져 있으면 마지막 값이 오래된다. 열흘 전 시세에
+    '이번 주 내렸어요'를 붙이면 거짓말이 되므로, `STALE_DAYS` 보다 오래됐으면
+    수집일은 돌려주되 하락 재료는 비운다(화면은 '새로 모으는 중').
+    """
     try:
         cursor.execute("SELECT MAX(as_of) AS d FROM market_prices")
         row = cursor.fetchone()
@@ -236,9 +262,11 @@ def latest_drops(cursor) -> tuple[str | None, list[dict]]:
     as_of = row and (row.get('d') if isinstance(row, dict) else row[0])
     if not as_of:
         return None, []
+    if is_stale(str(as_of)):
+        return str(as_of), []
     cursor.execute(
-        "SELECT ingredient, price_now, price_week_ago, price_normal "
-        "FROM market_prices WHERE as_of = %s", [as_of]
+        "SELECT ingredient, unit, price_now, price_week_ago, price_normal "
+        "FROM market_prices WHERE as_of = %s ORDER BY id", [as_of]
     )
     return str(as_of), summarize_drops(cursor.fetchall())
 
