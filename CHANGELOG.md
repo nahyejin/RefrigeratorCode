@@ -15439,3 +15439,13 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 새 파일: `backend/market_prices.py`(KAMIS 품목↔쿡매치 재료 이름 매핑·점수 계산), `scripts/fetch_market_prices.py`(배치, `KAMIS_CERT_KEY`/`KAMIS_CERT_ID` 필요 — 무료 발급), `frontend/src/components/CheapHeader.tsx`, `frontend/src/utils/usePurchaseConfirm.tsx`. `run_daily_chain.bat` 에 시세 배치 단계 추가.
 - 병합 후 확인: python 문법(새 파일 포함), tsc, 375px/1024px 미리보기로 「싸게 해 먹기」 탭 진입 시 에러 없이 로딩 상태로 전환(지금 배포된 서버엔 아직 이 기능이 없어 실제 목록은 배포 후에 뜸).
 - **Railway 배포(새 표 `market_prices` 생성·배치 추가) + `backend/.env` 에 `KAMIS_CERT_KEY`/`KAMIS_CERT_ID` 필요 — 사용자가 KAMIS 에서 무료 발급해 넣어야 시세가 쌓임**. 웹 변경 포함이라 앱 배포(웹)도 필요.
+
+## 2026-12-30 안드로이드 1.0.18(versionCode 19) 빌드 + Play 프로덕션 제출 (Claude 가 직접)
+
+- 사용자가 모바일이라(「안드로이드부터 오른쪽에 창 띄워서. 여기는 윈도우 서버니깐」) 평소와 달리 **빌드부터 Play Console 업로드·검토 제출까지 Claude 가 이 PC(윈도우)에서 전부 수행**. 이전까지는 AAB 빌드만 Claude, 업로드·제출은 사용자 몫이었음.
+- 확인: production 라이브 버전이 18 (1.0.17, 9회 설치)인 것을 먼저 Play Console 로 확인 — 2026-12-09 제출분은 승인·게시까지 끝난 상태였음.
+- `frontend/android/app/build.gradle` versionCode 18→19, versionName 1.0.17→1.0.18. `npm run build` → `npx cap sync android` → `JAVA_HOME=Android Studio jbr` 로 `gradlew bundleRelease` → 서명 확인(jarsigner -verify, "CN=CookMatch" 통과) → 바탕화면 `쿡매치_빌드_1.0.18/app-release-1.0.18.aab`(9.06MB).
+- Play Console(브라우저 패널, 이미 로그인된 세션)에서 새 프로덕션 버전 생성 → AAB 업로드(file_upload 로 직접, 9MB) → 출시명 자동 채움 확인 → 출시 노트 ko-KR 3줄 입력 → 검토(경고 2개는 기존 빌드에도 있던 것과 같은 종류 — 디버그 심벌·난독화 매핑 없음, 차단 아님) → 출시율 100%(기본값) → 저장 → 게시 개요에서 **검토를 위해 변경사항 전송** 클릭·확인까지 완료. 관리형 게시 꺼짐이라 **구글 심사 통과 즉시 자동 게시**(보통 영업일 기준 최대 7일, 사전 자동 검사는 최대 14분).
+- 이 빌드에 들어간 것(2026-12-09 1.0.17 이후 전체 — 쿡 AI 탭·마이페이지 목록 검색/정렬/필터·앱 마이크 입력 등): 목록은 RELEASE_NOTES.md 참고.
+- **iOS 는 포함 안 함** — 이 PC 는 윈도우라 iOS 는 못 빌드함(사용자가 맥에서 할 차례, 1.0.15·빌드 23, 이 커밋 기준).
+- 되돌리기: 이번 제출을 취소하려면 Play Console 게시 개요에서 변경사항 삭제(아직 구글 검토 전이면 가능) — 심사 통과해 게시된 뒤에는 새 빌드로만 되돌릴 수 있음.
