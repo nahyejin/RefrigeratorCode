@@ -15455,3 +15455,9 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 윈도우에서 올려 둔 pbxproj 번호(1.0.14/21 → 1.0.15/23, `b789a4c0`)로 사용자가 맥에서 Archive → 업로드했으나 1차 시도는 실패: Xcode Organizer 오류 "Invalid Pre-Release Train. The train version '1.0.14' is closed for new build submissions" + "CFBundleShortVersionString [1.0.14] must contain a higher version than previously approved version [1.0.14]". pull 하기 전에 이미 Archive를 만들어 뒀거나 Xcode가 열려 있던 상태라 옛 버전(1.0.14/21)으로 빌드된 것으로 보임.
 - 안내: git log로 커밋 확인 → Xcode 완전 종료 후 재시작 → General 탭에서 Version/Build 값이 1.0.15/23인지 확인 → 새로 Archive → 재업로드.
 - 사용자 확인 "제출했어 둘다" — Android 1.0.18(19, Claude가 이 PC에서 제출)과 iOS 1.0.15(23, 맥에서 사용자가 제출) 둘 다 현재 Google/Apple 심사 대기 중.
+
+
+## 2026-12-30 KAMIS 농산물 시세 API 키 등록 — 「싸게 해 먹기」 시세 채우기 시작
+
+- 사용자가 KAMIS(농산물유통정보) Open-API 신청·승인 완료(아이디 11338). 발급받은 키를 전달받아 Claude 가 backend/.env 에 KAMIS_CERT_KEY, KAMIS_CERT_ID 추가, Railway(cookmatch-BACKEND, RefrigeratorCode 서비스) 프로덕션 환경변수에도 같은 두 값 추가 후 재배포(2026-12-30 08:37 빌드 시작 확인).
+- 이걸로 서버의 일일 시세 배치가 KAMIS 데이터를 받아올 수 있게 됨 — 그동안 비어 있던 「싸게 해 먹기」(/api/recipes/cheap) 시세가 다음 배치부터 채워질 것으로 예상.
