@@ -22,7 +22,7 @@
     python scripts/fetch_market_prices.py --date 2026-12-18 --write
     python scripts/fetch_market_prices.py --dump raw.json   # 응답 원문 저장(필드 확인용)
 
-    주말·공휴일은 KAMIS 가 값을 내지 않는다. 그날 값이 비면 하루씩 거슬러
+    주말·공휴일은 KAMIS 가 값을 내지 않는다. 그날 값이 비거나 일부만 있으면 하루씩 거슬러
     최대 5일 전까지 찾아 그 날짜로 저장한다(화면에 '기준일'로 그대로 나온다).
 """
 
@@ -45,6 +45,8 @@ API = 'http://www.kamis.or.kr/service/price/xml.do'
 # 100 식량작물 · 200 채소류 · 400 과일류 · 500 축산물 · 600 수산물
 CATEGORIES = ['100', '200', '400', '500', '600']
 LOOKBACK_DAYS = 5
+# 아침에는 '당일' 칸이 축산물만 차고 채소·과일·수산은 '-' 로 온다. 이보다 적게 맞으면 아직 덜 나온 날로 본다.
+MIN_ROWS = 15
 
 
 def fetch_category(day: dt.date, category: str, key: str, cert_id: str) -> list[dict]:
@@ -73,10 +75,13 @@ def fetch_category(day: dt.date, category: str, key: str, cert_id: str) -> list[
 def fetch_day(day: dt.date, key: str, cert_id: str, dump: list | None) -> list[dict]:
     raw = []
     for category in CATEGORIES:
-        try:
-            got = fetch_category(day, category, key, cert_id)
-        except Exception as e:  # 한 부류가 실패해도 나머지는 받는다
-            print(f'  [{category}] 실패: {e}')
+        for attempt in range(3):  # KAMIS 가 응답을 중간에 끊는 일이 있다(IncompleteRead)
+            try:
+                got = fetch_category(day, category, key, cert_id)
+                break
+            except Exception as e:
+                print(f'  [{category}] 실패({attempt + 1}/3): {e}')
+        else:  # 한 부류가 끝내 실패해도 나머지는 받는다
             continue
         raw.extend(got)
         if dump is not None:
@@ -126,13 +131,16 @@ def main() -> int:
 
     start = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
     dump = [] if args.dump else None
-    rows, day = [], start
+    rows, best_day = [], start
     for back in range(LOOKBACK_DAYS + 1):
         day = start - dt.timedelta(days=back)
-        rows = fetch_day(day, key, cert_id, dump)
-        if rows:
+        got = fetch_day(day, key, cert_id, dump)
+        if len(got) > len(rows):
+            rows, best_day = got, day
+        if len(got) >= MIN_ROWS:
             break
-        print(f'{day}: 값 없음(주말·공휴일?) — 하루 전으로')
+        print(f'{day}: 맞춘 품목 {len(got)}개(아직 덜 나왔거나 주말·공휴일) — 하루 전으로')
+    day = best_day
 
     if args.dump:
         with open(args.dump, 'w', encoding='utf-8') as f:
