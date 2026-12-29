@@ -15449,3 +15449,9 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 이 빌드에 들어간 것(2026-12-09 1.0.17 이후 전체 — 쿡 AI 탭·마이페이지 목록 검색/정렬/필터·앱 마이크 입력 등): 목록은 RELEASE_NOTES.md 참고.
 - **iOS 는 포함 안 함** — 이 PC 는 윈도우라 iOS 는 못 빌드함(사용자가 맥에서 할 차례, 1.0.15·빌드 23, 이 커밋 기준).
 - 되돌리기: 이번 제출을 취소하려면 Play Console 게시 개요에서 변경사항 삭제(아직 구글 검토 전이면 가능) — 심사 통과해 게시된 뒤에는 새 빌드로만 되돌릴 수 있음.
+
+## 2026-12-30 iOS 1.0.15(빌드 23) 맥 업로드·심사 제출 — 버전 충돌 한 번 겪음
+
+- 윈도우에서 올려 둔 pbxproj 번호(1.0.14/21 → 1.0.15/23, `b789a4c0`)로 사용자가 맥에서 Archive → 업로드했으나 1차 시도는 실패: Xcode Organizer 오류 "Invalid Pre-Release Train. The train version '1.0.14' is closed for new build submissions" + "CFBundleShortVersionString [1.0.14] must contain a higher version than previously approved version [1.0.14]". pull 하기 전에 이미 Archive를 만들어 뒀거나 Xcode가 열려 있던 상태라 옛 버전(1.0.14/21)으로 빌드된 것으로 보임.
+- 안내: git log로 커밋 확인 → Xcode 완전 종료 후 재시작 → General 탭에서 Version/Build 값이 1.0.15/23인지 확인 → 새로 Archive → 재업로드.
+- 사용자 확인 "제출했어 둘다" — Android 1.0.18(19, Claude가 이 PC에서 제출)과 iOS 1.0.15(23, 맥에서 사용자가 제출) 둘 다 현재 Google/Apple 심사 대기 중.
