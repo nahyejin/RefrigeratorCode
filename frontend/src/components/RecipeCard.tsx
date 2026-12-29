@@ -19,6 +19,7 @@ import { requestShare } from '../utils/recipeShare';
 import { track } from '../utils/track';
 import { scheduleSavePrompt } from '../utils/loginGate';
 import SnugMark from './brand/SnugMark';
+import PriceDropBadge from './PriceDropBadge';
 
 // 버튼/아이콘/스타일 상수화
 // 액션 4개 중 '완료·기록·공유'는 요리한 *뒤*에 쓰는 동작인데도 목록을 훑는 내내
@@ -272,6 +273,8 @@ export interface RecipeCardProps {
    * 지적(2026-10-10)으로 냉장고요리에서 쓴다. 부모가 좌우 여백을 음수 마진으로 걷어 둬야 한다.
    */
   bleed?: boolean;
+  /** 이번 주 시세가 내린 주재료(utils/priceDrops). 없으면 표시 줄을 그리지 않는다. */
+  priceDrops?: { name: string; pct: number }[];
 }
 
 // RecipeCard는 UI만 담당, 상태/스토리지/토스트 등은 상위에서 관리
@@ -296,6 +299,7 @@ const RecipeCard: React.FC<RecipeCardProps> = ({
   onChipsToggle,
   attributionLabel,
   thumbBadge,
+  priceDrops,
 }) => {
   // 부족 재료 pill 을 눌렀을 때 열리는 구매 안내 시트의 대상 재료
   const [adIngredient, setAdIngredient] = React.useState<string | null>(null);
@@ -747,6 +751,9 @@ const RecipeCard: React.FC<RecipeCardProps> = ({
       }}>
         {recipe.title}
       </div>
+      {priceDrops && priceDrops.length > 0 && (
+        <div style={{ marginBottom: 4 }}><PriceDropBadge drops={priceDrops} /></div>
+      )}
       {attributionLabel && (
         <div style={{ marginBottom: 4 }}>
           <span

@@ -7,7 +7,7 @@ import { trackCoupangClick } from '../utils/trackCoupangClick';
 import { track } from '../utils/track';
 
 /**
- * 「싸게 해 먹기」 머리 — 요즘인기 › 싸게 해 먹기 구역 맨 위(2026-12-21).
+ * 「싸게 해 먹기」 머리 — 내 냉장고의 「이번 주 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
  *
  * 한 화면이 하는 말은 하나다: **"이번 주엔 ○○가 싸요. 그걸로 이런 걸 해 먹어요."**
  *
@@ -53,7 +53,7 @@ const LEAF = 'var(--brand-leaf, #1E9252)';
 const norm = (s: string) => (s || '').replace(/\s+/g, '').toLowerCase();
 
 /** 한국어 조사: 받침 있으면 '이', 없으면 '가'. (무가 / 애호박이) */
-const iGa = (word: string) => {
+export const iGa = (word: string) => {
   const c = word.charCodeAt(word.length - 1);
   if (c < 0xac00 || c > 0xd7a3) return '이(가)';
   return (c - 0xac00) % 28 ? '이' : '가';

@@ -9,6 +9,7 @@ import SegmentedToggle from '../components/ui/SegmentedToggle';
 import Chip from '../components/ui/Chip';
 import MenuSelect from '../components/ui/MenuSelect';
 import RecipeRow from '../components/RecipeRow';
+import BackButton from '../components/ui/BackButton';
 import CheapHeader, { FallingIngredient } from '../components/CheapHeader';
 import { usePurchaseConfirm } from '../utils/usePurchaseConfirm';
 import LoadingIndicator from '../components/LoadingIndicator';
@@ -64,7 +65,6 @@ const initialFilterState: FilterState = {
 type PopularView = 'popular' | 'cheap' | 'special' | 'rising' | 'naver' | 'youtube';
 const VIEW_CHIPS: { value: PopularView; label: string }[] = [
   { value: 'popular', label: '인기 레시피' },
-  { value: 'cheap', label: '싸게 해 먹기' },
   { value: 'special', label: '특별한 날' },
   { value: 'rising', label: '급상승' },
   { value: 'naver', label: '네이버' },
@@ -668,7 +668,7 @@ const VIEW_VALUES: PopularView[] = ['popular', 'cheap', 'special', 'rising', 'na
 const Popular = () => {
   const nickname = "닉네임"; // 실제 닉네임 연동 필요
   const navigate = useNavigate();
-  const entryKey = useLocation().key;
+  const { key: entryKey, state: navState } = useLocation();
   /** 이 방문 기록 칸에 적어 둔 상태(없으면 첫 방문 = 기본값). 처음 한 번만 읽는다. */
   const savedRef = React.useRef<PopularSaved | null | undefined>(undefined);
   if (savedRef.current === undefined) {
@@ -723,8 +723,19 @@ const Popular = () => {
   }, [toast]);
   /** 인기 급상승에서 무엇을 보고 있나. 요리와 테마가 한 자리를 나눠 쓴다. */
   const [risingTab, setRisingTab] = useState<'dish' | 'theme'>(saved?.risingTab === 'theme' ? 'theme' : 'dish');
-  /** 지금 보는 구역(칩). 인기 레시피 = 네이버·유튜브를 섞어서, 네이버/유튜브 칩은 한쪽만. */
-  const [view, setView] = useState<PopularView>(saved?.view || 'popular');
+  /**
+   * 지금 보는 구역(칩). 인기 레시피 = 네이버·유튜브를 섞어서, 네이버/유튜브 칩은 한쪽만.
+   * `cheap` 은 칩이 없다 — 내 냉장고의 「이번 주 ○○이 싸요」 줄로만 들어온다(내린 재료가 0~4개뿐이라 늘 있는 칩으로는 비는 날이 많다, 2026-12-30).
+   */
+  const askedCheap = (navState as { view?: string } | null)?.view === 'cheap';
+  const [view, setView] = useState<PopularView>(saved?.view || (askedCheap ? 'cheap' : 'popular'));
+  // 상세를 보다가 하단 「요즘인기」 탭을 누르면 화면은 그대로 살아 있고 방문 칸만 바뀐다 → 인기 목록으로 되돌린다.
+  const viewEntryRef = React.useRef(entryKey);
+  useEffect(() => {
+    if (viewEntryRef.current === entryKey) return;
+    viewEntryRef.current = entryKey;
+    setView(v => (askedCheap ? 'cheap' : v === 'cheap' ? 'popular' : v));
+  }, [entryKey, askedCheap]);
   /**
    * 「싸게 해 먹기」(2026-12-21) — 이번 주 시세(KAMIS 소매가)가 내린 재료가 **주재료**인 레시피.
    * 고르는 규칙은 서버(`backend/market_prices.py`) 한 곳에만 둔다. 화면은 받은 그대로 그린다.
@@ -755,7 +766,7 @@ const Popular = () => {
   }, [cheapIngredient, cheapFalling]);
   // 쿡 픽(밖의 추천 챗봇)이 지금 보고 있는 구역을 읽도록 알린다(utils/pageContext, 2026-11-06).
   useEffect(() => {
-    const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? view;
+    const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? '이번 주 싼 재료';
     const lines = [`보고 있는 구역: ${label}`];
     if (view === 'rising') lines.push(`급상승 기준: ${risingTab === 'dish' ? '요리' : '테마'}`);
     if (view === 'cheap' && cheapFalling.length > 0) {
@@ -1238,7 +1249,7 @@ const Popular = () => {
   }, [period, dateRange]);
 
   /**
-   * 「싸게 해 먹기」 — 이 칩을 처음 열 때 받아 온다(다른 구역만 보는 사람에게 요청을 보내지 않는다).
+   * 「싸게 해 먹기」 — 이 상세를 열 때 받아 온다(다른 구역만 보는 사람에게 요청을 보내지 않는다).
    * 재료 칩을 고르면 그 재료가 주재료인 것만 다시 받는다.
    *
    * **기간 바를 걸지 않는다**(`period_type=all`). 이 구역의 '요즘'은 시세이지 글이 올라온 날이 아니다 —
@@ -1678,6 +1689,12 @@ const Popular = () => {
             줄이었다. 화면 이름은 하단 탭의 `요즘인기` 가 말한다. */}
 
         {/* 구역 칩 — 한 번에 하나. 모양은 앱 공용 `Chip`(알약, 고른 것만 검은 면). */}
+        {view === 'cheap' ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, margin: '-4px 0 8px -10px' }}>
+            <BackButton absolute={false} onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/my-fridge', { replace: true }))} />
+            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>싸게 해 먹기</h1>
+          </div>
+        ) : (
         <div style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
           {VIEW_CHIPS.map(c => (
             <Chip
@@ -1694,6 +1711,7 @@ const Popular = () => {
             </Chip>
           ))}
         </div>
+        )}
 
         {/* 건수(왼쪽) · 기간(오른쪽). 기간은 이 화면의 모든 구역에 걸리는 조건이다 —
             셋뿐이던 검은 알약 퀵버튼을 같은 줄의 작은 드롭다운으로 줄였다(마이캘린더 기간과 같은 부품). */}
@@ -1836,7 +1854,7 @@ const Popular = () => {
               {cheapFalling.length === 0 ? '이번 주는 크게 내린 재료가 없어요' : '이 재료로 고를 레시피가 아직 없어요'}
             </p>
             <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>
-              {cheapFalling.length === 0 ? <>값이 크게 움직이면<br />바로 여기에 모아 드릴게요.</> : '다른 재료를 골라 보세요.'}
+              {cheapFalling.length === 0 ? <>값이 크게 내리면<br />내 냉장고에서 알려 드릴게요.</> : '다른 재료를 골라 보세요.'}
             </p>
             {cheapFalling.length === 0 && (
               <button type="button" onClick={() => setView('popular')} style={{

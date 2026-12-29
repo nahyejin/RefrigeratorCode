@@ -14,8 +14,8 @@
 정책(화면정의서 「요즘 싸게 해 먹기」와 같은 숫자):
     - 하락 기준: 1주일 전보다 10% 이상 내렸고, 평년보다 비싸지 않을 것.
       (배추 파동 직후처럼 '조금 내렸지만 여전히 비싼' 재료에 배지를 달지 않는다)
-    - 주재료: 레시피 제목에 들어간 재료, 또는 재료 목록 앞 3개.
-      대파 한 줌 들어가는 요리를 '대파가 싸서' 추천하면 의미가 없다.
+    - 주재료: 레시피 제목에 들어간 재료. 대파 한 줌 들어가는 요리를 '대파가 싸서'
+      추천하면 의미가 없다. (재료 목록은 가나다순이라 앞에 있다고 주재료가 아니다)
     - 점수: 0.7 × 인기 + 0.3 × 하락폭. 가격 비중은 30%를 넘기지 않는다.
 """
 
@@ -82,13 +82,7 @@ MARKET_ITEMS: list[dict] = [
     {'item': '굴', 'kind': None, 'name': '굴', 'names': ['굴', '생굴']},
 ]
 
-# 거의 모든 요리에 조금씩 들어가는 향신 채소. 재료 목록 앞쪽에 자주 오지만 요리의 '주인공'은
-# 아니다 — 대파가 싸다고 소고기무국을 '대파 요리'로 내밀면 엉뚱하다. **제목에 있을 때만**
-# 주재료로 친다(대파전·마늘종볶음은 그대로 잡힌다).
-AROMATICS = {'대파', '쪽파', '파', '마늘', '통마늘', '깐마늘', '풋고추', '청양고추', '고추'}
-
 DROP_MIN_PCT = 10          # 1주일 전보다 이만큼(%) 이상 내려야 '하락'
-MAIN_TOP_N = 3             # 재료 목록 앞 몇 개를 주재료로 볼지
 PRICE_WEIGHT = 0.3         # 최종 점수에서 가격이 차지하는 최대 비중
 DROP_CAP_PCT = 50          # 하락폭 점수는 50% 에서 꽉 찬다(100% 하락 같은 이상값 방지)
 
@@ -313,31 +307,19 @@ def _in_title(name: str, title_n: str, title_words: list[str]) -> bool:
 
 
 def main_ingredient_drops(title: str, tokens: list[str], drops: list[dict]) -> list[dict]:
-    """이 레시피의 **주재료** 중 내린 것.
+    """이 레시피의 **주재료**(제목에 들어간 재료) 중 내린 것. 많이 내린 순.
 
-    주재료 = 제목에 들어간 재료, 또는 재료 목록 앞 `MAIN_TOP_N` 개.
-    토큰은 **통째로** 견준다(`무` 가 `무말랭이`·`무순` 에 걸리지 않게).
-    제목은 부분 일치를 허용하되 2글자 이상 이름만 본다(`무` 는 '무침'에 걸린다).
+    제목만 보면 '굴소스'·'무침' 같은 말에 걸리므로 재료 목록에도 **통째로** 있어야 한다.
     """
-    head = [_norm(t) for t in tokens[:MAIN_TOP_N]]
     all_tokens = {_norm(t) for t in tokens}
     title_n = _norm(title)
     title_words = [w for w in re.split(r'[^0-9A-Za-z가-힣]+', title or '') if w]
     hits = []
     for d in drops:
         names = [_norm(n) for n in names_for(d['name'])]
-        in_recipe = any(n in all_tokens for n in names)
-        if not in_recipe:
-            continue
-        in_title = any(_in_title(n, title_n, title_words) for n in names)
-        aromatic = any(n in AROMATICS for n in names_for(d['name'])) or d['name'] in AROMATICS
-        in_head = not aromatic and any(n in head for n in names)
-        if in_head or in_title:
-            hits.append({'name': d['name'], 'pct': d['pct'], '_title': in_title})
-    # 제목에 든 재료가 먼저다 — 굴국밥의 배지는 '무'가 아니라 '굴'이어야 한다. 그다음 많이 내린 순.
-    hits.sort(key=lambda h: (not h['_title'], -h['pct']))
-    for h in hits:
-        h.pop('_title')
+        if any(n in all_tokens for n in names) and any(_in_title(n, title_n, title_words) for n in names):
+            hits.append({'name': d['name'], 'pct': d['pct']})
+    hits.sort(key=lambda h: -h['pct'])
     return hits
 
 

@@ -2812,6 +2812,7 @@ const RecipeList: React.FC = () => {
                       recipeActionStates={recipeActionStates}
                       onRecipeAction={handleRecipeAction}
                       bleed
+                      showPriceDrops
                     />
                   );
                 }

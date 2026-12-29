@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { getProxiedImageUrl } from '../utils/imageUtils';
 import { isFavoriteNow, toggleFavoriteNow } from '../utils/recipeTool';
 import { shortRecipeTitle } from '../utils/recipeTitle';
+import { mainPriceDrops, useFallingIngredients } from '../utils/priceDrops';
+import PriceDropBadge from './PriceDropBadge';
 
 export type ChatListRecipe = {
   id: number;
@@ -11,6 +13,7 @@ export type ChatListRecipe = {
   platform: string;
   link: string;
   match_rate: number;
+  used_ingredients?: string;
 };
 
 const FIRST = 5;
@@ -35,6 +38,7 @@ const ChatRecipeList: React.FC<{
   const [exhausted, setExhausted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const falling = useFallingIngredients();
   // 서랍에서 즐겨찾기를 바꾸거나 다른 곳에서 바꿨을 때 ☆ 도 따라가게 한다.
   const [, bump] = useState(0);
   useEffect(() => {
@@ -108,12 +112,15 @@ const ChatRecipeList: React.FC<{
                 {shortRecipeTitle(r.title)}
               </p>
               {r.reason && <p className="truncate" style={{ fontSize: 12, color: 'var(--ink-500)', marginTop: 2 }}>{r.reason}</p>}
-              <span
-                className="inline-flex items-center"
-                style={{ marginTop: 4, background: '#1A1A1E', color: '#FFFFFF', borderRadius: 5, padding: '0 6px', fontSize: 11, fontWeight: 700, lineHeight: '18px' }}
-              >
-                매칭 {r.match_rate}%
-              </span>
+              <div className="flex flex-wrap items-center" style={{ marginTop: 4, gap: 4 }}>
+                <span
+                  className="inline-flex items-center"
+                  style={{ background: '#1A1A1E', color: '#FFFFFF', borderRadius: 5, padding: '0 6px', fontSize: 11, fontWeight: 700, lineHeight: '18px' }}
+                >
+                  매칭 {r.match_rate}%
+                </span>
+                <PriceDropBadge drops={mainPriceDrops(r, falling)} />
+              </div>
             </div>
             <button
               type="button"

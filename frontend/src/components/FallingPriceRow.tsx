@@ -1,0 +1,39 @@
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useFallingIngredients } from '../utils/priceDrops';
+import { iGa } from './CheapHeader';
+import { track } from '../utils/track';
+
+/** 내 냉장고의 한 줄 — 「이번 주 굴이 싸요 · 요리 보기 ›」. 값이 내린 재료가 있는 날에만 나오고, 없으면 자리도 차지하지 않는다. */
+const FallingPriceRow: React.FC = () => {
+  const navigate = useNavigate();
+  const falling = useFallingIngredients();
+  if (falling.length === 0) return null;
+
+  const names = falling.slice(0, 2).map(f => f.name);
+  const rest = falling.length - names.length;
+  const subject = rest > 0 ? `${names.join('·')} 외 ${rest}개가` : `${names.join('·')}${iGa(names[names.length - 1])}`;
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        track('falling_price_open', names[0]);
+        navigate('/popular', { state: { view: 'cheap' } });
+      }}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, margin: '0 0 16px', padding: '8px 12px',
+        boxSizing: 'border-box', border: 0, borderRadius: 12, background: '#EDF3FD', cursor: 'pointer',
+        fontFamily: 'inherit', textAlign: 'left', color: 'var(--ink-900)',
+      }}
+    >
+      <span aria-hidden style={{ fontSize: 10, color: '#2C6BD6' }}>▼</span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: 1.4, wordBreak: 'keep-all' }}>
+        이번 주 {subject} 싸요
+      </span>
+      <span style={{ flex: 'none', fontSize: 12.5, fontWeight: 600, color: '#2C6BD6' }}>요리 보기 ›</span>
+    </button>
+  );
+};
+
+export default FallingPriceRow;

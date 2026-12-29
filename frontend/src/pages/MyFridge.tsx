@@ -27,6 +27,7 @@ import { useUsage } from '../components/UsageMeter';
 import { loadIngredientCategoryMap, estimateExpiry, type CategoryMap } from '../utils/shelfLife';
 import { splitExpiring } from '../utils/expiry';
 import ExpiryBand from '../components/ExpiryBand';
+import FallingPriceRow from '../components/FallingPriceRow';
 import { CameraIcon } from '../components/ui/Icons';
 import FridgeHistorySheet from '../components/FridgeHistorySheet';
 import { splitIntoGroups } from '../utils/fridgeGroups';
@@ -2819,6 +2820,8 @@ const MyFridge: React.FC = () => {
                 (CameraCaptureSheet). */}
           </div>
           </div>
+
+          <FallingPriceRow />
 
           {/* 곧 상하는 재료 알림은 **요리 캘린더**로 옮겼다.
               여기 두면 같은 말을 두 번 한다 — 아래 재고 목록이 이미 재료마다

@@ -176,6 +176,7 @@ type ChatRecipe = {
   platform: string;
   link: string;
   match_rate: number;
+  used_ingredients?: string;
 };
 
 type ChatMessage = {

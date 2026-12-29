@@ -4,6 +4,7 @@ import CoupangAdCard from './CoupangAdCard';
 import { resolveCoupangUrl } from '../utils/coupangLink';
 import { preloadCoupangAds } from '../utils/recipeUtils';
 import { getLackingIngredients, pickAdIngredient } from '../utils/lackingIngredients';
+import { mainPriceDrops, useFallingIngredients } from '../utils/priceDrops';
 import { Recipe, RecipeActionState } from '../types/recipe';
 import { lookupRecipeActionState, getRecipeActionState } from '../utils/recipeStorage';
 
@@ -21,6 +22,8 @@ interface VirtualizedRecipeListProps {
   bleed?: boolean;
   /** 목록 사이에 쿠팡 광고 카드를 끼울지. 기본 true. */
   showAds?: boolean;
+  /** 이번 주 시세가 내린 주재료 표시(`굴 ▼10%`)를 붙일지. 냉장고요리에서만 켠다. */
+  showPriceDrops?: boolean;
 }
 
 /** 광고 카드를 처음 끼울 수 있는 위치(레시피 인덱스). 첫 화면에는 광고를 두지 않는다 */
@@ -54,8 +57,10 @@ const VirtualizedRecipeList = forwardRef<VirtualizedRecipeListRef, VirtualizedRe
   getThumbBadge,
   bleed = false,
   showAds = true,
+  showPriceDrops = false,
 }, ref) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const falling = useFallingIngredients(showPriceDrops);
 
   useImperativeHandle(ref, () => ({
     scrollToOffset: (offset: number) => {
@@ -181,6 +186,7 @@ const VirtualizedRecipeList = forwardRef<VirtualizedRecipeListRef, VirtualizedRe
               attributionLabel={getAttributionLabel?.(recipe)}
               thumbBadge={getThumbBadge?.(recipe)}
               bleed={bleed}
+              priceDrops={showPriceDrops ? mainPriceDrops(recipe, falling) : undefined}
             />
           </div>
         );
