@@ -50,11 +50,23 @@ def my_posts(limit=15):
     return call("me/threads", fields="id,text,timestamp,permalink", limit=limit)["data"]
 
 
+def conversation(post_id):
+    """글 하나의 대화 전체. 한 번에 25개만 오므로 끝까지 넘겨 읽는다(첫 쪽만 읽으면 단 답글을 못 보고 또 단다)."""
+    rows, after = [], {}
+    while True:
+        r = call(post_id + "/conversation", fields="id,text,username,timestamp,replied_to", reverse="false", **after)
+        rows += r.get("data", [])
+        paging = r.get("paging", {})
+        if not paging.get("next"):
+            return rows
+        after = {"after": paging["cursors"]["after"]}
+
+
 def fetch():
     """최근 내 글들의 대화에서, 남이 쓴 답글 중 내가 아직 답 안 한 것."""
     out = []
     for p in my_posts():
-        conv = call(p["id"] + "/conversation", fields="id,text,username,timestamp,replied_to", reverse="false").get("data", [])
+        conv = conversation(p["id"])
         byid = {c["id"]: c for c in conv}
         mine = [c for c in conv if c.get("username") == ME and c.get("replied_to")]
         for c in conv:
