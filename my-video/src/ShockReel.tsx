@@ -1,6 +1,5 @@
-import React from "react";
-import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { loadFont } from "@remotion/google-fonts/BlackHanSans";
+import React, { useEffect, useState } from "react";
+import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { AppIcon, WHITE } from "./shared";
 
 /**
@@ -8,7 +7,14 @@ import { AppIcon, WHITE } from "./shared";
  * 꽉 찬 음식 화면(무료 스톡, 직접 찍은 영상은 쓰지 않는다) + 첫 프레임부터 굵은 두세 줄 + 나레이션 + 2~8글자씩 끊는 가운데 자막 + 1~2.5초마다 컷.
  * 주제·숫자는 스레드에 올린 글에서만 가져온다. 다음 편은 아래 spec 만 새로 쓴다(시각은 scripts/gen_tts_shock.py 의 words.json).
  */
-const { fontFamily } = loadFont("normal", { weights: ["400"], ignoreTooManyRequestsWarning: true });
+// Black Han Sans(SIL OFL) — 클라우드에서는 구글 글꼴 서버에서 못 받아 저장소에 둔다
+const fontFamily = "BlackHanSansLocal";
+const useShockFont = () => {
+  const [h] = useState(() => delayRender("Black Han Sans"));
+  useEffect(() => {
+    new FontFace(fontFamily, `url(${staticFile("BlackHanSans-Regular.ttf")})`).load().then((x) => { document.fonts.add(x); continueRender(h); });
+  }, [h]);
+};
 const FPS = 30;
 const Y = "#FFE100", R = "#FF3B30";
 type Line = { t: string; c?: string };
@@ -150,6 +156,7 @@ const Ad: React.FC<{ s: ShockSpec }> = ({ s }) => {
 };
 
 export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
+  useShockFont();
   const f = useCurrentFrame();
   const t = f / FPS;
   const cap = s.caps.find((c) => t >= c.at && t < c.to);
