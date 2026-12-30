@@ -7008,7 +7008,7 @@ def api_ingredient_equivalents():
     표만 고쳐도 앱 업데이트 없이 반영된다. 하루 캐시라 길게 붙잡히지 않는다.
     """
     resp = jsonify({'map': get_owned_equivalents(), 'same': get_same_equivalents()})
-    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    resp.headers['Cache-Control'] = 'public, max-age=300'
     return resp
 
 

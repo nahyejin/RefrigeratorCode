@@ -11,7 +11,7 @@
  * 순서로 받는다. 표만 고쳐도 앱 업데이트 없이 반영되게 하려는 것.
  */
 
-const CACHE_KEY = 'owned_equivalents_cache_v3';
+const CACHE_KEY = 'owned_equivalents_cache_v4';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const API_BASE_URL =
   (import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
@@ -43,7 +43,8 @@ async function fetchMap(url: string, ms: number): Promise<EqTables | null> {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const t = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
   try {
-    const r = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+    // 하루에 한 번만 받으므로 늘 새로 받는다 — 브라우저가 붙잡고 있던 옛 표를 받아 하루 더 저장한 적이 있다(2026-12-30)
+    const r = await fetch(url, { cache: 'no-store', ...(ctrl ? { signal: ctrl.signal } : {}) });
     if (!r.ok) return null;
     const j = await r.json();
     if (!j || typeof j.map !== 'object' || typeof j.same !== 'object') return null;
