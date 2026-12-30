@@ -6,6 +6,7 @@
 2. ② 직접 요리 릴스는 [COOKING_REEL_GUIDE.md](COOKING_REEL_GUIDE.md), ① 훅 프롬프트는 [../store/VEO_PROMPT_RULES.md](../store/VEO_PROMPT_RULES.md).
 
 모든 광고 영상(후킹·요리·셀카형·캠핑 같은 일상 영상)에 지키는 것 — 2026-11-01 사용자:
+- **④ 데이터 릴스(`ShockReel`)는 배경음악 없음**(2026-12-31 사용자). 아래 음악 규칙은 나머지 형식에만.
 - **배경음악은 합성 곡(`make_bgm*.py`, `--engine`) 금지.** 저작권 무료 실제 곡(Mixkit)을 받아 `public/bgm_lib/` 에 두고 `scripts/add_bgm.py <in> 0 <out> --file public/bgm_lib/<곡>.mp3` 로 깐다.
   - 곡을 받기 전에 사용자에게 곡 이름·주소·크기를 말하고 허락받는다.
   - **멜로디 위주의 브이로그풍 밝은 곡**(어쿠스틱 기타·우쿨렐레·피아노 등). 펑크·스카·컨트리 같은 건 쓰지 않는다. 편마다 다른 곡, 쓴 곡은 REEL_FORMATS 표에.
