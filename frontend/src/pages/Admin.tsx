@@ -3105,7 +3105,7 @@ const TabRole: React.FC<{ title: string; children: React.ReactNode }> = ({ title
  * 들어온 기기 = 그 기간에 기록이 있는 기기(퍼널 맨 앞 칸과 같은 숫자). 사람 아닌 기기(링크 미리보기 봇 등)는 따로 보여 준다.
  * 대시보드와 요약 탭이 함께 쓴다.
  */
-const PeriodDevicesBox: React.FC<{ pd?: { active: number; new: number; returning: number; non_person?: number }; ranged: boolean; showFunnelNote?: boolean }> = ({ pd, ranged, showFunnelNote }) => {
+const PeriodDevicesBox: React.FC<{ pd?: { active: number; new: number; returning: number; non_person?: number; review?: number }; ranged: boolean; showFunnelNote?: boolean }> = ({ pd, ranged, showFunnelNote }) => {
   if (!pd) return null;
   return (
     <div style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 12, background: 'var(--surface-sub)', border: '1px solid var(--line-200)' }}>
@@ -3117,6 +3117,11 @@ const PeriodDevicesBox: React.FC<{ pd?: { active: number; new: number; returning
         = <b>새로 들어온 {num(pd.new)}대</b> <span style={{ color: 'var(--ink-500)' }}>(처음 기록된 기기)</span>
         {' + '}<b>다시 들어온 {num(pd.returning)}대</b> <span style={{ color: 'var(--ink-500)' }}>(예전에 온 적 있는 기기)</span>
       </div>
+      {(pd.review ?? 0) > 0 && (
+        <div style={{ fontSize: 12, marginTop: 4, color: 'var(--ink-700)' }}>
+          <b>심사·테스트 기기 {num(pd.review ?? 0)}대</b>는 뺐어요(스토어 심사 기기, 비공개 테스트 기기, 우리 점검용).
+        </div>
+      )}
       {(pd.non_person ?? 0) > 0 && (
         <div style={{ fontSize: 12, marginTop: 4, color: 'var(--ink-700)' }}>
           이 밖에 <b>사람 아닌 기기 {num(pd.non_person ?? 0)}대</b>가 더 기록됐어요(링크 미리보기 봇·약관만 열어 본 기기 등) — 위 숫자와 퍼널에서는 뺐어요.
@@ -3194,8 +3199,8 @@ const Overview: React.FC = () => {
       {head}
       {mineToggle}
       <div style={S.card}>
-        <h2 style={S.h2}>들어온 기기 — 오늘·어제·최근 7일·전체</h2>
-        <Range mode="fixed">기기 기준(사람 아닌 것 제외) · {mineNote} · 기간을 바꿔 자세히 보려면 「대시보드」 탭</Range>
+        <h2 style={S.h2}>앱 사용자 — 오늘·어제·최근 7일·전체</h2>
+        <Range mode="fixed">기기 기준(심사용·사람 아닌 것 제외) · {mineNote} · 기간을 바꿔 자세히 보려면 「대시보드」 탭</Range>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
             <colgroup><col style={{ width: '34%' }} /><col style={{ width: '15%' }} /><col style={{ width: '15%' }} /><col style={{ width: '18%' }} /><col style={{ width: '18%' }} /></colgroup>
@@ -3206,16 +3211,20 @@ const Overview: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {row('들어온 기기', 'active', { strong: true, sub: '그 기간에 기록 있는 기기' })}
+              {row('앱 사용자', 'app', { strong: true, sub: '설치해서 열어 본 사람' })}
+              {row('└ 처음 온', 'app_new', { indent: true })}
+              {row('└ 다시 온', 'app_returning', { indent: true })}
+              {row('들어온 기기', 'active', { strong: true, sub: '앱 + 웹 + 다운로드 페이지' })}
               {row('└ 새로 들어온', 'new', { indent: true, sub: '처음 기록된 기기' })}
               {row('└ 다시 들어온', 'returning', { indent: true, sub: '예전에도 온 기기' })}
+              {row('심사·테스트 기기', 'review', { sub: '스토어 심사 등(위에서 뺌)' })}
               {row('사람 아닌 기기', 'non_person', { sub: '봇 등(위에서 뺌)' })}
               {row('신규 가입', 'signups', { strong: true, sub: '그 기간 가입 계정' })}
             </tbody>
           </table>
         </div>
         <div style={{ fontSize: 11.5, color: 'var(--ink-500)', marginTop: 8, lineHeight: 1.6 }}>
-          「전체」의 들어온 기기는 처음부터 지금까지의 합계예요. 같은 사람이 폰·PC 로 들어오면 두 기기로 세어요.
+          <b>앱 사용자</b>가 제일 믿을 만한 숫자예요. 들어온 기기에는 웹을 스쳐 간 접속도 섞여 있어요. 앱·웹 구분은 10/12부터라 그 전 앱 사용자는 「들어온 기기」에만 있어요.
         </div>
       </div>
 

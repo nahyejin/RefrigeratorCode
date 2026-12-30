@@ -18,6 +18,8 @@
 
 import calendar
 import os
+import re
+import time
 from datetime import datetime, timedelta, timezone
 
 from flask import jsonify, request
@@ -34,14 +36,15 @@ _INFO_SCREEN = ("(screen IN ('/privacy', '/terms', '/account-deletion', '/coupan
 # 링크 검사 봇 몰림(2026-10-29 사용자: 「몇 초 안에 화면 하나만 열고 끝난 기기가 짧은 시간에 몰려 오면 사람 아님」).
 # 10/29 07:49~07:50 에 9대가 74초 사이에 들어와 화면 하나씩만 열고 같은 초에 끝났다(출처 instagram·m.facebook.com —
 # 프로필 링크를 바꾼 직후 메타가 링크를 검사한 것). 「빠른 기기」 = 화면 1개 이하 + 첫 기록과 끝 기록이 2초 이내.
-# 빠른 기기가 90초 안에 3대 이상 몰리면 그 기기들을 사람이 아닌 것(`other`)으로 센다. 파라미터가 없는 SQL 이라 어디에 끼워도 된다.
+# 빠른 기기가 180초 안에 3대 이상 몰리면 그 기기들을 사람이 아닌 것(`other`)으로 센다
+# (2026-12-30 90초 → 180초: 11/17~11/28 안드로이드 검사 봇이 1분 간격으로 3대씩 와서 양 끝 2대가 빠져나갔다. 새로 걸리는 46대 중 로그인한 기기는 0대). 파라미터가 없는 SQL 이라 어디에 끼워도 된다.
 _QUICK_DEVICES = (
     "SELECT device_id, MIN(created_at) t0 FROM user_events WHERE device_id IS NOT NULL GROUP BY device_id "
     "HAVING SUM(name = 'screen_view') <= 1 AND TIMESTAMPDIFF(SECOND, MIN(created_at), MAX(created_at)) <= 2"
 )
 BOT_DEVICES_SQL = (
     f"SELECT qa.device_id FROM ({_QUICK_DEVICES}) qa JOIN ({_QUICK_DEVICES}) qb "
-    "ON qb.device_id <> qa.device_id AND ABS(TIMESTAMPDIFF(SECOND, qa.t0, qb.t0)) <= 90 "
+    "ON qb.device_id <> qa.device_id AND ABS(TIMESTAMPDIFF(SECOND, qa.t0, qb.t0)) <= 180 "
     "GROUP BY qa.device_id HAVING COUNT(*) >= 2"
 )
 
@@ -196,8 +199,107 @@ def _stats_range():
     return start, end
 
 
+# ── 심사·테스트 기기(2026-12-30) ─────────────────────────────────────────────
+# 사용자 요청: 「심사용 기기 빼고 진짜 사용자만 보이게」. 스토어에 제출할 때마다 심사 기기가 「새 사용자」로 잡혀서,
+# 12월에 새로 들어온 앱 기기가 거의 전부 심사용이었다. 지우지 않고 셀 때만 뺀다. 규칙은 기록 750대에 대입해 확인했다.
+#   review_account : 심사용 계정(이메일에 `+review@`)으로만 로그인한 기기
+#   store_robot    : 기기 번호가 표준(UUID)이 아닌 기기 — 웹뷰가 낡아 `crypto.randomUUID` 가 없다. 구글 심사 로봇이 이렇고,
+#                    플레이 제출 2~7분 뒤에만 나타나 하루 만에 사라진다. 진짜 옛날 폰이면 이틀째 오거나 가입하는 순간 사람으로 센다.
+#   apple_review   : 애플 제출 뒤 48시간 안(또는 심사용 계정이 들어온 때의 앞뒤 12시간)에 처음 온 아이폰 앱 중, 하루만 오고 가입하지 않은 기기
+#   closed_test    : 구글 비공개 테스트(~10/13) 동안 거의 매일 와서 홈·내냉장고만 연 기기
+#   own_test       : 우리가 화면을 점검한 브라우저(AI 를 여러 번 눌렀는데 실제 AI 사용 기록이 하나도 없는 시험 화면 등)
+#
+# iOS 를 App Store 에 제출하면 아래에 한국 시각을 한 줄 더한다(빠뜨려도 심사용 계정이 들어오면 대부분 걸러진다).
+APPLE_SUBMISSIONS = (
+    '2026-10-16 00:19', '2026-10-19 01:08', '2026-10-20 01:29', '2026-10-23 07:59', '2026-10-30 01:10',
+    '2026-11-08 09:07', '2026-12-09 00:50', '2026-12-09 21:57', '2026-12-30 08:26', '2026-12-30 13:31',
+    '2026-12-30 14:45',
+)
+_OWN_BROWSER_TAILS = ('ce8aac',)   # Claude 가 배포 뒤 화면을 확인하는 브라우저(기기 번호 끝자리)
+_UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+_FALLBACK_RE = re.compile(r'^d[0-9a-z]+$')   # 앱이 스스로 만든 대체 번호(utils/usage.ts)
+_review_cache = {'at': 0.0, 'value': None}
+
+
+def classify_review_devices(rows, review_ids, ai_devices, submissions=APPLE_SUBMISSIONS):
+    """기기별 요약(rows) → `{device_id: 이유}`. DB 없이 시험할 수 있게 따로 둔다."""
+    subs = [datetime.strptime(t, '%Y-%m-%d %H:%M') for t in submissions]
+    review_ids = set(review_ids)
+    parsed = [(r, {int(x) for x in str(r['users'] or '').split(',') if x}) for r in rows]
+    signals = [r['first_at'] for r, users in parsed if r['platform'] == 'ios' and users and users <= review_ids]
+    out = {}
+    for r, users in parsed:
+        did, days = r['device_id'], int(r['days'] or 0)
+        first, last = r['first_at'], r['last_at']
+        if users:
+            # 다른 회원이 한 번이라도 로그인한 기기는 무조건 사람이다.
+            if users <= review_ids:
+                out[did] = 'review_account'
+        elif did.endswith(_OWN_BROWSER_TAILS):
+            out[did] = 'own_test'
+        elif not _UUID_RE.match(did):
+            if days <= 1 or not _FALLBACK_RE.match(did):
+                out[did] = 'store_robot'
+        elif days >= 8 and last < datetime(2026, 10, 15) and set(str(r['screens'] or '').split(',')) <= {'홈', '내냉장고'}:
+            out[did] = 'closed_test'
+        elif int(r['chats'] or 0) >= 5 and did not in ai_devices:
+            out[did] = 'own_test'
+        elif r['platform'] == 'ios' and int(r['app_views'] or 0) > 0 and days <= 1 and (
+                any(timedelta(0) <= first - t <= timedelta(hours=48) for t in subs)
+                or any(abs(first - t) <= timedelta(hours=12) for t in signals)):
+            out[did] = 'apple_review'
+    return out
+
+
+def _review_sets(get_db):
+    """`(심사용 계정 id 목록, {심사·테스트 기기: 이유})`. 5분 동안 기억해 둔다(탭마다 여러 번 부른다)."""
+    if _review_cache['value'] is not None and time.time() - _review_cache['at'] < 300:
+        return _review_cache['value']
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("SELECT id FROM users WHERE email LIKE %s", ('%+review@%',))
+        ids = [r['id'] for r in cursor.fetchall()]
+        cursor.execute("SHOW TABLES LIKE 'user_events'")
+        if not cursor.fetchone():
+            return ids, {}
+        cursor.execute(
+            "SELECT device_id, MAX(platform) platform, MIN(created_at) first_at, MAX(created_at) last_at, "
+            "COUNT(DISTINCT DATE(created_at)) days, GROUP_CONCAT(DISTINCT user_id) users, "
+            "GROUP_CONCAT(DISTINCT screen) screens, SUM(name = 'chat_use') chats, "
+            f"SUM(name = 'screen_view' AND screen IS NOT NULL AND NOT {_INFO_SCREEN.replace('%%', '%')}) app_views "
+            "FROM user_events WHERE device_id IS NOT NULL GROUP BY device_id"
+        )
+        rows = cursor.fetchall()
+        cursor.execute("SELECT DISTINCT device_id FROM llm_usage WHERE device_id IS NOT NULL")
+        ai_devices = {r['device_id'] for r in cursor.fetchall()}
+    finally:
+        cursor.close()
+        db.close()
+    value = (ids, classify_review_devices(rows, ids, ai_devices))
+    _review_cache.update(at=time.time(), value=value)
+    return value
+
+
+def _excluded_counts(get_db, ids, devices):
+    """화면에 적을 제외 수 — 「내 계정」 수에 심사용 계정이 섞이지 않게 나눠 준다."""
+    review_ids, review_devices = _review_sets(get_db)
+    return {
+        'excluded_users': len(set(ids) - set(review_ids)),
+        'excluded_devices': len(set(devices) - set(review_devices)),
+        'review_devices': len(review_devices),
+    }
+
+
 def _excluded(get_db):
-    """집계에서 뺄 계정과 기기.
+    """집계에서 뺄 계정과 기기 = 심사·테스트(언제나) + 내 활동(「내 활동 빼고 보기」를 켰을 때)."""
+    review_ids, review_devices = _review_sets(get_db)
+    ids, devices = _excluded_mine(get_db)
+    return list(dict.fromkeys(ids + review_ids)), list(dict.fromkeys(devices + list(review_devices)))
+
+
+def _excluded_mine(get_db):
+    """집계에서 뺄 내 계정과 기기.
 
     왜 지우지 않고 빼나:
         만든 사람 본인의 계정이 여러 개고(테스트하며 만든 것들), 그 활동이
@@ -354,6 +456,19 @@ def _reel_fields(body):
 
 
 
+def _period_review_count(cursor, start, end, review_devices):
+    """그 기간에 들어온 심사·테스트 기기 수(합계에서 뺀 것을 화면에 따로 적는다)."""
+    if not review_devices:
+        return 0
+    cond, params = _where('created_at', start, end)
+    marks = ",".join(["%s"] * len(review_devices))
+    cursor.execute(
+        f"SELECT COUNT(DISTINCT device_id) n FROM user_events WHERE device_id IN ({marks}){cond}",
+        tuple(review_devices) + tuple(params),
+    )
+    return int((cursor.fetchone() or {}).get('n') or 0)
+
+
 def _period_device_counts(cursor, start, end, ev_cond, ev_params, nd_cond, nd_params):
     """한 기간의 기기 수 — `{active, new, returning, non_person}`.
 
@@ -371,16 +486,20 @@ def _period_device_counts(cursor, start, end, ev_cond, ev_params, nd_cond, nd_pa
     cursor.execute(
         "SELECT COALESCE(SUM(CASE WHEN p.k IS NULL OR p.k <> 'other' THEN 1 ELSE 0 END), 0) AS active, "
         f"COALESCE(SUM(CASE WHEN (p.k IS NULL OR p.k <> 'other') AND {p_new} THEN 1 ELSE 0 END), 0) AS new_n, "
+        "COALESCE(SUM(CASE WHEN p.k IN ('android', 'ios') THEN 1 ELSE 0 END), 0) AS app_n, "
+        f"COALESCE(SUM(CASE WHEN p.k IN ('android', 'ios') AND {p_new} THEN 1 ELSE 0 END), 0) AS app_new_n, "
         "COALESCE(SUM(CASE WHEN p.k = 'other' THEN 1 ELSE 0 END), 0) AS other_n FROM ("
         f"  SELECT device_id, {DEVICE_KIND} AS k FROM user_events WHERE device_id IS NOT NULL{ev_cond} GROUP BY device_id"
         ") p JOIN ("
         f"  SELECT device_id, MIN(created_at) AS first_at FROM user_events WHERE device_id IS NOT NULL{nd_cond} GROUP BY device_id"
         ") f ON f.device_id = p.device_id",
-        tuple(p_new_params) + tuple(ev_params) + tuple(nd_params),
+        tuple(p_new_params) * 2 + tuple(ev_params) + tuple(nd_params),
     )
     row = cursor.fetchone() or {}
     active, new = int(row.get('active') or 0), int(row.get('new_n') or 0)
-    return {'active': active, 'new': new, 'returning': max(active - new, 0), 'non_person': int(row.get('other_n') or 0)}
+    app, app_new = int(row.get('app_n') or 0), int(row.get('app_new_n') or 0)
+    return {'active': active, 'new': new, 'returning': max(active - new, 0), 'non_person': int(row.get('other_n') or 0),
+            'app': app, 'app_new': app_new, 'app_returning': max(app - app_new, 0)}
 
 
 def register(app, get_db):
@@ -1116,6 +1235,7 @@ def register(app, get_db):
             return err
         usage_quota.ensure_tables(get_db)
         ex_ids, ex_devices = _excluded(get_db)
+        review_devices = _review_sets(get_db)[1]
         now = datetime.now()
         today0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
         spans = [
@@ -1132,10 +1252,11 @@ def register(app, get_db):
             cursor.execute("SHOW TABLES LIKE 'user_events'")
             has_events = bool(cursor.fetchone())
             for key, label, start, end in spans:
-                counts = {'active': 0, 'new': 0, 'returning': 0, 'non_person': 0}
+                counts = {'active': 0, 'new': 0, 'returning': 0, 'non_person': 0, 'review': 0, 'app': 0, 'app_new': 0, 'app_returning': 0}
                 if has_events:
                     ev_cond, ev_params = _where('created_at', start, end, ex_ids, ex_devices, device_col='device_id')
                     counts = _period_device_counts(cursor, start, end, ev_cond, ev_params, nd_cond, nd_params)
+                    counts['review'] = _period_review_count(cursor, start, end, review_devices)
                 u_cond, u_params = "", []
                 if start:
                     u_cond += " AND created_at >= %s"
@@ -1154,7 +1275,7 @@ def register(app, get_db):
             db.close()
         return jsonify({
             'periods': out,
-            'filters': {'excluded_users': len(ex_ids), 'excluded_devices': len(ex_devices)},
+            'filters': _excluded_counts(get_db, ex_ids, ex_devices),
             'today_kst': datetime.now(timezone(timedelta(hours=9))).date().isoformat(),
         })
 
@@ -1428,6 +1549,7 @@ def register(app, get_db):
                 ]
                 # 이 기간에 **들어온** 기기 = 새로 들어온 + 다시 들어온(+ 사람 아닌 기기 수). 계산은 `_period_device_counts`(요약 탭 표와 공용).
                 period_devices = _period_device_counts(cursor, start, end, ev_cond, ev_params, nd_cond, nd_params)
+                period_devices['review'] = _period_review_count(cursor, start, end, _review_sets(get_db)[1])
                 # 지금까지 **누적** — 「다운로드 수가 어디 있나」 에 기간과 상관없이 답하는 숫자(2026-10-17).
                 # 기간 표만 있으면 최근 7일만 보여서 "그래서 전체 몇 대냐" 를 못 읽는다.
                 cursor.execute(
@@ -1793,7 +1915,7 @@ def register(app, get_db):
             'filters': {
                 'from': start.isoformat() if start else None,
                 'to': end.isoformat() if end else None,
-                'excluded_users': len(ex_ids),
+                **_excluded_counts(get_db, ex_ids, ex_devices),
                 'ranged': bool(start or end),
             },
             'periods': {
@@ -1918,7 +2040,7 @@ def register(app, get_db):
 
         return jsonify({
             'posts': out_posts, 'days': days, 'kinds': kinds, 'kind_labels': REEL_KINDS,
-            'filters': {'excluded_users': len(ids), 'excluded_devices': len(devices)},
+            'filters': _excluded_counts(get_db, ids, devices),
         })
 
     @app.route('/api/admin/reels', methods=['POST'])
@@ -2253,7 +2375,7 @@ def register(app, get_db):
             out['filters'] = {
                 'from': start.isoformat() if start else None,
                 'to': end.isoformat() if end else None,
-                'excluded_users': len(ex_ids),
+                **_excluded_counts(get_db, ex_ids, ex_devices),
                 'ranged': bool(start or end),
             }
             out['periods'] = {
