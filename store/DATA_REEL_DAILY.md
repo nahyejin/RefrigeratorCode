@@ -8,5 +8,6 @@
 4. **화면** — Pexels 무료 영상만. 재료·요리가 맞는지 프레임을 눈으로 본다(이름과 다른 음식이면 버린다). 사용자가 찍은 영상, 남의 영상·연예인 사진 금지.
 5. **목소리** — 앞부분만 `gen_tts_shock.py` 로(요청 1번). 끝의 앱 소개는 이미 녹음한 `public/shock_common/ad.mp3`(26.8초쯤)와 `app1~7.jpg`, 효과음을 그대로 쓴다. 무료 한도(429)면 멈추고 알린다.
 6. **끝 소개의 출처 문구** — 유튜브 명단은 구독자 50만 이상 요리 채널 49곳(2025-05 기록, `frontend/public/YouTube_Cooking_influencer.csv`), 네이버는 인플루언서 핫토픽(약 1만)과 블로그 요리 주제판(약 3만 4천). 「5만 개 모두 상위 레시피」라고는 쓰지 않는다(주제판 글은 순위로 고른 게 아니다).
+   - 도구(PC·클라우드 공통): 영상 자르기 `python scripts/shock_build.py clips shock_<편>`(`public/shock_<편>/clips.json`), 목소리 `python scripts/gen_tts_shock.py shock_<편>`, 그리기 `python scripts/shock_build.py render <컴포지션 id> out/<편>.mp4` — 모두 `my-video/` 에서. 클라우드는 `npm ci` 와 `pip install faster-whisper` 를 먼저.
 7. **확인** — 첫 프레임, 글자 잘림, 숫자, 자막 시각. 렌더는 앞·뒤 둘로 나눠 동시에 돌리고 이어 붙이면 빠르다.
 8. **한 벌로 전달** — 영상 + `store/data_reels/<날짜>_<주제>.md`(근거·인스타 본문·첫 댓글). 본문에 URL 을 넣지 않고 끝 두 줄은 공통 문구. 첫 예: `store/data_reels/20261230_김치찌개_설탕.md`.

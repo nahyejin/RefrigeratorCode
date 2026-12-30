@@ -28,6 +28,8 @@ TEXTS = {
 
 
 def key():
+    if not os.path.exists(os.path.join(ROOT, "backend", ".env")):
+        return None  # 클라우드: 키는 환경의 네트워크 비밀이 요청에 붙인다
     for line in open(os.path.join(ROOT, "backend", ".env"), encoding="utf-8"):
         if line.startswith("GEMINI_API_KEY="):
             return line.split("=", 1)[1].strip().strip('"').strip("'")
@@ -43,7 +45,7 @@ def synth(text, k):
     req = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": k})
+        headers={"Content-Type": "application/json", **({"x-goog-api-key": k} if k else {})})
     r = json.load(urllib.request.urlopen(req, timeout=120))
     part = r["candidates"][0]["content"]["parts"][0]["inlineData"]
     return base64.b64decode(part["data"])  # 24kHz 16bit mono PCM
