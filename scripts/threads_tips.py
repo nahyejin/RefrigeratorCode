@@ -6,7 +6,7 @@
     python scripts/threads_tips.py ask FILE.json   # 여러 질문을 한 번에(아래 ask 참고)
     python scripts/threads_tips.py apply FILE.json # 순서표(store/threads_queue.json) 갈아 끼우기(아래 apply 참고)
 
-남의 레시피 문장은 옮기지 않는다. 세어서 나온 숫자만 쓴다. 글에는 몇 개를 봤는지 적는다.
+남의 레시피 문장은 옮기지 않는다. 세어서 나온 숫자만 쓴다. 글에는 「50만 넘는 요리 유튜버들·네이버 레시피 5만개 분석」을 적고, 센 개수는 why 에만 적는다.
 """
 import json
 import re
