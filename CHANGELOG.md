@@ -15718,3 +15718,4 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 쿡매치 인스타 API 연결: `scripts/instagram_bot.py`(check·upload·publish·recent). 권한은 프로필 보기·콘텐츠 올리기만, 토큰은 `.env.instagram`(깃 무시). 1편을 비공개로 올려 두는 시험 성공(공개 안 함).
 - 데이터 릴스 1편(김치찌개 설탕) 쿡매치 인스타에 공개. 3편까지 허락받고 그 뒤 자동(`store/data_reels/POSTED.md`).
 - 데이터 릴스 음악: Mixkit 5곡을 받아 편마다 다르게 돌려 씀(순서·까는 법 `store/REEL_FORMATS.md` ④).
+- 음악은 순서대로가 아니라 내용에 맞춰 고르게 바꿈(비밀 폭로=긴장, 순위=밀어붙이는 베이스 등), 음악 크기도 올림.
