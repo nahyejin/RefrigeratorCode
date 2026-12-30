@@ -2675,7 +2675,7 @@ const RecipeList: React.FC = () => {
                   myIngredients.length > 0
                     ? `내 재료 ${myIngredients.length}개와 맞는 요리를 찾는 중`
                     : '레시피를 불러오는 중',
-                  '레시피 4만여 개를 하나씩 맞춰 보는 중',
+                  '레시피 약 5만 개를 하나씩 맞춰 보는 중',
                   '매칭률이 높은 순서로 고르는 중',
                   '거의 다 왔어요',
                 ]}

@@ -6,7 +6,8 @@
 마크는 메인 앱 아이콘(frontend/assets/icon.png = 옅은 판: 흰 타일 + 노랑 재료, 2026-11-08 확정)을 앱 아이콘처럼
 둥근 모서리(22.37%) 타일로 노랑 바탕 위에 얹는다 — 스토어 목록·홈 화면에서 보는 아이콘과 같은 그림이라 링크 미리보기에서 곧바로 이어진다.
 (예전에는 노랑 바탕판을 바탕에 이음매 없이 붙여 마크만 크게 보이게 했다 — 스플래시와 같은 모습. 아이콘이 옅은 판으로 바뀌어 어긋나 보여 바꿨다.)
-문구는 사실 확인된 것만: 레시피 44,001건 = 네이버 39,630 + 유튜브 4,371, 매일 엄선 수집.
+문구는 사실 확인된 것만: 앱에 보이는 레시피 48,874건(2026-12-30 운영 DB) → 「약 5만 개」, 매일 엄선 수집.
+그림을 바꾸면 index.html·download.html 의 `og_image.png?v=` 값도 바꾼다(카톡 등이 옛 그림을 기억하지 않게).
 글꼴은 시안과 같은 Noto Sans KR(없으면 맑은 고딕 굵게).
 """
 import os
@@ -38,8 +39,6 @@ def font(size, weight=900):
 
 
 def main():
-    # 44,001 = 39,630 + 4,371 — 숫자가 어긋나면 이 이미지를 만들지 않는다
-    assert 39630 + 4371 == 44001
     im = Image.new("RGB", (W, H), BRAND)
     d = ImageDraw.Draw(im)
     S = 440
@@ -48,11 +47,11 @@ def main():
     ImageDraw.Draw(m).rounded_rectangle([0, 0, S * 4 - 1, S * 4 - 1], radius=int(S * 4 * 0.2237), fill=255)
     im.paste(icon, (80, (H - S) // 2), m.resize((S, S), Image.LANCZOS))
     x = 580
-    f1 = font(60, 900)
-    d.text((x, 150), "인기 레시피만 4만 개,", font=f1, fill=INK)
+    f1 = font(56, 900)
+    d.text((x, 150), "인기 레시피만 약 5만 개,", font=f1, fill=INK)
     d.text((x, 232), "뭘 골라도 맛집", font=f1, fill=INK)
     f2 = font(29, 600)
-    d.text((x, 345), "네이버·유튜브 인기 레시피 44,001개를", font=f2, fill=INK_SUB)
+    d.text((x, 345), "네이버·유튜브 인기 레시피 약 5만 개를", font=f2, fill=INK_SUB)
     d.text((x, 389), "매일 엄선해서 모아요", font=f2, fill=INK_SUB)
     # 아래: 워드마크(굵은 한글 + 작은 영문) — 앱 헤더와 같은 구성
     d.text((x, 485), "쿡매치", font=font(52, 900), fill=INK)
