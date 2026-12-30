@@ -44,3 +44,7 @@ no_shutdown.flag
 
 # DB 정리 스크립트 백업(운영 데이터)
 backups/
+
+# 릴스용 무료 스톡 원본(Pexels) — 번호는 store/REEL_FORMATS.md ④
+my-video/public/stock/
+my-video/public/shock_*/*.mp4
