@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { CONTACT } from '../components/ContactBox';
 import { MenuGroup, MenuRow, MenuIcons } from '../components/MenuList';
+import { markReviewOpened, storeReviewUrl } from '../utils/appReview';
 import { mergeLocalDone, toDateKey, formatWonShort, ESTIMATED_SAVINGS_PER_MEAL_DEFAULT } from './CookingCalendar';
 import { getRecentRecipes, RECENT_CHANGED_EVENT } from '../utils/recentRecipes';
 import GroupTitle from '../components/ui/GroupTitle';
@@ -650,6 +651,7 @@ const MyPage: React.FC = () => {
   const location = useLocation();
   /** 관리자에게만 어드민 입구를 보여준다 (실제 권한 검사는 서버가 한다) */
   const isAdmin = useIsAdmin();
+  const reviewUrl = storeReviewUrl();
   /** 크레딧 묶음 제목을 그릴지 판단하는 용도 — 값 자체는 `UsageGauge` 가 쓴다. */
   const usageNow = useUsage();
   // ── 사용 가이드 16~18단계(마지막) ─────────────────────────────
@@ -1575,6 +1577,8 @@ const MyPage: React.FC = () => {
         <MenuRow icon={MenuIcons.guide} label="사용 가이드 다시 보기"
                  onClick={() => { requestUsageGuideReplay(); navigate('/my-fridge'); }} />
         <MenuRow icon={MenuIcons.instagram} label="인스타그램으로 문의하기" href={`https://ig.me/m/${CONTACT.instagram}`} />
+        {/* 앱에서만 보인다(2026-12-31) — 웹에는 평가할 스토어가 없다. */}
+        {reviewUrl && <MenuRow icon={MenuIcons.star} label="평가 남기기" href={reviewUrl} onClick={markReviewOpened} />}
         {/* 방침·약관은 **한 줄**(2026-11-06 요청: 위 두 줄과 같은 모양으로, 둘은 합쳐서). 약관 화면 위쪽 탭으로 방침과 오갈 수 있다. */}
         <MenuRow icon={MenuIcons.file} label="이용약관 · 개인정보처리방침" to="/terms" />
       </MenuGroup>

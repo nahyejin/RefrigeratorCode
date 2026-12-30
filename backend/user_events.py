@@ -56,7 +56,7 @@ ALLOWED = {
     # 다운로드 페이지(/download)에서 스토어로 넘어간 것(2026-10-29). detail: app_store / play_store / web 은 버튼을 누른 것,
     # app_store_auto / play_store_auto 는 휴대폰이라 스토어로 바로 넘긴 것. 유입(source)과 함께 본다.
     "store_click",
-    # 앱에서 스토어 평가 창을 부탁했다(2026-12-30). detail: done(요리 완료 뒤) / save(두 개째 저장 뒤). 별점은 스토어가 알려 주지 않는다.
+    # 앱에서 스토어 평가 창을 부탁했다(2026-12-30). detail: done(요리 완료 뒤) / save(두 개째 저장 뒤) / menu(마이페이지 「평가 남기기」를 눌러 스토어로 감). 별점은 스토어가 알려 주지 않는다.
     "review_ask",
 }
 

@@ -37,6 +37,7 @@ type RowProps = {
   to?: string;
   /** 바깥 주소(새 창) */
   href?: string;
+  /** `href` 와 같이 주면 주소를 열기 직전에 부른다. */
   onClick?: () => void;
 };
 
@@ -61,7 +62,7 @@ export const MenuRow: React.FC<RowProps> = ({ icon, label, muted, to, href, onCl
     </>
   );
   if (to) return <Link to={to} style={style}>{inner}</Link>;
-  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" style={style}>{inner}</a>;
+  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} style={style}>{inner}</a>;
   return <button type="button" onClick={onClick} style={style}>{inner}</button>;
 };
 
@@ -76,6 +77,7 @@ const Ico: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 export const MenuIcons = {
   guide: <Ico><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.5" /><path d="M12 17h.01" /></Ico>,
   instagram: <Ico><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="0.6" /></Ico>,
+  star: <Ico><path d="M12 3.6l2.55 5.17 5.7.83-4.12 4.02.97 5.68L12 16.62 6.9 19.3l.97-5.68L3.75 9.6l5.7-.83z" /></Ico>,
   file: <Ico><path d="M7 3.5h7l4 4V20.5H7z" /><path d="M14 3.5v4h4" /></Ico>,
   admin: <Ico><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" /></Ico>,
 };

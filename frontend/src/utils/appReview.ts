@@ -72,6 +72,26 @@ function plan(trigger: 'done' | 'save') {
   timer = window.setTimeout(tick, FIRST_WAIT_MS);
 }
 
+/**
+ * 마이페이지 「평가 남기기」가 여는 주소(2026-12-31). 앱이 아니면 null — 웹에서는 줄을 안 보인다.
+ * 스토어 창(`requestReview`)은 뜰지 말지를 스토어가 정해서 **버튼에 붙이면 안 된다**(눌러도 아무 일 없을 수 있음,
+ * 애플도 버튼에는 이 링크를 쓰라고 안내). 아이폰은 평가 쓰는 화면이 바로, 안드로이드는 앱 페이지가 열린다.
+ */
+export function storeReviewUrl(platform: string = Capacitor.getPlatform()): string | null {
+  if (platform === 'ios') return 'https://apps.apple.com/kr/app/id6814209983?action=write-review';
+  if (platform === 'android') return 'https://play.google.com/store/apps/details?id=kr.cookmatch.app';
+  return null;
+}
+
+/** 「평가 남기기」를 눌렀다 — 스스로 간 사람에게 창으로 또 묻지 않는다. */
+export function markReviewOpened(): void {
+  try {
+    localStorage.setItem(ASKED_KEY, new Date().toISOString());
+  } catch { /* 저장을 못 하면 창도 원래 안 뜬다 */ }
+  if (timer !== null) { window.clearTimeout(timer); timer = null; }
+  track('review_ask', 'menu');
+}
+
 /** 앱에서 한 번 켠다(AppRouter). 어느 화면에서 완료·저장하든 `recipeStorage` 가 쏘는 이벤트를 듣는다. */
 export function startReviewAsk(): () => void {
   if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('InAppReview')) return () => {};
