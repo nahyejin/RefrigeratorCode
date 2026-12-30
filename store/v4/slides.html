@@ -22,7 +22,7 @@ h1{font-size:42px;line-height:1.2;font-weight:800;letter-spacing:-.045em;white-s
 .shot img{display:block;width:100%;margin-top:var(--cut,0)}
 .art{position:absolute;display:block;filter:drop-shadow(0 10px 14px rgba(23,24,28,.16))}
 .pop{position:absolute;border-radius:22px;background:#fff;box-shadow:0 0 0 1px rgba(23,24,28,.05),0 22px 44px -14px rgba(23,24,28,.26);overflow:hidden}
-.s-match h1{font-size:39px;line-height:1.22}.s-match .copy p{color:var(--ink);font-weight:700;font-size:19px}
+.s-match h1{font-size:36px;line-height:1.15}.s-match h1 b{display:inline-block;font-weight:800;font-size:78px;line-height:1.12;letter-spacing:-.055em;margin-left:-3px}.s-match .copy p{color:#3B3E45;font-size:18.5px;white-space:pre-line}
 .brand{display:flex;align-items:center;gap:7px;font-size:19px;font-weight:800;letter-spacing:-.05em;margin-bottom:18px}
 .brand img{height:27px}
 /* 영수증 */
@@ -71,18 +71,18 @@ function build(P,top){return {
    +`<div class="pop" style="left:24px;top:${P}px;width:${W}px;height:${h*z}px;border-radius:30px;background:#1A1A1E"><img src="src/${c[0]}.png" style="position:absolute;width:${390*z}px;left:${-12*z}px;top:${-25*z}px"></div>`},
  fridge:()=>copy('','곧 상할 재료가\n한눈에 보여요','남은 날을 세어서 먼저 쓸 재료를 알려 드려요')+phone('fridge',56),
  season:()=>copy('','지금 싼\n제철 재료로 한 끼','예년보다 싼 재료와 그 재료로 만든 요리')+phone('season',56)+art('배추',212,top-36,80,-8)+art('굴',300,top-28,76,10),
- match:()=>copy([2,'요리 고르기',0],'유튜브 상위 채널과\n네이버 인플루언서\n레시피를 골라 모았어요','요리 블로그까지 약 5만 개, 되는 요리부터')+phone('match',78),
+ match:()=>copy([2,'요리 고르기',0],'골라 모은 레시피\n<b>약 5만 개</b>','구독자 50만 이상 유튜브 채널과\n네이버 인플루언서, 요리 블로그에서 모았어요')+phone('match',tall?78:138),
  more:()=>copy('','요리하는 날이\n더 편해져요','')+`<div class="bento"><div class="cell w"><h2>홈 화면에서 AI에게 바로 묻기</h2><div class="wid"><div class="ask">오늘 뭐 해 먹을까요?<i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg></i></div><div class="chips"><span>냉장고 재료로</span><span>임박 재료로</span><span>일주일 식단</span></div></div></div>
    <div class="cell t"><h2>조리 순서를<br>읽어 줘요</h2><div class="step"><b>1</b>두부를 깍둑썰어요</div><div class="step now"><b>2</b>된장을 풀고 감자부터 끓여요</div><div class="step"><b>3</b>애호박을 넣어요</div></div>
    <div class="cell t"><h2>냉장고를<br>가족과 같이</h2><div class="who"><span style="--c:#3B82F6">엄마</span><em>대파 담음</em></div><div class="who"><span style="--c:#F97316">아빠</span><em>두부 뺌</em></div><div class="who"><span style="--c:#3B82F6">엄마</span><em>감자 담음</em></div></div>
    <div class="cell w"><h2>이번 달 8번 해 먹고<br>약 13만 원 아꼈어요</h2><div class="bar"><i style="width:25%;background:#3B82F6"></i><i style="width:15%;background:#F97316"></i></div><small>엄마 5번, 아빠 3번 · 목표 20번</small></div></div>`,
- feature:()=>`<div style="position:absolute;left:64px;top:92px"><div class="brand" style="font-size:30px;margin-bottom:26px;gap:10px"><img src="src/mark.svg" style="height:42px">쿡매치</div><h1 style="font-size:62px">오늘 뭐 먹지?\nAI가 골라 드려요</h1><p style="margin-top:20px;font-size:25px;line-height:1.5;white-space:pre-line;color:var(--sub);font-weight:500;letter-spacing:-.03em">유튜브 상위 채널·네이버 인플루언서·요리 블로그\n약 5만 개 레시피에서 내 재료로 골라요</p></div>`
+ feature:()=>`<div style="position:absolute;left:64px;top:92px"><div class="brand" style="font-size:30px;margin-bottom:26px;gap:10px"><img src="src/mark.svg" style="height:42px">쿡매치</div><h1 style="font-size:62px">오늘 뭐 먹지?\nAI가 골라 드려요</h1><p style="margin-top:20px;font-size:25px;line-height:1.5;white-space:pre-line;color:var(--sub);font-weight:500;letter-spacing:-.03em"><b style="color:var(--ink);font-size:31px;font-weight:800">레시피 약 5만 개</b>에서 내 재료로 골라요\n<span style="font-size:19px">구독자 50만 이상 유튜브 채널·네이버 인플루언서·요리 블로그</span></p></div>`
    +`<div class="phone" style="left:800px;top:52px;--pw:330px"><div class="screen"><div class="shot"><img src="src/ai_chat.png" style="margin-top:-${98*316/390}px"></div></div></div>`+art('토마토',560,48,104,10)+art('새우',548,352,112,-8)+art('브로콜리',918,300,120,12),
 }}
 let ART;
 fetch('src/art.json').then(r=>r.json()).then(async a=>{ART=a;const k=Q.get('s')||'ask';
  const top=tall?62:40, brandH=k==='ask'?45:0, tagH=['plan','photo','coach','match'].includes(k)?42:0;
- const P=k==='more'?(tall?190:160):top+brandH+tagH+(k==='match'?137:101)+37+(tall?38:26);
+ const P=k==='more'?(tall?190:160):top+brandH+tagH+(k==='match'?160:101)+37+(tall?38:26);
  document.documentElement.style.setProperty('--top',top+'px');document.documentElement.style.setProperty('--phone',P+'px');
  const d=document.createElement('div');d.className='slide on s-'+k;d.innerHTML=build(P,top)[k]();document.body.append(d);document.body.classList.toggle('b',Q.get('t')==='b');document.body.classList.toggle('tall',tall);
  await document.fonts.load('800 40px Pretendard','가');await document.fonts.load('500 16px Pretendard','가');await document.fonts.load('700 16px Pretendard','가');
