@@ -2,6 +2,7 @@
 
     python scripts/threads_bot.py fetch            # 내가 아직 답 안 한 남의 답글 → JSON 출력
     python scripts/threads_bot.py post FILE.json   # 승인된 항목 올리기 → 결과 JSON 출력
+    python scripts/threads_bot.py next             # store/threads_queue.json 의 다음 글 하나 올리기(하루 1개)
     python scripts/threads_bot.py stats            # 최근 글 조회·답글·좋아요
 
 토큰은 .env.threads 의 THREADS_TOKEN(깃 무시). 값은 절대 출력하지 않는다.
@@ -14,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ENV = Path(__file__).resolve().parent.parent / ".env.threads"
@@ -22,6 +24,8 @@ ME = "yoalmot.mom"
 
 
 def token():
+    if not ENV.exists():  # 클라우드: 토큰은 환경의 네트워크 비밀(graph.threads.net)로 프록시가 붙인다
+        return None
     for line in ENV.read_text(encoding="utf-8-sig").splitlines():
         if line.startswith("THREADS_TOKEN="):
             return line.split("=", 1)[1].strip()
@@ -29,7 +33,9 @@ def token():
 
 
 def call(path, method="GET", **q):
-    q["access_token"] = token()
+    t = token()
+    if t:
+        q["access_token"] = t
     data = urllib.parse.urlencode(q)
     url = API + path + ("?" + data if method == "GET" else "")
     req = urllib.request.Request(url, data=data.encode() if method == "POST" else None, method=method)
@@ -117,13 +123,46 @@ def publish(item):
 
 
 def post(path):
+    return post_items(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def post_items(items):
     res = []
-    for item in json.loads(Path(path).read_text(encoding="utf-8")):
+    for item in items:
         try:
             res.append(publish(item))
         except Exception as e:  # 하나 실패해도 나머지는 계속
             res.append({"id": item["id"], "ok": False, "error": str(e)[:300]})
     return res
+
+
+QUEUE = Path(__file__).resolve().parent.parent / "store" / "threads_queue.json"
+
+
+def next_post():
+    """순서표에서 다음 글 하나를 올리고 표시한다. 오늘(한국 시간) 이미 올린 글이 있거나 같은 글이 있으면 올리지 않는다."""
+    q = json.loads(QUEUE.read_text(encoding="utf-8"))
+    kst = timezone(timedelta(hours=9))
+    today = datetime.now(kst).date()
+    recent = my_posts(25)
+    if any(datetime.strptime(x["timestamp"], "%Y-%m-%dT%H:%M:%S%z").astimezone(kst).date() == today for x in recent):
+        return {"skipped": "오늘 올린 글이 이미 있음"}
+    seen = {(x.get("text") or "").strip() for x in recent}
+    for it in q:
+        if it["status"] != "ready":
+            continue
+        if it["text"].strip() in seen:
+            it["status"] = "posted"
+            continue
+        # 올리는 중 끊겨도 두 번 올라가지 않게 먼저 표시한다
+        it["status"] = "posting"
+        QUEUE.write_text(json.dumps(q, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        res = post_items([{"id": it["id"], "kind": "post", "text": it["text"]}])[0]
+        it.update(status="posted", link=res["permalink"], date=str(today)) if res["ok"] else it.update(status="failed", error=res["error"])
+        QUEUE.write_text(json.dumps(q, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        return {**res, "left": sum(x["status"] == "ready" for x in q)}
+    QUEUE.write_text(json.dumps(q, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return {"skipped": "올릴 글이 없음", "left": 0}
 
 
 def stats():
@@ -138,5 +177,5 @@ def stats():
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     cmd = sys.argv[1] if len(sys.argv) > 1 else "fetch"
-    result = {"fetch": fetch, "stats": stats}.get(cmd)
+    result = {"fetch": fetch, "stats": stats, "next": next_post}.get(cmd)
     print(json.dumps(result() if result else post(sys.argv[2]), ensure_ascii=False, indent=1))
