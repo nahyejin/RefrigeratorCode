@@ -24,6 +24,7 @@ import { REELS_HOOK_V6 } from "./ReelHooksV6";
 import { REELS_TALK, SearchBanner } from "./TalkReels";
 import { FeatureTail, FeatureDemoOne, demoOneLen, TAIL_TOTAL_FRAMES } from "./FeatureTail";
 import { TAIL_SCENES } from "./featureTailSpec";
+import { DataRank, DATA_REELS, rankTotal } from "./DataReel";
 import { AbsoluteFill } from "remotion";
 import { useCustomFont } from "./shared";
 
@@ -117,6 +118,9 @@ export const RemotionRoot: React.FC = () => {
         width={1080}
         height={1920}
       />
+      {DATA_REELS.map((s) => (
+        <Composition key={s.id} id={s.id} component={() => <DataRank s={s} />} durationInFrames={rankTotal(s)} fps={30} width={1080} height={1920} />
+      ))}
       <Composition id="FeatureTail" component={FeatureTail} durationInFrames={TAIL_TOTAL_FRAMES} fps={30} width={1080} height={1920} />
       {TAIL_SCENES.map((s) => (
         <Composition key={s.key} id={`FeatureDemo-${s.key.replace(/_/g, "-")}`} component={() => <FeatureDemoOne k={s.key} />} durationInFrames={demoOneLen(s)} fps={30} width={1080} height={1920} />
