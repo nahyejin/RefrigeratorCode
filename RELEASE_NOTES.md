@@ -17,9 +17,9 @@
 
 ---
 
-## 올릴 빌드 — iOS 1.0.16 · 빌드 24 / Android 1.0.19 · versionCode 20 (2026-12-30 준비, 아직 제출 전)
+## 올리는 중 — iOS 1.0.16 · 빌드 24(맥에서 제출 전) / Android 1.0.19 · versionCode 20(2026-12-30 심사 제출)
 
-**[Android] 1.0.19(20) 빌드 2026-12-30** — 바탕화면 `쿡매치_빌드_1.0.19/`(AAB 9.1MB, 서명 확인, `2_출시노트.txt`). **[iOS] 1.0.16(24)** — pbxproj 번호만 올림(앱·위젯 4곳). 맥에서 pull → `npm install` → `npm run build` → `npx cap sync ios` → 새로 Archive. 네이티브 변경 없음.
+**[Android] 1.0.19(20) 빌드 2026-12-30** — 바탕화면 `쿡매치_빌드_1.0.19/`(AAB 9.1MB, 서명 확인, `2_출시노트.txt`). **[iOS] 1.0.16(24)** — pbxproj 번호만 올림(앱·위젯 4곳). 맥에서 pull → `npm install` → `npm run build` → `npx cap sync ios` → 새로 Archive. **위젯 Swift 변경 있음**(`CookMatchWidget.swift` 한 파일, 「쿡 AI」·「제철 밥상」 추가. 새 파일은 없어 타깃 수정 불필요). Android 1.0.18(19)은 심사 중에 취소하고 1.0.19 로 바꿔 냄.
 
 **출시 노트(두 스토어 공통)**
 ```
