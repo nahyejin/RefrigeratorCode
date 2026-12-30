@@ -135,7 +135,17 @@ def publish(item):
 
 
 def post(path):
-    return post_items(json.loads(Path(path).read_text(encoding="utf-8")))
+    """답글은 올리기 직전에 다시 읽어, 이미 답한 댓글이면 건너뛴다(같은 댓글에 두 번 달지 않게)."""
+    items = json.loads(Path(path).read_text(encoding="utf-8"))
+    todo = {c["id"] for c in fetch()} if any(i["kind"] == "reply" for i in items) else set()
+    res = []
+    for i in items:
+        if i["kind"] == "reply" and i["reply_to"] not in todo:
+            res.append({"id": i["id"], "ok": False, "skipped": "이미 답했거나 최근 글 15개의 댓글이 아님"})
+            continue
+        todo.discard(i.get("reply_to"))
+        res += post_items([i])
+    return res
 
 
 def post_items(items):
