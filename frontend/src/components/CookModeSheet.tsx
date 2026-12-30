@@ -568,15 +568,15 @@ const CookModeSheet: React.FC<Props> = ({
               style={{
                 width: 32, height: 32, padding: 0, borderRadius: 9999, border: 'none',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                background: on ? '#FFD600' : 'rgba(34,34,34,0.7)', cursor: 'pointer',
+                background: on ? 'var(--action)' : 'rgba(34,34,34,0.7)', cursor: 'pointer',
                 flexShrink: 0,
               }}
             >
               <svg width={18} height={18} viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   d={path}
-                  fill={strokeOnly ? 'none' : (on ? '#1A1A1E' : '#FFFFFF')}
-                  stroke={on ? '#1A1A1E' : '#FFFFFF'}
+                  fill={strokeOnly ? 'none' : '#FFFFFF'}
+                  stroke="#FFFFFF"
                   strokeWidth={strokeOnly ? 2.4 : 1.7}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -703,7 +703,7 @@ const CookModeSheet: React.FC<Props> = ({
                   {names.map(n => (
                     <span key={n} style={{
                       fontSize: 12, padding: '4px 9px', borderRadius: 9999,
-                      background: have.has(n) ? '#FFF3B0' : 'var(--surface-sub)',
+                      background: have.has(n) ? 'var(--line-200)' : 'var(--surface-sub)',
                       color: 'var(--ink-700)',
                     }}>{n}</span>
                   ))}
@@ -764,8 +764,8 @@ const CookModeSheet: React.FC<Props> = ({
                       onClick={() => (speaking ? stopSpeaking() : speakFrom(0))}
                       style={{
                         minHeight: 34, padding: '9px 14px', borderRadius: 9999, border: 'none',
-                        background: speaking ? '#1A1A1E' : '#FFD600',
-                        color: speaking ? '#FFFFFF' : '#1A1A1E',
+                        background: speaking ? 'var(--danger)' : 'var(--action)',
+                        color: '#FFFFFF',
                         fontSize: 13, fontWeight: 700, cursor: 'pointer',
                         display: 'inline-flex', alignItems: 'center', gap: 6,
                       }}
@@ -835,7 +835,7 @@ const CookModeSheet: React.FC<Props> = ({
                             width: 8 + i * 5,
                             height: 3,
                             borderRadius: 2,
-                            background: on ? '#FFD600' : 'var(--ink-300)',
+                            background: on ? 'var(--ink-900)' : 'var(--ink-300)',
                           }}
                         />
                       </button>
@@ -855,14 +855,14 @@ const CookModeSheet: React.FC<Props> = ({
                       padding: '10px 12px', borderRadius: 12,
                       // 읽고 있는 단계를 짚어 준다. 소리만 나오면 어디까지 왔는지
                       // 모르고, 한눈 팔면 처음부터 다시 들어야 한다.
-                      background: at === i ? '#FFF8CC' : 'var(--surface-sub)',
+                      background: at === i ? 'var(--line-200)' : 'var(--surface-sub)',
                       cursor: speakable ? 'pointer' : 'default',
                     }}
                   >
                     <span style={{
                       flexShrink: 0, width: 22, height: 22, borderRadius: 9999,
-                      background: at === i ? '#FFD600' : 'var(--surface)',
-                      color: '#1A1A1E', fontSize: 12, fontWeight: 700,
+                      background: at === i ? 'var(--action)' : 'var(--surface)',
+                      color: at === i ? '#FFFFFF' : '#1A1A1E', fontSize: 12, fontWeight: 700,
                       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     }}>{i + 1}</span>
                     <span style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--ink-900)' }}>

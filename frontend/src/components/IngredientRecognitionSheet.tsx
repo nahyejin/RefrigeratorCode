@@ -526,8 +526,8 @@ const IngredientRecognitionSheet: React.FC<Props> = ({
                       style={{
                         width: 22, height: 22, borderRadius: 6, boxSizing: 'border-box',
                         border: row.checked ? 'none' : '1.5px solid var(--line-300)',
-                        background: row.checked ? '#FFD600' : '#FFFFFF',
-                        color: '#1A1A1E', fontSize: 13, fontWeight: 700, lineHeight: '22px',
+                        background: row.checked ? 'var(--action)' : '#FFFFFF',
+                        color: '#FFFFFF', fontSize: 13, fontWeight: 700, lineHeight: '22px',
                         textAlign: 'center', opacity: name ? 1 : 0.4,
                       }}
                     >
@@ -683,8 +683,8 @@ const IngredientRecognitionSheet: React.FC<Props> = ({
       }
       style={{
         width: '100%', minHeight: 52, borderRadius: 12, border: 'none',
-        background: selected.length === 0 ? 'var(--line-200)' : '#FFD600',
-        color: selected.length === 0 ? 'var(--ink-500)' : '#1A1A1E',
+        background: selected.length === 0 ? 'var(--line-200)' : 'var(--action)',
+        color: selected.length === 0 ? 'var(--ink-500)' : '#FFFFFF',
         fontSize: 16, fontWeight: 700,
         cursor: selected.length === 0 ? 'default' : 'pointer',
       }}

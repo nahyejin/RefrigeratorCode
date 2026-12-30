@@ -97,7 +97,7 @@ const DefaultIngredientsDialog: React.FC<Props> = ({ open, items, isLoggedIn, on
       </div>
       {removedIds.length > 0 && (
         <div style={{
-          marginTop: 14, padding: '10px 12px', borderRadius: 10, background: '#FFF8CC', border: '1px solid #FFE766',
+          marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'var(--surface-sub)', border: '1px solid var(--line-200)',
           fontSize: 12.5, lineHeight: 1.55, color: '#1A1A1E',
         }}>
           <b>지금 {removedIds.length}개를 뺐어요</b>

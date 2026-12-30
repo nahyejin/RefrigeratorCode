@@ -237,7 +237,7 @@ const UsedUpSheet: React.FC<Props> = ({ recipe, onClose }) => {
       {toast && createPortal(
         <div className="plan-toast" role="status">
           <span aria-hidden style={{
-            width: 18, height: 18, borderRadius: 9999, background: '#FFD600',
+            width: 18, height: 18, borderRadius: 9999, background: '#FFFFFF',
             color: '#1A1A1E', fontSize: 11, fontWeight: 800, flexShrink: 0,
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           }}>✓</span>

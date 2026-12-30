@@ -50,7 +50,7 @@ const ExpiryPushSheet: React.FC<{ onClose: () => void; onConfirm: () => void }> 
             onClick={onConfirm}
             style={{
               flex: 1, minHeight: 38, borderRadius: 12, border: 'none',
-              background: 'var(--brand)', color: '#1A1A1E',
+              background: 'var(--action)', color: '#FFFFFF',
               fontSize: 15, fontWeight: 700, cursor: 'pointer',
             }}
           >

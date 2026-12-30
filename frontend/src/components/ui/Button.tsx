@@ -35,7 +35,7 @@ const SIZES: Record<ButtonSize, React.CSSProperties> = {
 };
 
 const VARIANTS: Record<ButtonVariant, React.CSSProperties> = {
-  primary: { background: 'var(--brand)', color: 'var(--ink-900)', border: '1px solid transparent' },
+  primary: { background: 'var(--action)', color: 'var(--action-fg)', border: '1px solid transparent' },
   secondary: { background: 'var(--ink-900)', color: '#FFFFFF', border: '1px solid transparent' },
   outline: { background: 'var(--surface)', color: 'var(--ink-700)', border: '1px solid var(--line-300)' },
   ghost: { background: 'transparent', color: 'var(--ink-700)', border: '1px solid transparent' },

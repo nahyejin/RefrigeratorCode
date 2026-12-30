@@ -56,8 +56,8 @@ const RecipeShareHost: React.FC = () => {
   const pill = (on: boolean): React.CSSProperties => ({
     minHeight: 36, padding: '8px 14px', borderRadius: 9999, cursor: 'pointer',
     border: on ? '1px solid #1A1A1E' : '1px solid var(--line-200)',
-    background: on ? '#FFD600' : 'var(--surface)',
-    fontSize: 13.5, fontWeight: on ? 700 : 500, color: '#1A1A1E',
+    background: on ? 'var(--action)' : 'var(--surface)',
+    fontSize: 13.5, fontWeight: on ? 700 : 500, color: on ? '#FFFFFF' : '#1A1A1E',
   });
 
   return (
@@ -92,8 +92,8 @@ const RecipeShareHost: React.FC = () => {
               disabled={picked.length === 0 || sending}
               style={{
                 width: '100%', minHeight: 46, marginTop: 10, borderRadius: 10, border: 'none',
-                background: picked.length ? '#FFD600' : 'var(--line-200)',
-                color: picked.length ? '#1A1A1E' : 'var(--ink-500)', fontSize: 14, fontWeight: 700,
+                background: picked.length ? 'var(--action)' : 'var(--line-200)',
+                color: picked.length ? '#FFFFFF' : 'var(--ink-500)', fontSize: 14, fontWeight: 700,
                 cursor: picked.length ? 'pointer' : 'default',
               }}
             >

@@ -31,7 +31,7 @@ const Toggle: React.FC<ToggleProps> = ({ checked, onChange, label, hint }) => (
         borderRadius: 9999,
         border: 'none',
         padding: 2,
-        background: checked ? 'var(--brand)' : 'var(--line-300)',
+        background: checked ? 'var(--action)' : 'var(--line-300)',
         cursor: 'pointer',
         display: 'flex',
         alignItems: 'center',

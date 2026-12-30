@@ -24,7 +24,6 @@ import { shrinkImageForUpload } from '../utils/imageUtils';
 import { applyUsage, spendOptimistically, usageHeaders } from '../utils/usage';
 import { useUsage } from '../components/UsageMeter';
 import { loadIngredientCategoryMap, estimateExpiry, type CategoryMap } from '../utils/shelfLife';
-import { splitExpiring } from '../utils/expiry';
 import ExpiryBand from '../components/ExpiryBand';
 import FallingPriceRow from '../components/FallingPriceRow';
 import IngredientArt from '../components/IngredientArt';
@@ -55,23 +54,11 @@ import {
  * 임박은 색만으로 말하지 않는다. 빨간색은 "뭔가 급하다" 까지만 전하고 그게
  * 개수인지 등급인지는 말해 주지 않는다. 글자로 `임박 2개` 라고 적는다.
  */
-const BoxStat: React.FC<{ count: number; expiring: number }> = ({ count, expiring }) => (
+const BoxStat: React.FC<{ count: number }> = ({ count }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, marginLeft: 5 }}>
     <span aria-label={`재료 ${count}개`} style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-400)', whiteSpace: 'nowrap' }}>
       {count}
     </span>
-    {expiring > 0 && (
-      <span
-        style={{
-          height: 18, padding: '0 6px', boxSizing: 'border-box',
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          borderRadius: 9999, background: '#D14343', color: '#FFFFFF',
-          fontSize: 11, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap',
-        }}
-      >
-        임박 {expiring}개
-      </span>
-    )}
   </span>
 );
 
@@ -340,7 +327,7 @@ const RemoveAllButton: React.FC<{ box: StorageBox; onClick: () => void }> = ({ b
 
 /**
  * 재료 한 칸 — **큰 그림 + 아래 이름**(2026-12-30 「지금 보기가 너무 답답하다, 이미지를 우선으로」). 글자를 읽지 않고 그림으로 훑는다.
- * 남은 날은 날짜가 있는 재료만 그림 왼쪽 아래에 얹는다. 그림을 누르면 설정, 오른쪽 위 × 는 바로 삭제(이 화면의 핵심이라 그대로 둔다).
+ * 남은 날은 날짜가 있는 재료만 그림 왼쪽 아래에 얹는다. 그림을 누르면 설정, 오른쪽 위 × 는 한 번 묻고 뺀다.
  */
 const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemove, onSettingsClick, isFirstInFridge = false }) => {
   const dday = getDdayLabel(item);
@@ -371,8 +358,8 @@ const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemov
         onClick={() => onRemove(item.id)}
         style={{ position: 'absolute', top: -12, left: `calc(50% + ${PILL_ART / 2 - 18}px)`, width: 32, height: 32, padding: 0, border: 0, background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
-        <span aria-hidden style={{ width: 18, height: 18, borderRadius: 9, background: '#FFFFFF', border: '1px solid var(--line-200)', boxSizing: 'border-box', color: 'var(--ink-500)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <svg width={8} height={8} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+        <span aria-hidden style={{ width: 18, height: 18, borderRadius: 9, background: '#FFFFFF', color: 'var(--ink-400)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <svg width={9} height={9} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
         </span>
       </button>
     </div>
@@ -380,27 +367,21 @@ const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemov
 };
 
 /** 폰에서는 한 줄에 네 개(아주 좁은 폰은 세 개), 넓은 화면에서는 폭에 맞춰 더. */
-const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(60px, 1fr))', columnGap: 8, rowGap: 16, paddingTop: 6 };
+const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', columnGap: 8, rowGap: 16, paddingTop: 6 };
 /** 재료 그림 크기 — 칸 너비를 꽉 채우니(69px) 「너무 크다」(2026-12-30). */
-const PILL_ART = 52;
+const PILL_ART = 56;
+/** 조사 을/를 — 한글로 끝나지 않으면 '을(를)'. */
+const eulReul = (w: string) => {
+  const n = w.charCodeAt(w.length - 1);
+  return n < 0xac00 || n > 0xd7a3 ? '을(를)' : (n - 0xac00) % 28 ? '을' : '를';
+};
 
 /**
- * 보관함 한 칸 — **무채색 옅은 면**(2026-10-10). 처음엔 칸마다 하늘·민트·크림을 깔았는데 파랑·초록·노랑이
- * 촌스럽다는 지적이라 세 칸 모두 같은 옅은 회색으로 통일. 선·띠 없이 면 하나로 칸을 가르고, 칩·버튼은 흰 바탕이라 또렷하다.
+ * 보관함 한 칸 — **상자 없이**(2026-12-30 「여전히 답답하다」). 회색 바탕 위 테두리 카드 안에 잘린 목록이 또 들어 있어 좌우로 30px 를
+ * 잃고 상자 속 상자로 보였다. 이제 흰 화면에 바로 놓고, 칸 사이만 화면 끝까지 가는 옅은 띠로 가른다(당근 목록 문법).
  */
-// 2026-11-06 바탕 규칙(모음 화면 = 옅은 회색 바탕 + 흰 카드): 페이지 바탕이 회색이 되면서 보관함 면은 흰색 + 옅은 테두리.
-const SECTION_BG = '#FFFFFF';
-const SECTION_TINT: Record<StorageBox, string> = {
-  frozen: SECTION_BG,
-  fridge: SECTION_BG,
-  room: SECTION_BG,
-};
-const sectionStyle = (kind: StorageBox): React.CSSProperties => ({
-  padding: '14px 14px 10px',
-  marginBottom: 12,
-  borderRadius: 18,
-  background: SECTION_TINT[kind],
-  border: '1px solid var(--line-200)',
+const sectionStyle = (first = false): React.CSSProperties => ({
+  margin: '0 -20px', padding: first ? '10px 20px 22px' : '22px 20px', borderTop: first ? 0 : '8px solid var(--surface-sub)',
 });
 
 interface ScrollablePillSectionProps {
@@ -425,12 +406,14 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
   // 묶기를 켜도 접힌 높이는 같은 140(2026-10-17 사용자: "기존 기본 높이로"). 한때 묶으면 320 으로
   // 늘렸다가, measure 가 처음 값만 기억하는 바람에 묶기를 끄면 `전체 보기` 가 사라지는 버그가 났다.
   // 2026-12-30 큰 그림 타일로 바뀌어 접힌 높이도 260(묶음 제목 둘 + 그림 두 줄).
-  const COLLAPSED_MAX = collapsedMax ?? 260;
+  const COLLAPSED_MAX = collapsedMax ?? 280;
   const innerRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState(false);
   const [overflowing, setOverflowing] = React.useState(false);
   // 접힌 높이 아래로 밀려 처음 화면에 안 보이는 칩 수 — 버튼에 「8개 더 보기」 로 적는다.
   const [hiddenCount, setHiddenCount] = React.useState(0);
+  /** 접었을 때 실제로 자르는 높이 — `COLLAPSED_MAX` 안에 온전히 들어오는 마지막 재료 줄의 아래 끝. */
+  const [cutAt, setCutAt] = React.useState(COLLAPSED_MAX);
 
   // COLLAPSED_MAX 가 바뀌면(묶기 켜고 끔) 다시 재야 하므로 의존성에 넣는다.
   const measure = React.useCallback(() => {
@@ -440,7 +423,13 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
     // 칩의 아래 끝이 접힌 높이를 넘으면 "안 보이는 칩" 으로 센다(스크롤 맨 위 기준).
     const pills = el.querySelectorAll<HTMLElement>('[data-pill]');
     let hidden = 0;
-    pills.forEach(p => { if (p.offsetTop + p.offsetHeight > COLLAPSED_MAX + 2) hidden += 1; });
+    let cut = 0;
+    pills.forEach(p => {
+      const bottom = p.offsetTop + p.offsetHeight;
+      if (bottom > COLLAPSED_MAX + 2) hidden += 1;
+      else cut = Math.max(cut, bottom);
+    });
+    setCutAt(cut > 0 ? cut + 2 : COLLAPSED_MAX);
     setHiddenCount(hidden);
   }, [COLLAPSED_MAX]);
 
@@ -462,51 +451,17 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
 
   const collapsed = overflowing && !expanded;
 
-  // 접힌 채로도 **칸 안에서 스크롤**된다(2026-10-17 사용자 요청 — 10-10 에 「두 스크롤이 헷갈린다」 로
-  // 없앴던 것을 되살림). 그때의 불편을 덜려고: 끝까지 내리면 아래 흐림을 걷어 "끝" 이 보이게 하고,
-  // overscroll 은 기본값(끝에 닿으면 페이지가 이어서 스크롤 — 손가락이 칸에 갇히지 않는다).
-  const [atBottom, setAtBottom] = React.useState(false);
-  const [atTop, setAtTop] = React.useState(true);
-  const onInnerScroll = () => {
-    const el = innerRef.current;
-    if (!el) return;
-    setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
-    setAtTop(el.scrollTop <= 2);
-  };
-  // 다시 접을 때는 맨 위부터
-  React.useEffect(() => {
-    if (collapsed && innerRef.current) {
-      innerRef.current.scrollTop = 0;
-      setAtBottom(false);
-      setAtTop(true);
-    }
-  }, [collapsed]);
-
-  // 가장자리 흐림은 **마스크**로 — 색을 덮는 게 아니라 내용 자체를 투명하게 사라지게 한다. 바탕색과
-  // 맞출 필요가 없고 상자도 생기지 않는다. 아래는 더 남았을 때만, 위는 안에서 내려 봤을 때만.
-  const fadeTop = collapsed && !atTop ? 14 : 0;
-  const fadeBottom = collapsed && !atBottom ? 36 : 0;
-  const mask = collapsed
-    ? `linear-gradient(to bottom, transparent 0, #000 ${fadeTop}px, #000 calc(100% - ${fadeBottom}px), transparent 100%)`
-    : undefined;
-
   return (
     <div>
-      {/* 재료가 어디까지 있고 얼마나 남았나 — **상자로 가르지 않는다**(2026-10-17). 흰 판(색이 뒤집혀 튐) →
-          한 톤 깊은 회색 판(그래도 상자라 촌스러움)을 거쳐, 장식 대신 정보로: 접힌 가장자리는 내용이 투명하게
-          사라지고(마스크), 버튼이 「8개 더 보기」 처럼 남은 수를 말하고, 버튼 위에 칸 너비의 옅은 선 하나. */}
+      {/* 접힌 칸은 **재료 줄이 끝나는 곳에서** 끊는다(2026-12-30). 전에는 칸 안에서 또 스크롤되고 셋째 줄이 반쯤 잘려 흐려져, 화면이 갇힌 느낌이었다. */}
       <div
         ref={innerRef}
-        className="fridge-scroll"
-        onScroll={collapsed ? onInnerScroll : undefined}
         style={{
           position: 'relative', // 칩 offsetTop 기준
-          maxHeight: collapsed ? COLLAPSED_MAX : 'none',
-          overflowY: collapsed ? 'auto' : 'hidden',
-          overflowX: 'hidden',
-          WebkitOverflowScrolling: 'touch',
-          maskImage: mask,
-          WebkitMaskImage: mask,
+          maxHeight: collapsed ? cutAt : 'none',
+          overflow: 'hidden',
+          // 그림 모서리에 걸친 × 가 잘리지 않게 좌우로 조금 넓혀 둔다
+          margin: '0 -8px', padding: '0 8px',
         }}
       >
         {children}
@@ -517,12 +472,11 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
           onClick={() => setExpanded(v => !v)}
           aria-expanded={expanded}
           style={{
-            display: 'block', width: '100%', margin: '6px 0 0', padding: '8px 0 2px',
-            border: 'none', borderTop: '1px solid rgba(0,0,0,0.06)', borderRadius: 0, background: 'none', cursor: 'pointer',
-            fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)',
+            display: 'block', width: '100%', height: 44, margin: '14px 0 0', padding: 0, border: '1px solid var(--line-200)', borderRadius: 12,
+            background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--ink-700)',
           }}
         >
-          {expanded ? '접기 ∧' : hiddenCount > 0 ? `${hiddenCount}개 더 보기 ∨` : '전체 보기 ∨'}
+          {expanded ? '접기' : hiddenCount > 0 ? `${hiddenCount}개 더 보기` : '전체 보기'}
         </button>
       )}
     </div>
@@ -638,6 +592,8 @@ const MyFridge: React.FC = () => {
   const saveChainRef = React.useRef<Promise<unknown>>(Promise.resolve());
   /** [모두삭제] 확인 팝업이 어느 칸을 대상으로 열려 있는지 */
   const [removeAllTarget, setRemoveAllTarget] = useState<StorageBox | null>(null);
+  /** × 를 누른 재료 — 바로 지우지 않고 한 번 묻는다(2026-12-30 요청). */
+  const [removeTarget, setRemoveTarget] = useState<{ box: StorageBox; item: Ingredient } | null>(null);
   const [hasChanges, setHasChanges] = useState(false); // 변경사항 추적
   const lastSavedDataRef = React.useRef<{frozen: Ingredient[], fridge: Ingredient[], room: Ingredient[]} | null>(null);
   const { isLoggedIn, user } = useAuth();
@@ -2276,11 +2232,6 @@ const MyFridge: React.FC = () => {
     () => ({ frozen: frozen ?? [], fridge: fridge ?? [], room: room ?? [] }),
     [frozen, fridge, room],
   );
-  const expiringByBox = React.useMemo(() => {
-    const count = { frozen: 0, fridge: 0, room: 0 };
-    splitExpiring(fridgeBoxes, categoryMap).soon.forEach(it => { count[it.storage] += 1; });
-    return count;
-  }, [fridgeBoxes, categoryMap]);
   /**
    * 칸 하나의 재료 칩. 「종류별로 묶기」 가 켜져 있으면 재료 수와 상관없이 묶음마다 줄을 나눈다.
    * 묶음 안 순서는 그 칸의 정렬(유통기한·구매·이름) 그대로.
@@ -2297,7 +2248,7 @@ const MyFridge: React.FC = () => {
         key={`${item.id}-${item.name}`}
         item={item}
         category={categoryMap[item.name]}
-        onRemove={(id) => removeTag(box, id)}
+        onRemove={() => setRemoveTarget({ box, item })}
         onSettingsClick={handleTagClick}
         isFirstInFridge={box === 'fridge' && first}
       />
@@ -2541,7 +2492,7 @@ const MyFridge: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--surface-sub)' }}>
+    <div className="min-h-screen" style={{ background: 'var(--surface)' }}>
       {/* 위 여백 76 = 헤더(56) + 20. **냉장고요리 검색창과 같은 자리**에서
           시작해야 한다(2026-10-09 지적: 이 화면만 위가 유독 넓다).
           전에는 80 + 아래 컨테이너의 marginTop 8 = 88 이었다. */}
@@ -2815,7 +2766,7 @@ const MyFridge: React.FC = () => {
             >
               <span aria-hidden style={{ width: 30, height: 18, borderRadius: 9999, padding: 2,
                                          boxSizing: 'border-box', transition: 'background .15s',
-                                         background: groupByKind ? 'var(--brand)' : 'var(--line-300)' }}>
+                                         background: groupByKind ? 'var(--action)' : 'var(--line-300)' }}>
                 <span style={{ display: 'block', width: 14, height: 14, borderRadius: '50%', background: '#FFFFFF',
                                transform: groupByKind ? 'translateX(12px)' : 'none', transition: 'transform .15s' }} />
               </span>
@@ -2879,13 +2830,13 @@ const MyFridge: React.FC = () => {
             style={{ background: 'transparent' }}
           >
           {/* 냉동보관 */}
-          <div style={sectionStyle('frozen')}>
+          <div style={sectionStyle(true)}>
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
             <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="frozen" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>냉동보관</span>
-              <BoxStat count={(frozen ?? []).length} expiring={expiringByBox.frozen} />
+              <BoxStat count={(frozen ?? []).length} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
                 <SortDropdown value={frozenSort} onChange={setFrozenSort} />
                 {(frozen ?? []).length > 0 && (
@@ -2901,13 +2852,13 @@ const MyFridge: React.FC = () => {
             </ScrollablePillSection>
           </div>
           {/* 냉장보관 */}
-          <div style={sectionStyle('fridge')}>
+          <div style={sectionStyle()}>
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
             <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="fridge" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>냉장보관</span>
-              <BoxStat count={(fridge ?? []).length} expiring={expiringByBox.fridge} />
+              <BoxStat count={(fridge ?? []).length} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
                 <SortDropdown value={fridgeSort} onChange={setFridgeSort} />
                 {fridge && fridge.length > 0 && (
@@ -2923,13 +2874,13 @@ const MyFridge: React.FC = () => {
             </ScrollablePillSection>
           </div>
           {/* 실온보관 */}
-          <div style={sectionStyle('room')}>
+          <div style={sectionStyle()}>
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
             <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="room" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>실온보관</span>
-              <BoxStat count={(room ?? []).length} expiring={expiringByBox.room} />
+              <BoxStat count={(room ?? []).length} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
                 <SortDropdown value={roomSort} onChange={setRoomSort} />
                 {room && room.length > 0 && (
@@ -2954,6 +2905,22 @@ const MyFridge: React.FC = () => {
         <div className="w-full">
           <BottomNavBar activeTab="myfridge" />
         </div>
+        <Dialog
+          open={removeTarget !== null}
+          onClose={() => setRemoveTarget(null)}
+          title={removeTarget ? `${removeTarget.item.name}${eulReul(removeTarget.item.name)} 뺄까요?` : ''}
+          showClose={false}
+          actions={[
+            { label: '취소', variant: 'outline', onClick: () => setRemoveTarget(null) },
+            {
+              label: '빼기',
+              onClick: () => {
+                if (removeTarget) removeTag(removeTarget.box, removeTarget.item.id);
+                setRemoveTarget(null);
+              },
+            },
+          ]}
+        />
         <Dialog
           open={removeAllTarget !== null}
           onClose={() => setRemoveAllTarget(null)}

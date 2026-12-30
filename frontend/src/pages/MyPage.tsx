@@ -1459,7 +1459,7 @@ const MyPage: React.FC = () => {
                 {count > 0 && (
                   <span aria-hidden style={{
                     position: 'absolute', top: -4, right: -9, minWidth: 20, height: 18, padding: '0 5px',
-                    boxSizing: 'border-box', borderRadius: 9, background: 'var(--brand)', color: 'var(--ink-900)',
+                    boxSizing: 'border-box', borderRadius: 9, background: 'var(--action)', color: '#FFFFFF',
                     fontSize: 11, fontWeight: 700, lineHeight: '18px', textAlign: 'center',
                   }}>{count}</span>
                 )}
@@ -1660,7 +1660,7 @@ const MyPage: React.FC = () => {
                   <button 
                     className={`h-10 px-3 rounded-lg text-[15px] font-semibold whitespace-nowrap mt-6 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
                       edit.nickname !== originalEdit.nickname && edit.nickname.trim() !== ''
-                        ? 'bg-[#FFD600] text-[#1A1A1E]'
+                        ? 'bg-[#1A1A1E] text-white'
                         : 'bg-gray-200 text-gray-400'
                     }`}
                     onClick={handleCheckNickname}
@@ -1847,7 +1847,7 @@ const MyPage: React.FC = () => {
                 <button
                   className={`flex-1 h-11 rounded-lg text-[16px] font-bold ${
                     hasChanges()
-                      ? 'bg-[#FFD600] text-[#1A1A1E] cursor-pointer'
+                      ? 'bg-[#1A1A1E] text-white cursor-pointer'
                       : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                   }`}
                   onClick={handleSave}

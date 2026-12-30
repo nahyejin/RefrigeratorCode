@@ -256,8 +256,8 @@ const STYLES = {
     padding: '0 6px',
     borderRadius: 9999,
     // 원색 노랑 → 옅은 노랑(2026-11-06: 마이캘린더에서 원색이 튄다는 지적과 같은 이유. 앱 토큰 `--brand-soft` / `--brand-on-soft`).
-    background: '#FFF1A8',
-    color: '#6B5200',
+    background: 'var(--line-200)',
+    color: 'var(--ink-700)',
     fontSize: 10,
     fontWeight: 800 as const,
     lineHeight: '15px',
@@ -434,12 +434,12 @@ const STYLES = {
   },
   ingredientPill: {
     padding: '2px 8px',
-    backgroundColor: '#FFF6C2',
-    color: '#92400E',
+    backgroundColor: 'var(--surface-sub)',
+    color: 'var(--ink-900)',
     borderRadius: 999,
     fontSize: 15,
     fontWeight: 500,
-    border: '1px solid #F59E0B',
+    border: '1px solid var(--line-300)',
     display: 'flex' as const,
     alignItems: 'center' as const,
     lineHeight: 1.2,
@@ -447,7 +447,7 @@ const STYLES = {
   },
   removeButton: {
     marginLeft: 4,
-    color: '#B45309',
+    color: 'var(--ink-500)',
     fontSize: 15,
     lineHeight: 1,
     padding: 0,
@@ -1015,7 +1015,7 @@ const RecipeSortBar = ({
             <span
               style={{
                 minWidth: 17, height: 17, padding: '0 4px', borderRadius: 9999,
-                background: '#FFD600', color: '#1A1A1E',
+                background: '#FFFFFF', color: '#1A1A1E',
                 fontSize: 10.5, fontWeight: 800, lineHeight: '17px',
                 textAlign: 'center', boxSizing: 'border-box',
               }}

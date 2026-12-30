@@ -448,7 +448,7 @@ const CookCoach: React.FC<{
                 className="ai-action flex-shrink-0"
                 disabled={loading || !input.trim()}
                 style={{
-                  width: 40, height: 40, borderRadius: 20, padding: 0, fontSize: 17, fontWeight: 800,
+                  background: '#FFFFFF', color: '#1A1A1E', width: 40, height: 40, borderRadius: 20, padding: 0, fontSize: 17, fontWeight: 800,
                   cursor: loading || !input.trim() ? 'default' : 'pointer',
                 }}
               >

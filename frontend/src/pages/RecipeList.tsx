@@ -2659,7 +2659,7 @@ const RecipeList: React.FC = () => {
                 padding: '10px 12px',
                 borderRadius: 10,
                 border: '1px solid var(--line-200)',
-                background: '#FFFBEA',
+                background: 'var(--surface-sub)',
                 color: 'var(--ink-700)',
                 fontSize: 13,
                 lineHeight: 1.4,

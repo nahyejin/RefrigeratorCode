@@ -78,11 +78,9 @@ const STYLES = {
     justifyContent: 'center'
   },
   expiryButton: {
-    boxShadow: '0 4px 16px 0 #ff980033',
     lineHeight: '1.3'
   },
   noExpiryButton: {
-    boxShadow: '0 4px 16px 0 #4fc3f733',
     lineHeight: '1.3'
   }
 };
@@ -254,9 +252,9 @@ export default function IngredientDetailModal({
                     borderRadius: 14,
                     cursor: 'pointer',
                     // 선택 상태를 파란 ring 대신 브랜드 톤으로 (앱 전체와 통일)
-                    background: storageType === opt.key ? 'var(--brand-soft)' : 'var(--surface)',
-                    border: `1px solid ${storageType === opt.key ? 'var(--brand-strong)' : 'var(--line-200)'}`,
-                    color: storageType === opt.key ? 'var(--brand-on-soft)' : 'var(--ink-500)',
+                    background: storageType === opt.key ? 'var(--surface)' : 'var(--surface)',
+                    border: `1.5px solid ${storageType === opt.key ? 'var(--ink-900)' : 'var(--line-200)'}`,
+                    color: storageType === opt.key ? 'var(--ink-900)' : 'var(--ink-500)',
                     transition: 'background 0.15s ease, border-color 0.15s ease, color 0.15s ease',
                   }}
                 >

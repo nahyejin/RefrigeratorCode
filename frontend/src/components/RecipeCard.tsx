@@ -630,8 +630,8 @@ const RecipeCard: React.FC<RecipeCardProps> = ({
           style={{
             ...(showRank ? STYLES.matchBadgeWithRank : STYLES.matchBadge),
             padding: '4px 10px',
-            background: lackingIngredients.length === 0 ? 'var(--brand)' : 'rgba(26,26,30,0.82)',
-            color: lackingIngredients.length === 0 ? 'var(--ink-900)' : '#FFFFFF',
+            background: lackingIngredients.length === 0 ? 'var(--action)' : 'rgba(26,26,30,0.82)',
+            color: '#FFFFFF',
             fontWeight: 700,
             fontSize: 13,
           }}
@@ -642,7 +642,7 @@ const RecipeCard: React.FC<RecipeCardProps> = ({
               fontWeight: 800,
               fontSize: 16,
               letterSpacing: '0.2px',
-              color: lackingIngredients.length === 0 ? 'var(--ink-900)' : 'var(--brand)',
+              color: '#FFFFFF',
             }}
           >
             {match.rate}%
@@ -680,11 +680,11 @@ const RecipeCard: React.FC<RecipeCardProps> = ({
         <div className="action-buttons" style={STYLES.actionButtons}>
           {ACTIONS.map(({ key, title, icon }) => (
             <span key={key} style={STYLES.actionButtonWrapper}>
-              {/* 켜진 것은 **노란 원**. 전에는 켜지면 흐려져서(투명도 .5) 오히려
+              {/* 켜진 것은 **흰 원**. 전에는 켜지면 흐려져서(투명도 .5) 오히려
                   못 누르는 것처럼 보였다 — 토글은 켜졌을 때 도드라져야 한다. */}
               <span style={{
                 ...STYLES.actionButtonBackground,
-                background: recipeActionState?.[key] ? '#FFD600' : 'rgba(34,34,34,0.7)',
+                background: recipeActionState?.[key] ? '#FFFFFF' : 'rgba(34,34,34,0.7)',
               }}></span>
               <button
                 title={title}
@@ -847,15 +847,15 @@ const RecipeCard: React.FC<RecipeCardProps> = ({
                 style={{
                   width: 26, height: 26, borderRadius: 9999,
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  background: on ? '#FFD600' : 'transparent',
+                  background: on ? 'var(--action)' : 'transparent',
                   transition: 'background .15s ease',
                 }}
               >
                 <svg width={16} height={16} viewBox="0 0 24 24">
                   <path
                     d={path}
-                    fill={strokeOnly ? 'none' : (on ? '#1A1A1E' : 'none')}
-                    stroke={on ? '#1A1A1E' : '#9A9AA3'}
+                    fill={strokeOnly ? 'none' : (on ? '#FFFFFF' : 'none')}
+                    stroke={on ? '#FFFFFF' : '#9A9AA3'}
                     strokeWidth={strokeOnly ? 2.6 : 2}
                     strokeLinecap="round"
                     strokeLinejoin="round"

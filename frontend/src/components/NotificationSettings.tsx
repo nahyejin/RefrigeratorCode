@@ -92,7 +92,7 @@ const AppNotificationSwitch: React.FC<{ title?: React.ReactNode }> = ({ title })
             aria-hidden
             style={{
               flexShrink: 0, width: 46, height: 26, borderRadius: 9999,
-              background: on ? '#FFD600' : 'var(--line-200)', position: 'relative', opacity: busy ? 0.5 : 1,
+              background: on ? 'var(--action)' : 'var(--line-200)', position: 'relative', opacity: busy ? 0.5 : 1,
             }}
           >
             <span
@@ -208,7 +208,7 @@ const WebNotificationSettings: React.FC<{ title?: React.ReactNode }> = ({ title 
           aria-hidden
           style={{
             flexShrink: 0, width: 46, height: 26, borderRadius: 9999,
-            background: on ? '#FFD600' : 'var(--line-200)',
+            background: on ? 'var(--action)' : 'var(--line-200)',
             position: 'relative', opacity: status === 'loading' ? 0.5 : 1,
           }}
         >

@@ -1183,8 +1183,8 @@ const IngredientDetail: React.FC<IngredientDetailProps> = ({ customTitle }) => {
                       onClick={() => handlePageChange(pageNum)}
                       style={{
                         padding: '6px 12px',
-                        background: pageNum === page ? '#FFD600' : 'transparent',
-                        color: pageNum === page ? '#1A1A1E' : '#1A1A1E',
+                        background: pageNum === page ? 'var(--action)' : 'transparent',
+                        color: pageNum === page ? '#FFFFFF' : '#1A1A1E',
                         fontWeight: pageNum === page ? '600' : '500',
                         border: 'none',
                         borderRadius: '6px',

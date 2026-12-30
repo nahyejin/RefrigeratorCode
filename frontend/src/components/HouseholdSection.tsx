@@ -500,8 +500,8 @@ const HouseholdSection: React.FC<HouseholdSectionProps> = ({ onChange, guideExpa
                           borderRadius: 8,
                           fontSize: 11.5,
                           fontWeight: 700,
-                          color: m.share_recipe_actions ? 'var(--ink-700)' : '#1A1A1E',
-                          background: m.share_recipe_actions ? '#FFFFFF' : 'var(--brand)',
+                          color: m.share_recipe_actions ? 'var(--ink-700)' : '#FFFFFF',
+                          background: m.share_recipe_actions ? '#FFFFFF' : 'var(--action)',
                           border: m.share_recipe_actions ? '1px solid var(--line-300)' : 'none',
                           cursor: 'pointer',
                         }}
@@ -520,8 +520,8 @@ const HouseholdSection: React.FC<HouseholdSectionProps> = ({ onChange, guideExpa
                           borderRadius: 8,
                           fontSize: 11.5,
                           fontWeight: 700,
-                          color: '#1A1A1E',
-                          background: 'var(--brand)',
+                          color: '#FFFFFF',
+                          background: 'var(--action)',
                           border: 'none',
                           cursor: 'pointer',
                         }}

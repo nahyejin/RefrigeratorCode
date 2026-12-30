@@ -243,7 +243,7 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
                   style={{ ...pillStyle(state), cursor: 'pointer', fontFamily: 'inherit' }}
                 >
                   {/* 노란 ✦ + 숨 쉬는 움직임 — 「눌러 볼 수 있는 AI 칩」이라는 표시(설명 글 없이) */}
-                  <span aria-hidden className="ai-tag" style={{ color: '#FFD600', marginRight: 4 }} />
+                  <span aria-hidden className="ai-tag" style={{ color: '#FFFFFF', marginRight: 4 }} />
                   {displayName}
                   <span aria-hidden style={{ margin: '0 5px', opacity: 0.7 }}>→</span>{target}
                 </button>

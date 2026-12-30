@@ -1,3 +1,4 @@
+import { COUPANG_NOTE } from './CoupangDisclaimer';
 import React from 'react';
 import Chip from './ui/Chip';
 import Sheet from './ui/Sheet';
@@ -112,8 +113,11 @@ const InfoIcon = () => (
   </svg>
 );
 
-/** 쿠팡 링크가 보이는 곳마다 바로 옆에 적는다(파트너스 고지 의무). */
-const AD_NOTE = '쿠팡 파트너스 활동으로 수수료를 받을 수 있어요';
+/** 조사 로/으로 — 받침이 없거나 ㄹ 이면 '로'. */
+const euRo = (w: string) => {
+  const j = (w.charCodeAt(w.length - 1) - 0xac00) % 28;
+  return j === 0 || j === 8 ? '로' : '으로';
+};
 
 const DropSentence: React.FC<{ f: FallingIngredient }> = ({ f }) => (
   <>{f.season && <><b style={{ color: LEAF, fontWeight: 700 }}>{f.season} 제철</b> · </>}예년 이맘때보다 <b style={{ color: DOWN, fontWeight: 700 }}>{f.pct}% 싸요</b></>
@@ -164,12 +168,12 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
       onClick={(e) => { e.stopPropagation(); setInfoOpen(true); }}
       aria-label={`${shortDate(asOf)} 시세 기준. 어떻게 골랐는지 보기`}
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 3, marginTop: 8, padding: '4px 0', minHeight: 24,
+        display: 'inline-flex', alignItems: 'center', gap: 3, marginTop: picked ? 8 : 0, padding: '4px 0', whiteSpace: 'nowrap', letterSpacing: '-0.2px', minHeight: 24,
         border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
-        fontSize: 11, color: 'var(--ink-400)',
+        fontSize: 11, color: 'var(--ink-500)',
       }}
     >
-      {shortDate(asOf)} · KAMIS 전국 평균 소매가
+      예년 이맘때와 비교한 KAMIS 전국 평균 소매가 · {shortDate(asOf)}
       <InfoIcon />
     </button>
   );
@@ -265,7 +269,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
         </ul>
         {/* 쿠팡 고지 — 맨 위에 있으니 제목보다 먼저 읽혀(2026-12-30 「가독성을 해친다」) 「사기」 버튼이 있는 목록 **바로 아래**로. */}
         {adsReady && list.some(f => !owns(f)) && (
-          <div style={{ margin: '6px 0 0', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>{AD_NOTE}</div>
+          <div style={{ margin: '6px 0 0', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>{COUPANG_NOTE}</div>
         )}
         {list.length > first && (
           <button
@@ -327,8 +331,8 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     onClick={() => onBuy(picked.name)}
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
-                      height: 42, marginTop: 12, borderRadius: 10, background: 'var(--brand)',
-                      color: '#1A1A1E', fontSize: 14, fontWeight: 700, textDecoration: 'none',
+                      height: 42, marginTop: 12, borderRadius: 10, background: 'var(--action)',
+                      color: '#FFFFFF', fontSize: 14, fontWeight: 700, textDecoration: 'none',
                     }}
                   >
                     {picked.name} 사러 가기
@@ -336,8 +340,8 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                       <path d="M6 3.5 10.5 8 6 12.5" />
                     </svg>
                   </a>
-                  <div style={{ marginTop: 6, fontSize: 10.5, lineHeight: 1.45, color: 'var(--ink-400)', textAlign: 'center', wordBreak: 'keep-all' }}>
-                    {AD_NOTE}
+                  <div style={{ marginTop: 6, fontSize: 11, lineHeight: 1.45, color: 'var(--ink-500)', textAlign: 'center', wordBreak: 'keep-all' }}>
+                    {COUPANG_NOTE}
                   </div>
                 </>
               );
@@ -350,17 +354,17 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
         <div style={{ display: 'grid', gap: 28 }}>
           {seasonal.length > 0 && renderBoard('season', '지금 싼 제철 재료', seasonal, 5)}
           {others.length > 0 && renderBoard('others', '그 밖에 싼 재료', others, 3)}
-          <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>
-            예년 이맘때와 비교한 전국 평균 시세예요. 쿠팡 판매가와 달라요.
-            <div>{sourceLine}</div>
-          </div>
+          <div>{sourceLine}</div>
         </div>
       )}
 
       {count > 0 && (
-        <div style={{ margin: '28px 0 0', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>
-          {picked ? `${picked.name} 요리` : '추천 요리'}
-          <span style={{ marginLeft: 5, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
+        // 이 화면의 주인공 — 재료 표와 섞이지 않게 화면 끝까지 가는 띠로 끊고, 재료 표 제목보다 크게.
+        <div style={{ margin: '24px -20px 0', padding: '24px 20px 0', borderTop: '8px solid var(--surface-sub)' }}>
+          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-0.5px', color: 'var(--ink-900)', wordBreak: 'keep-all' }}>
+            지금 싼 {picked ? `${picked.name}${euRo(picked.name)}` : '제철 재료로'} 만든 요리
+            <span style={{ marginLeft: 6, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
+          </h2>
         </div>
       )}
 

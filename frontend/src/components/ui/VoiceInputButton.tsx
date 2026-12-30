@@ -316,8 +316,8 @@ const VoiceInputButton: React.FC<{
             : (listening ? '#1A1A1E' : bare ? 'transparent' : 'var(--surface)'),
           color: dark
             ? (listening ? '#1A1A1E' : '#FFFFFF')
-            : (listening ? '#FFD600' : 'var(--ink-700)'),
-          boxShadow: listening ? (dark ? '0 0 0 3px rgba(255,255,255,.35)' : '0 0 0 3px rgba(255,214,0,.45)') : 'none',
+            : (listening ? '#FFFFFF' : 'var(--ink-700)'),
+          boxShadow: listening ? (dark ? '0 0 0 3px rgba(255,255,255,.35)' : '0 0 0 3px rgba(26,26,30,.14)') : 'none',
           cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1,
           transition: 'background .15s ease, color .15s ease, box-shadow .15s ease',
         }}

@@ -192,7 +192,7 @@ const CoupangAdCard: React.FC<CoupangAdCardProps> = ({
       </a>
 
       {/* 대가성 문구는 **누르기 전에** 보여야 한다 */}
-      <CoupangDisclaimer compact twoLines={narrow} />
+      <CoupangDisclaimer />
     </div>
   );
 };

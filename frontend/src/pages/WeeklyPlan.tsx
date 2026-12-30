@@ -1,3 +1,4 @@
+import { COUPANG_NOTE } from '../components/CoupangDisclaimer';
 import { shortRecipeTitle } from '../utils/recipeTitle';
 import React from 'react';
 import { saveFridgeChange } from '../utils/fridgeServer';
@@ -942,7 +943,7 @@ const WeeklyPlan: React.FC = () => {
         background: 'var(--surface)', border: '1px solid var(--line-200)',
         borderRadius: 14, padding: '14px 16px', marginBottom: 10,
         // 옛 주소(`?ai=1`)로 데려온 자리라는 걸 잠깐 알려 준다.
-        outline: fromAi ? '2px solid #FFD600' : 'none', outlineOffset: 2,
+        outline: fromAi ? '2px solid var(--ink-900)' : 'none', outlineOffset: 2,
       }}
     >
       <SectionHead
@@ -950,7 +951,7 @@ const WeeklyPlan: React.FC = () => {
           <>
             <span className="ai-tag" style={{
               fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '2px 6px', borderRadius: 6,
-              background: '#1A1A1E', color: '#FFD600',
+              background: '#1A1A1E', color: '#FFFFFF',
             }}>AI</span>
             조건이 있나요?
             <span style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--ink-500)' }}>(선택)</span>
@@ -962,7 +963,7 @@ const WeeklyPlan: React.FC = () => {
         <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
           <span aria-hidden style={{
             position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
-            color: '#C99700', display: 'inline-flex', pointerEvents: 'none',
+            color: 'var(--ink-500)', display: 'inline-flex', pointerEvents: 'none',
           }}>
             <Spark size={16} />
           </span>
@@ -1000,8 +1001,8 @@ const WeeklyPlan: React.FC = () => {
               style={{
                 flex: 'none', whiteSpace: 'nowrap',
                 minHeight: 30, padding: '6px 11px', borderRadius: 9999, border: 'none', cursor: 'pointer',
-                background: on ? '#FFF3B0' : 'var(--surface-sub)',
-                color: on ? '#7A5C00' : 'var(--ink-700)', fontSize: 12.5, fontWeight: on ? 700 : 500,
+                background: on ? 'var(--action)' : 'var(--surface-sub)',
+                color: on ? '#FFFFFF' : 'var(--ink-700)', fontSize: 12.5, fontWeight: on ? 700 : 500,
               }}
             >
               {x}
@@ -1046,7 +1047,7 @@ const WeeklyPlan: React.FC = () => {
           onClick={runPlan}
           style={{
             width: '100%', minHeight: 48, borderRadius: 24, border: 'none', cursor: 'pointer',
-            background: '#FFD600', color: '#1A1A1E',
+            background: 'var(--action)', color: '#FFFFFF',
             fontSize: 14.5, fontWeight: 700,
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
           }}
@@ -1188,7 +1189,7 @@ const WeeklyPlan: React.FC = () => {
               lineHeight: 1.4, overflow: 'hidden', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical',
             }}>{shortRecipeTitle(meal.recipe.title)}</span>
             {meal.recipe.why ? (
-              <span style={{ display: 'block', fontSize: 12, color: '#7A5C00', marginTop: 3 }}><InlineBold text={meal.recipe.why} /></span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-500)', marginTop: 3 }}><InlineBold text={meal.recipe.why} /></span>
             ) : typeof meal.recipe.match_rate === 'number' ? (
               <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-500)', marginTop: 3 }}>
                 가진 재료로 {meal.recipe.match_rate}% 만들 수 있어요
@@ -1325,8 +1326,8 @@ const WeeklyPlan: React.FC = () => {
                 onClick={applyPlan}
                 style={{
                   width: '100%', minHeight: 48, borderRadius: 12, border: 'none',
-                  background: saved ? '#1A1A1E' : '#FFD600',
-                  color: saved ? '#FFD600' : '#1A1A1E',
+                  background: saved ? 'var(--surface-sub)' : 'var(--action)',
+                  color: saved ? 'var(--ink-900)' : '#FFFFFF',
                   fontSize: 14.5, fontWeight: 700, cursor: 'pointer',
                   transition: 'background .18s ease, color .18s ease',
                 }}
@@ -1399,8 +1400,8 @@ const WeeklyPlan: React.FC = () => {
         && !slots.some(s => s.meals.length > 0) && (
         <div style={{
           marginBottom: 12, padding: '10px 12px', borderRadius: 10,
-          border: '1px solid #E0B400', background: '#FFFDF2',
-          fontSize: 12.5, color: '#7A5C00', lineHeight: 1.6, wordBreak: 'keep-all',
+          border: '1px solid var(--line-200)', background: 'var(--surface-sub)',
+          fontSize: 12.5, color: 'var(--ink-700)', lineHeight: 1.6, wordBreak: 'keep-all',
         }}>
           재료가 {planIngredients.length}개뿐이라 이번 주 7일을 다 못 채울 수도 있어요.
           재료를 몇 개 더 넣으면 더 다양하게 추천해 드려요.
@@ -1688,7 +1689,7 @@ const WeeklyPlan: React.FC = () => {
             }}
             style={{
               marginTop: 12, minHeight: 40, padding: '12px 16px', borderRadius: 10,
-              border: 'none', background: '#FFD600', color: '#1A1A1E',
+              border: 'none', background: 'var(--action)', color: '#FFFFFF',
               fontSize: 14, fontWeight: 700, cursor: 'pointer',
             }}
           >
@@ -1706,8 +1707,8 @@ const WeeklyPlan: React.FC = () => {
         && slots.some(s => s.meals.length > 0) && slots.some(s => s.meals.length === 0) && (
         <div style={{
           marginBottom: 10, padding: '10px 12px', borderRadius: 10,
-          border: '1px solid #E0B400', background: '#FFFDF2',
-          fontSize: 12.5, color: '#7A5C00', lineHeight: 1.6, wordBreak: 'keep-all',
+          border: '1px solid var(--line-200)', background: 'var(--surface-sub)',
+          fontSize: 12.5, color: 'var(--ink-700)', lineHeight: 1.6, wordBreak: 'keep-all',
         }}>
           냉장고 재료가 적어서 {slots.filter(s => s.meals.length > 0).length}일치만 추천했어요.
           재료를 더 넣으면 나머지 날도 채울 수 있어요.
@@ -1743,8 +1744,8 @@ const WeeklyPlan: React.FC = () => {
                   style={{
                     minHeight: 46, borderRadius: 10,
                     border: i === 0 ? 'none' : '1px solid var(--line-200)',
-                    background: i === 0 ? '#FFD600' : 'var(--surface)',
-                    color: '#1A1A1E', fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                    background: i === 0 ? 'var(--action)' : 'var(--surface)',
+                    color: i === 0 ? '#FFFFFF' : '#1A1A1E', fontSize: 14, fontWeight: 700, cursor: 'pointer',
                   }}
                 >
                   {text}
@@ -1760,7 +1761,7 @@ const WeeklyPlan: React.FC = () => {
       {toast !== null && (
         <div className="plan-toast" role="status">
           <span aria-hidden style={{
-            width: 18, height: 18, borderRadius: 9999, background: '#FFD600',
+            width: 18, height: 18, borderRadius: 9999, background: '#FFFFFF',
             color: '#1A1A1E', fontSize: 11, fontWeight: 800, flexShrink: 0,
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           }}>✓</span>
@@ -1793,7 +1794,7 @@ const WeeklyPlan: React.FC = () => {
 
           <div style={{
             position: 'relative', borderRadius: 12,
-            background: '#FFFCF2', border: '1px solid rgba(0,0,0,.06)',
+            background: '#FFFFFF', border: '1px solid rgba(0,0,0,.06)',
             boxShadow: '0 3px 10px rgba(0,0,0,.05)',
             padding: '20px 14px 12px',
           }}>
@@ -1830,7 +1831,7 @@ const WeeklyPlan: React.FC = () => {
                       style={{
                         width: 19, height: 19, borderRadius: 5, flexShrink: 0, padding: 0,
                         border: done ? 'none' : '1.5px solid var(--line-300)',
-                        background: done ? '#1A1A1E' : '#FFFFFF', color: '#FFD600',
+                        background: done ? '#1A1A1E' : '#FFFFFF', color: '#FFFFFF',
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                         cursor: 'pointer',
                       }}
@@ -1859,8 +1860,8 @@ const WeeklyPlan: React.FC = () => {
                         onClick={() => { track('coupang_click', name); pendingPurchaseRef.current = name; }}
                         style={{
                           flexShrink: 0, fontSize: 12, fontWeight: 700,
-                          color: '#1A1A1E', textDecoration: 'none',
-                          padding: '5px 10px', borderRadius: 8, background: '#FFD600',
+                          color: '#FFFFFF', textDecoration: 'none',
+                          padding: '5px 10px', borderRadius: 8, background: 'var(--action)',
                         }}
                       >
                         사러 가기
@@ -1873,7 +1874,7 @@ const WeeklyPlan: React.FC = () => {
           </div>
 
           <div style={{ fontSize: 11, color: 'var(--ink-500)', marginTop: 10, lineHeight: 1.6 }}>
-            쿠팡 파트너스 활동으로 수수료를 받을 수 있어요
+            {COUPANG_NOTE}
           </div>
         </div>
       )}
@@ -1902,7 +1903,7 @@ const WeeklyPlan: React.FC = () => {
       {addedToastName && (
         <div style={{
           position: 'fixed', left: '50%', bottom: 96, transform: 'translateX(-50%)',
-          zIndex: 'var(--z-toast)' as any, background: '#1A1A1E', color: '#FFD600',
+          zIndex: 'var(--z-toast)' as any, background: '#1A1A1E', color: '#FFFFFF',
           padding: '10px 18px', borderRadius: 9999, fontSize: 13, fontWeight: 700,
           whiteSpace: 'nowrap', boxShadow: '0 8px 20px rgba(0,0,0,.25)',
         }}>

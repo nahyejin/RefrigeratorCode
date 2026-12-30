@@ -61,7 +61,7 @@ const ExpiryAlert: React.FC<Props> = ({ boxes, categoryMap, within = SOON_DAYS, 
       style={{
         ...(bare ? {} : {
           border: '1px solid var(--line-200)',
-          borderLeft: `4px solid ${past.length ? '#D14343' : '#FFD600'}`,
+          borderLeft: `4px solid ${past.length ? '#D14343' : 'var(--ink-300)'}`,
           borderRadius: 12,
           background: 'var(--surface)',
           padding: '12px 14px',

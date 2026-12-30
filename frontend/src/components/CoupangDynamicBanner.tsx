@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Capacitor } from '@capacitor/core';
-import { OneLineCoupangDisclaimer } from './CoupangDisclaimer';
+import CoupangDisclaimer from './CoupangDisclaimer';
 
 /**
  * 쿠팡 파트너스 **다이내믹 배너**(iframe) — 조리 시트 「조리 순서」 위, 요리 캘린더 월 목표 아래, 내 냉장고·요즘 인기 맨 아래(모두 높이 50).
@@ -61,7 +61,7 @@ const CoupangDynamicBanner: React.FC<{
       {/* 회색 상자로 감싸 본문과 구분한다(2026-09-22) — 레시피 내용 사이에 끼어 있어서 "중요한 본문인가?"
           싶게 보였다. 대가성 문구도 상자 안에 둬서 이 영역 전체가 광고라는 게 한눈에 보이게. */}
       <div ref={boxRef} style={{ background: AD_BOX_BG, borderRadius: 12, padding: `6px ${AD_BOX_PAD_X}px 8px` }}>
-        <OneLineCoupangDisclaimer maxFont={11} align="center" style={{ margin: '0 0 5px' }} />
+        <CoupangDisclaimer style={{ textAlign: 'center', margin: '0 0 5px' }} />
         {width > 0 && (
           <iframe
             title="쿠팡 추천 상품"

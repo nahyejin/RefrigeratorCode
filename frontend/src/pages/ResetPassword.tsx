@@ -232,7 +232,7 @@ const ResetPassword: React.FC = () => {
                   <button
                     onClick={handleVerifyCode}
                     disabled={verifyingCode || verificationCode.length !== 6}
-                    className="h-[44px] px-2 bg-[#FFD600] text-[#1A1A1E] rounded-lg text-[13px] font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+                    className="h-[44px] px-2 bg-[#1A1A1E] text-white rounded-lg text-[13px] font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
                     style={{ minWidth: '65px' }}
                   >
                     {verifyingCode ? '확인 중...' : '인증하기'}

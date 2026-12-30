@@ -206,12 +206,12 @@ const RecipeRow: React.FC<RecipeRowProps> = ({
         >
           <span aria-hidden style={{
             width: 26, height: 26, borderRadius: 9999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            background: fav ? '#FFD600' : 'transparent', transition: 'background .15s ease',
+            background: fav ? 'var(--action)' : 'transparent', transition: 'background .15s ease',
           }}>
             <svg width={17} height={17} viewBox="0 0 24 24">
               <path
                 d="M12 2.75l2.72 5.51 6.08.88-4.4 4.29 1.04 6.05L12 16.62 6.56 19.48l1.04-6.05-4.4-4.29 6.08-.88L12 2.75z"
-                fill={fav ? '#1A1A1E' : 'none'} stroke={fav ? '#1A1A1E' : '#9A9AA3'} strokeWidth="2" strokeLinejoin="round"
+                fill={fav ? '#FFFFFF' : 'none'} stroke={fav ? '#FFFFFF' : '#9A9AA3'} strokeWidth="2" strokeLinejoin="round"
               />
             </svg>
           </span>

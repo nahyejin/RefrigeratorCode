@@ -229,9 +229,9 @@ const PlanThisDay: React.FC<Props> = ({ recipeId, title, link, thumbnail, popup,
                 style={{
                   minHeight: 32, padding: '8px 11px', borderRadius: 9999, cursor: 'pointer',
                   border: on ? '1px solid #1A1A1E' : removing ? '1px dashed #D93A3A' : '1px solid var(--line-200)',
-                  background: on ? '#FFD600' : 'var(--surface)',
+                  background: on ? 'var(--action)' : 'var(--surface)',
                   fontSize: 12.5, fontWeight: on ? 700 : 500,
-                  color: removing ? '#D93A3A' : '#1A1A1E',
+                  color: removing ? '#D93A3A' : on ? '#FFFFFF' : '#1A1A1E',
                   textDecoration: removing ? 'line-through' : 'none',
                 }}
               >
@@ -289,8 +289,8 @@ const PlanThisDay: React.FC<Props> = ({ recipeId, title, link, thumbnail, popup,
             disabled={!dirty}
             style={{
               flex: 1, width: '100%', minHeight: popup ? 44 : 40, borderRadius: 10, border: 'none',
-              background: dirty ? '#FFD600' : 'var(--line-200)',
-              color: dirty ? '#1A1A1E' : 'var(--ink-500)',
+              background: dirty ? 'var(--action)' : 'var(--line-200)',
+              color: dirty ? '#FFFFFF' : 'var(--ink-500)',
               fontSize: 13.5, fontWeight: 700, cursor: dirty ? 'pointer' : 'default',
             }}
           >
@@ -321,8 +321,8 @@ const PlanThisDay: React.FC<Props> = ({ recipeId, title, link, thumbnail, popup,
                 type="button"
                 onClick={() => commit('add')}
                 style={{
-                  minHeight: 46, borderRadius: 10, border: 'none', background: '#FFD600',
-                  color: '#1A1A1E', fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                  minHeight: 46, borderRadius: 10, border: 'none', background: 'var(--action)',
+                  color: '#FFFFFF', fontSize: 14, fontWeight: 700, cursor: 'pointer',
                 }}
               >
                 하나 더 넣기
@@ -348,7 +348,7 @@ const PlanThisDay: React.FC<Props> = ({ recipeId, title, link, thumbnail, popup,
       {toast && createPortal(
         <div className="plan-toast" role="status">
           <span aria-hidden style={{
-            width: 18, height: 18, borderRadius: 9999, background: '#FFD600',
+            width: 18, height: 18, borderRadius: 9999, background: '#FFFFFF',
             color: '#1A1A1E', fontSize: 11, fontWeight: 800, flexShrink: 0,
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           }}>✓</span>

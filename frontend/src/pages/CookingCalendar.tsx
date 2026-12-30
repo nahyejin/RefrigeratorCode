@@ -1,3 +1,4 @@
+import { COUPANG_NOTE } from '../components/CoupangDisclaimer';
 import { fetchTimeout } from '../utils/fetchTimeout';
 import { cachedMonth, cacheMonth } from '../utils/calendarCache';
 import * as React from 'react';
@@ -112,7 +113,7 @@ function formatTime(iso: string): string {
 // 색은 빨간 펜(2026-09-20, "주황이 아니라 빨간색으로"). 멤버 점 색에는 빨강·노랑을 넣지 않아
 // 이 표식과 헷갈리지 않는다.
 const PLAN_MARK_STROKE = '#E5383B';
-const PLAN_MARK_RING = '#C9A400'; // 주간 목록의 점선 카드 테두리에서만 쓴다
+const PLAN_MARK_RING = 'var(--ink-300)'; // 주간 목록의 점선 카드 테두리에서만 쓴다
 
 // 끝이 살짝 겹치고 완벽하지 않은 손글씨 동그라미 세 가지(32×28 칸). 날짜 숫자로 돌려 써서
 // 칸마다 조금씩 다르게 보이게 한다 — 똑같은 도장을 찍은 느낌을 피한다.
@@ -249,7 +250,7 @@ const ShoppingMemoCard: React.FC<{
 }> = ({ titleNode, items, boughtSet, onCheckboxClick, onLinkClick }) => (
   <div style={{
     position: 'relative', borderRadius: 12,
-    background: '#FFFCF2', border: '1px solid rgba(0,0,0,.06)',
+    background: '#FFFFFF', border: '1px solid rgba(0,0,0,.06)',
     boxShadow: '0 3px 10px rgba(0,0,0,.05)',
     padding: '20px 16px 14px',
   }}>
@@ -282,7 +283,7 @@ const ShoppingMemoCard: React.FC<{
               style={{
                 width: 20, height: 20, borderRadius: 6, flexShrink: 0, padding: 0,
                 border: bought ? 'none' : '1.5px solid var(--line-300)',
-                background: bought ? '#1A1A1E' : '#FFFFFF', color: '#FFD600',
+                background: bought ? '#1A1A1E' : '#FFFFFF', color: '#FFFFFF',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 cursor: 'pointer',
               }}
@@ -311,9 +312,9 @@ const ShoppingMemoCard: React.FC<{
               rel="noopener noreferrer sponsored"
               onClick={() => onLinkClick(name)}
               style={{
-                flexShrink: 0, fontSize: 11.5, fontWeight: 700, color: '#1A1A1E',
+                flexShrink: 0, fontSize: 11.5, fontWeight: 700, color: '#FFFFFF',
                 textDecoration: 'none', whiteSpace: 'nowrap',
-                padding: '5px 10px', borderRadius: 8, background: '#FFD600',
+                padding: '5px 10px', borderRadius: 8, background: 'var(--action)',
               }}
             >
               사러 가기
@@ -1948,7 +1949,7 @@ const CookingCalendar: React.FC = () => {
           />
         </div>
         <div style={{ fontSize: 10, color: 'var(--ink-500)', marginTop: 7, lineHeight: 1.5, padding: '0 2px' }}>
-          쿠팡 파트너스 활동으로 수수료를 받을 수 있어요
+          {COUPANG_NOTE}
         </div>
       </div>
     );
@@ -2069,7 +2070,7 @@ const CookingCalendar: React.FC = () => {
                 // blur 가 먼저 나가면 이 버튼이 사라져 클릭이 씹힌다.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={handleSaveGoal}
-                style={{ height: 30, padding: '0 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: '#1A1A1E', background: 'var(--brand)', border: 'none', cursor: 'pointer' }}
+                style={{ height: 30, padding: '0 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: '#FFFFFF', background: 'var(--action)', border: 'none', cursor: 'pointer' }}
               >
                 적용
               </button>
@@ -2185,7 +2186,7 @@ const CookingCalendar: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0 10px' }}>
               {editingSavingsPerMeal ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 4px 0 10px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--brand)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 4px 0 10px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--ink-900)' }}>
                   <span style={{ fontSize: 11, color: 'var(--ink-500)' }}>1인 한 끼</span>
                   <input
                     type="number"
@@ -2207,7 +2208,7 @@ const CookingCalendar: React.FC = () => {
                     // blur 가 먼저 나가면 버튼이 사라져 클릭이 씹힌다.
                     onMouseDown={e => e.preventDefault()}
                     onClick={handleSaveSavingsPerMeal}
-                    style={{ height: 22, padding: '0 8px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700, color: '#1A1A1E', background: 'var(--brand)', border: 'none', cursor: 'pointer' }}
+                    style={{ height: 22, padding: '0 8px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700, color: '#FFFFFF', background: 'var(--action)', border: 'none', cursor: 'pointer' }}
                   >
                     <CheckIcon />
                     저장
@@ -2230,7 +2231,7 @@ const CookingCalendar: React.FC = () => {
                 </button>
               )}
               {editingFamilySize ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 4px 0 10px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--brand)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 4px 0 10px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--ink-900)' }}>
                   <span style={{ fontSize: 11, color: 'var(--ink-500)' }}>식구</span>
                   <input
                     type="number"
@@ -2249,7 +2250,7 @@ const CookingCalendar: React.FC = () => {
                     // blur 가 먼저 나가면 버튼이 사라져 클릭이 씹힌다.
                     onMouseDown={e => e.preventDefault()}
                     onClick={handleSaveFamilySize}
-                    style={{ height: 22, padding: '0 8px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700, color: '#1A1A1E', background: 'var(--brand)', border: 'none', cursor: 'pointer' }}
+                    style={{ height: 22, padding: '0 8px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700, color: '#FFFFFF', background: 'var(--action)', border: 'none', cursor: 'pointer' }}
                   >
                     <CheckIcon />
                     저장
@@ -2709,7 +2710,7 @@ const CookingCalendar: React.FC = () => {
                   borderRadius: 12,
                   // 점선 = 아직 안 한 것. 실선(완료 기록)과 눈으로 바로 갈린다.
                   border: planned ? `1px dashed ${PLAN_MARK_RING}` : '1px solid var(--line-200)',
-                  background: planned ? '#FFFDF2' : (isToday ? 'var(--surface-sub)' : '#FFFFFF'),
+                  background: planned ? '#FFFFFF' : (isToday ? 'var(--surface-sub)' : '#FFFFFF'),
                   // 눌러 고른 날 — 월 보기의 선택 칸(검은 테두리)과 같은 말
                   boxShadow: key === selectedDay ? '0 0 0 2px var(--ink-900)' : undefined,
                 }}
@@ -2725,7 +2726,7 @@ const CookingCalendar: React.FC = () => {
                 >
                   <span style={{
                     fontSize: 13, fontWeight: 700, width: 56, flexShrink: 0,
-                    color: planned ? '#7A5C00' : '#1A1A1E',
+                    color: planned ? 'var(--ink-700)' : '#1A1A1E',
                   }}>
                     {WEEKDAY_LABELS[d.getDay()]} {d.getDate()}
                   </span>
@@ -2756,7 +2757,7 @@ const CookingCalendar: React.FC = () => {
                           display: 'block', fontSize: 12.5, color: '#1A1A1E', fontWeight: 600,
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }}>{planned.title}</span>
-                        <span style={{ display: 'block', fontSize: 11, color: '#7A5C00', marginTop: 2 }}>
+                        <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-700)', marginTop: 2 }}>
                           {/* 하루에 여러 끼면 그렇다고 말해 준다. 첫 줄만 보여
                               주고 입 다물면 나머지를 짜 둔 걸 잊는다. */}
                           만들기로 한 요리
@@ -2777,7 +2778,7 @@ const CookingCalendar: React.FC = () => {
                       </span>
                       {dayPlans.length > 0 && (
                         <span style={{
-                          display: 'block', fontSize: 11, color: '#7A5C00', marginTop: 2,
+                          display: 'block', fontSize: 11, color: 'var(--ink-700)', marginTop: 2,
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }}>
                           만들기로 한 것: {dayPlans[0].title}
@@ -2796,7 +2797,7 @@ const CookingCalendar: React.FC = () => {
                     style={{
                       flexShrink: 0, height: 28, padding: '0 10px', borderRadius: 9999,
                       border: '1px solid #D8C27A', background: '#FFFFFF',
-                      fontSize: 11.5, fontWeight: 700, color: '#7A5C00', cursor: 'pointer',
+                      fontSize: 11.5, fontWeight: 700, color: 'var(--ink-700)', cursor: 'pointer',
                       whiteSpace: 'nowrap',
                     }}
                   >
@@ -3212,7 +3213,7 @@ const CookingCalendar: React.FC = () => {
                 key={`${planned.recipeId}-${planned.userId}`}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px',
-                  borderRadius: 12, border: '1px dashed #C9A400', background: '#FFFDF2',
+                  borderRadius: 12, border: '1px dashed var(--ink-300)', background: '#FFFFFF',
                 }}
               >
                 <button
@@ -3235,7 +3236,7 @@ const CookingCalendar: React.FC = () => {
                     />
                   )}
                   <span style={{ minWidth: 0, flex: 1 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: '#7A5C00' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: 'var(--ink-700)' }}>
                       만들기로 한 요리
                       {/* 계획도 이제 서버에 있어 그룹원 것이 섞여 보일 수 있다 —
                           누구 것인지 밝힌다(2026-09-14). 이름만 글자로 붙어 있어
@@ -3256,7 +3257,7 @@ const CookingCalendar: React.FC = () => {
                       display: '-webkit-box', fontSize: 13.5, fontWeight: 600, color: '#1A1A1E',
                       lineHeight: 1.4, overflow: 'hidden', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
                     }}>{planned.title}</span>
-                    <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#7A5C00', marginTop: 3 }}>
+                    <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--ink-700)', marginTop: 3 }}>
                       조리 순서 보기 ›
                     </span>
                   </span>
@@ -3368,7 +3369,7 @@ const CookingCalendar: React.FC = () => {
                         onChange={setDateInput}
                         maxDate={new Date()}
                         placeholder="날짜"
-                        style={{ height: 28, borderRadius: 6, border: '1px solid var(--brand)', fontSize: 12 }}
+                        style={{ height: 28, borderRadius: 6, border: '1px solid var(--ink-900)', fontSize: 12 }}
                       />
                       {/* 체크 표시만 있는 노란 사각형은 **아무 말도 하지 않는다.**
                           날짜를 고른 뒤 "이걸 누르면 저장되는가" 를 짐작하게
@@ -3377,7 +3378,7 @@ const CookingCalendar: React.FC = () => {
                         type="button"
                         onClick={() => handleSaveCompletedDate(e)}
                         disabled={savingDate}
-                        style={{ height: 26, padding: '0 10px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color: '#1A1A1E', background: 'var(--brand)', border: 'none', cursor: savingDate ? 'default' : 'pointer', opacity: savingDate ? 0.6 : 1 }}
+                        style={{ height: 26, padding: '0 10px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color: '#FFFFFF', background: 'var(--action)', border: 'none', cursor: savingDate ? 'default' : 'pointer', opacity: savingDate ? 0.6 : 1 }}
                       >
                         <CheckIcon />
                         {savingDate ? '저장 중' : '저장'}
@@ -3445,7 +3446,7 @@ const CookingCalendar: React.FC = () => {
         {justAddedName && (
           <div style={{
             position: 'fixed', left: '50%', bottom: 96, transform: 'translateX(-50%)',
-            zIndex: 'var(--z-toast)' as any, background: '#1A1A1E', color: '#FFD600',
+            zIndex: 'var(--z-toast)' as any, background: '#1A1A1E', color: '#FFFFFF',
             padding: '10px 18px', borderRadius: 9999, fontSize: 13, fontWeight: 700,
             whiteSpace: 'nowrap', boxShadow: '0 8px 20px rgba(0,0,0,.25)',
           }}>

@@ -178,7 +178,7 @@ const NotifHost: React.FC = () => {
             onClick={() => accept(a.kind)}
             style={{
               flex: 'none', height: 40, padding: '0 14px', border: 'none', borderRadius: 10,
-              background: '#FFD600', color: '#1A1A1E', fontSize: 14, fontWeight: 800, cursor: 'pointer',
+              background: '#FFFFFF', color: '#1A1A1E', fontSize: 14, fontWeight: 800, cursor: 'pointer',
             }}
           >
             알림 받기

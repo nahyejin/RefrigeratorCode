@@ -771,9 +771,9 @@ const RecipeChatWidget: React.FC = () => {
           {(
             <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-4 py-3 space-y-5" style={{ minHeight: 0 }}>
               {messages.length === 0 && (
-                // 요즘 AI 앱 문법대로 인사말은 가운데. 마크는 작게, 색 없이 — 노란 48px 는 시선을 뺏었다(2026-12-30).
+                // 요즘 AI 앱 문법대로 인사말은 가운데. 마크는 본래 색으로 작게, 노란 바탕 칸 없이 — 바탕 칸은 시선을 뺏었고 회색은 죽어 보였다(2026-12-30).
                 <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '8px 0 12px', textAlign: 'center' }}>
-                  <BrandMark size={32} tone="mono" style={{ color: 'var(--ink-300)', marginBottom: 14 }} />
+                  <BrandMark size={44} style={{ marginBottom: 14 }} />
                   <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.3, color: 'var(--ink-900)', margin: 0, letterSpacing: '-0.6px', wordBreak: 'keep-all' }}>오늘 뭐 해 먹을까요?</h1>
                   <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '8px 0 28px', wordBreak: 'keep-all' }}>
                     {fridgeCount > 0 ? `냉장고 재료 ${fridgeCount}개로 찾아 드릴게요` : '요리도, 식단도 말로 시켜 보세요'}
@@ -809,7 +809,7 @@ const RecipeChatWidget: React.FC = () => {
                       className="whitespace-pre-wrap"
                       style={{
                         fontSize: 16, lineHeight: 1.6, color: 'var(--ink-900)', wordBreak: 'keep-all', overflowWrap: 'anywhere',
-                        ...(msg.role === 'user' ? { padding: '9px 15px', borderRadius: 20, background: 'var(--brand-soft)' } : {}),
+                        ...(msg.role === 'user' ? { padding: '9px 15px', borderRadius: 20, background: '#F0F0F3' } : {}),
                       }}
                     >
                       {/* 앱 사용법 답은 **정해진 문장**이라 굵은 글씨가 들어 있다.
@@ -836,7 +836,7 @@ const RecipeChatWidget: React.FC = () => {
                         type="button"
                         onClick={() => navigate(msg.action!.path)}
                         className="mt-2 h-9 px-3 rounded-lg text-[13px] font-bold"
-                        style={{ background: '#FFD600', color: '#1A1A1E', border: 'none', cursor: 'pointer' }}
+                        style={{ background: 'var(--action)', color: '#FFFFFF', border: 'none', cursor: 'pointer' }}
                       >
                         {msg.action.label} ›
                       </button>

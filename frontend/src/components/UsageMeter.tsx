@@ -95,7 +95,7 @@ export const PlanBadge: React.FC<{ isPaid: boolean }> = ({ isPaid }) => (
       fontWeight: 800,
       letterSpacing: '.03em',
       background: isPaid ? '#1A1A1E' : 'transparent',
-      color: isPaid ? '#FFD600' : 'var(--ink-500)',
+      color: isPaid ? '#FFFFFF' : 'var(--ink-500)',
       border: isPaid ? 'none' : '1px solid var(--line-300)',
     }}
   >
@@ -542,7 +542,7 @@ export const UsageGauge: React.FC = () => {
               바로 올려 주는 것이 사실이므로 그대로 적는다. */}
           <div style={{
             fontSize: 12.5, lineHeight: 1.7, color: 'var(--ink-700)',
-            background: '#FFFDF2', border: '1px solid #E0B400',
+            background: 'var(--surface-sub)', border: '1px solid var(--line-200)',
             borderRadius: 10, padding: '10px 11px',
           }}>
             지금은 <b>시험 기간</b>이라 요청하시면 <b>유료 계정</b>으로 바꿔 드려요.
@@ -561,7 +561,7 @@ export const UsageGauge: React.FC = () => {
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" onClick={submit} style={{
               flex: 1, minHeight: 42, borderRadius: 10, border: 'none',
-              background: '#FFD600', color: '#1A1A1E', fontSize: 13.5, fontWeight: 700, cursor: 'pointer',
+              background: 'var(--action)', color: '#FFFFFF', fontSize: 13.5, fontWeight: 700, cursor: 'pointer',
             }}>
               유료 계정 전환 요청 보내기
             </button>

@@ -62,13 +62,13 @@ const PlanUpgradeToast: React.FC = () => {
     >
       <span aria-hidden style={{
         flexShrink: 0, padding: '2px 7px', borderRadius: 9999,
-        background: '#FFD600', color: '#1A1A1E',
+        background: '#FFFFFF', color: '#1A1A1E',
         fontSize: 10.5, fontWeight: 800, letterSpacing: '.03em', marginTop: 1,
       }}>PLUS</span>
       <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.6 }}>
         <b>유료 계정이 됐어요.</b>
         <br />
-        매주 <b style={{ color: '#FFD600' }}>{usage.weekly_credits} 크레딧</b>까지 채워져요
+        매주 <b style={{ color: '#FFFFFF' }}>{usage.weekly_credits} 크레딧</b>까지 채워져요
         {usage.plan_until && <> · {usage.plan_until} 까지</>}.
       </span>
       <button

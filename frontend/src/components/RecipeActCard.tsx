@@ -22,7 +22,7 @@ export type RecipeActState = {
 
 const C = {
   g900: '#17181C', g700: '#45474F', g500: '#868B94', g300: '#D1D3D8', g100: '#F2F3F6',
-  brand: '#FFD600', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F', delbg: '#FDECEA',
+  brand: '#1A1A1E', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F', delbg: '#FDECEA',
 };
 
 const Check: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, disabled }) => (
@@ -36,7 +36,7 @@ const Check: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, disabled }) 
     }}
   >
     {on && (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={C.g900} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M5 12.5l4.5 4.5L19 7.5" />
       </svg>
     )}
@@ -196,7 +196,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
             type="button"
             disabled={busy || count === 0}
             onClick={() => void confirm()}
-            style={{ flex: 2, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : C.g900, fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
+            style={{ flex: 2, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : '#FFFFFF', fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
           >
             {busy ? '하는 중…' : count === 0 ? '고른 게 없어요' : `${count}개 하기`}
           </button>

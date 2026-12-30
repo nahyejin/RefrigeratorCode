@@ -40,7 +40,7 @@ export type MealPlanState = {
 
 const C = {
   g900: '#17181C', g700: '#45474F', g500: '#868B94', g300: '#D1D3D8', g100: '#F2F3F6',
-  brand: '#FFD600', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F',
+  brand: '#1A1A1E', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F',
 };
 const DAY = ['일', '월', '화', '수', '목', '금', '토'];
 const dayLabel = (key: string) => {
@@ -57,7 +57,7 @@ const sub: React.CSSProperties = { fontSize: 13, color: C.g500, marginTop: 4 };
 const btn = (primary: boolean, flex: number, disabled = false): React.CSSProperties => ({
   flex, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', cursor: disabled ? 'default' : 'pointer',
   background: disabled ? C.g100 : primary ? C.brand : C.g100,
-  color: disabled ? C.g500 : primary ? C.g900 : C.g700, fontSize: 16, fontWeight: primary ? 800 : 700,
+  color: disabled ? C.g500 : primary ? '#FFFFFF' : C.g700, fontSize: 16, fontWeight: primary ? 800 : 700,
 });
 
 type Props = {
@@ -200,7 +200,7 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
   if (state.phase === 'loading') {
     return (
       <div style={{ ...shell, display: 'flex', alignItems: 'center', gap: 12 }} role="status" aria-live="polite">
-        <span className="animate-spin" aria-hidden style={{ width: 20, height: 20, borderRadius: '50%', border: `3px solid ${C.g100}`, borderTopColor: C.brand, flex: 'none' }} />
+        <span className="animate-spin" aria-hidden style={{ width: 20, height: 20, borderRadius: '50%', border: `3px solid ${C.g100}`, borderTopColor: '#FFD600', flex: 'none' }} />
         <div>
           <div style={{ fontSize: 15, fontWeight: 700, color: C.g900 }}>식단을 짜는 중이에요</div>
           <div style={{ fontSize: 12.5, color: C.g500, marginTop: 2 }}>10~20초쯤 걸려요</div>

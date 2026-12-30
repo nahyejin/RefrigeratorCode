@@ -65,7 +65,7 @@ const CreditGrantToast: React.FC = () => {
       }}
     >
       <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-        <b style={{ color: '#FFD600' }}>{grant.amount}크레딧</b>이 추가 지급됐어요.
+        <b style={{ color: '#FFFFFF' }}>{grant.amount}크레딧</b>이 추가 지급됐어요.
       </span>
       <button
         type="button"

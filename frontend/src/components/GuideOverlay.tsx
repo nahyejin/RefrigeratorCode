@@ -370,7 +370,7 @@ const GuideOverlay: React.FC<GuideOverlayProps> = ({
               <button
                 type="button"
                 onClick={onNext}
-                className="px-4 py-1.5 bg-[#FFD600] text-[#1A1A1E] rounded-lg text-sm font-medium hover:bg-yellow-300 transition"
+                className="px-4 py-1.5 bg-[#1A1A1E] text-white rounded-lg text-sm font-medium hover:bg-gray-700 transition"
                 style={{ outline: 'none', border: 'none', cursor: 'pointer' }}
               >
                 {currentStep < steps.length - 1

@@ -163,7 +163,7 @@ export function usePurchaseConfirm({ source, onAdded }: Options) {
       {toast && (
         <div role="status" style={{
           position: 'fixed', left: '50%', bottom: 96, transform: 'translateX(-50%)',
-          zIndex: 'var(--z-toast)' as any, background: '#1A1A1E', color: '#FFD600',
+          zIndex: 'var(--z-toast)' as any, background: '#1A1A1E', color: '#FFFFFF',
           padding: '10px 18px', borderRadius: 9999, fontSize: 13, fontWeight: 700,
           whiteSpace: 'nowrap', boxShadow: '0 8px 20px rgba(0,0,0,.25)',
         }}>

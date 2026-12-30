@@ -651,9 +651,9 @@ const FilterModal: React.FC<FilterModalProps> = ({
                     minHeight: 30,
                     padding: '6px 6px 6px 12px',
                     borderRadius: 9999,
-                    background: 'var(--brand-soft)',
-                    border: '1px solid var(--brand-strong)',
-                    color: 'var(--brand-on-soft)',
+                    background: 'var(--surface-sub)',
+                    border: '1px solid var(--line-300)',
+                    color: 'var(--ink-900)',
                     fontSize: 13,
                     fontWeight: 600,
                   }}
@@ -667,7 +667,7 @@ const FilterModal: React.FC<FilterModalProps> = ({
                       width: 20, height: 20, padding: 0, boxSizing: 'border-box',
                       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                       background: 'transparent', border: 'none', cursor: 'pointer',
-                      color: 'var(--brand-on-soft)', fontSize: 14, lineHeight: 1,
+                      color: 'var(--ink-500)', fontSize: 14, lineHeight: 1,
                     }}
                   >
                     ×
@@ -763,11 +763,11 @@ const FilterModal: React.FC<FilterModalProps> = ({
               {/* chips for includeIngredients */}
               <div className="flex flex-wrap gap-1 mb-2">
                 {(tempIncludeIngredients || []).map(ing => (
-                  <span key={ing} className="bg-yellow-100 text-yellow-800 rounded-full px-3 py-1 text-xs font-medium flex items-center">
+                  <span key={ing} className="bg-gray-100 text-gray-900 rounded-full px-3 py-1 text-xs font-medium flex items-center">
                     {ing}
                     <button
                       type="button"
-                      className="ml-1 text-yellow-700 hover:text-yellow-900 focus:outline-none"
+                      className="ml-1 text-gray-500 hover:text-gray-900 focus:outline-none"
                       style={STYLES.chipButton}
                       onClick={() => setTempIncludeIngredients((tempIncludeIngredients || []).filter(i => i !== ing))}
                       aria-label="제거"
@@ -837,13 +837,13 @@ const FilterModal: React.FC<FilterModalProps> = ({
                 selectedKeywordPills.map(({ main, keyword }) => (
                   <span
                     key={main + '-' + keyword}
-                    className="px-2 py-[2px] bg-yellow-100 text-yellow-800 rounded-full text-[15px] font-medium border border-yellow-300 flex items-center"
+                    className="px-2 py-[2px] bg-gray-100 text-gray-900 rounded-full text-[15px] font-medium border border-gray-300 flex items-center"
                     style={STYLES.keywordPill}
                   >
                     {keyword}
                     <button
                       type="button"
-                      className="ml-1 text-yellow-700 hover:text-yellow-900 focus:outline-none"
+                      className="ml-1 text-gray-500 hover:text-gray-900 focus:outline-none"
                       aria-label="선택 해제"
                       style={STYLES.chipButton}
                       onClick={() => handleKeywordRemove(main, keyword)}
