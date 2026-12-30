@@ -1441,6 +1441,10 @@ def _diversify(recipes, limit):
     return picked[:limit]
 
 
+# 답변에서 「○○ 위주로」라고 이름을 댈 때 빼는 향신채(양념은 `_ORDER_AS_SEASONING` 과 조미료 사전이 맡는다).
+_AROMATICS = {'마늘', '통마늘', '깐마늘', '간마늘', '대파', '파', '쪽파', '생강', '다진생강', '통후추', '후추가루', '맛소금', '굵은소금', '꽃소금'}
+
+
 def _top_matched_ingredients(recipes, my_ingredients, exclude_ingredients=None, limit=3):
     """검색 결과 상위권에 실제로 겹친 보유 재료를 추려 답변에 밝힐 때 쓴다.
 
@@ -1453,10 +1457,14 @@ def _top_matched_ingredients(recipes, my_ingredients, exclude_ingredients=None, 
     빼지 못했더라도(예: SQL은 안 걸렀는데 우연히 결과에 남은 경우), 방금 빼달라고
     한 재료를 "이 재료 위주로 골랐다"고 다시 언급하면 앞뒤가 안 맞아 보이므로
     집계 대상에서도 함께 제외한다.
+
+    양념·향신채는 세지 않는다(2026-12-30). 어느 요리에나 들어가 빈도가 늘 가장 높아서, 소고기 미역국을 골라 놓고
+    「다진마늘, 후추, 간장 위주로」라고 답했다. 겹친 게 양념뿐이면 빈 목록을 주고, 답은 재료 이름 없는 문장이 된다.
     """
     if not recipes or not my_ingredients:
         return []
     excluded = {e.strip() for e in (exclude_ingredients or []) if e.strip()}
+    excluded |= _load_seasoning_set() | _ORDER_AS_SEASONING | _AROMATICS
     my_order = {name: i for i, name in enumerate(my_ingredients) if name not in excluded}
     counts = {}
     for r in recipes:
