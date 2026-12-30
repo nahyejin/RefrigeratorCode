@@ -213,8 +213,8 @@
 | 항목 | 규격 | 파일 |
 |---|---|---|
 | 앱 아이콘 | 512×512 PNG(32비트) | `store/icons/play_icon_512.png` (**새 로고 P1** — 업로드 전 「아이콘 일치 점검」 참고) |
-| 피처 그래픽 | 1024×500 (필수) | `store/play_feature_graphic.png` |
-| 휴대전화 스크린샷 | 1080×1920 (9:16), 2~8장 | **v3** `store/screenshots_v3/play/01~08_*.png` (8장) · 올림용 `store/upload_packages/v3_GooglePlay_폰_1080x1920_8장.zip` (옛 `store/screenshots/play/` 는 v1) |
+| 피처 그래픽 | 1024×500 (필수) | **v4** `store/screenshots_v4/feature/01_feature.png` (옛 것 `store/play_feature_graphic.png`) |
+| 휴대전화 스크린샷 | 1080×1920 (9:16), 2~8장 | **v4** `store/screenshots_v4/play/01~08_*.png` (8장, 2026-12-30. 옛 v3 는 `screenshots_v3/`) · 올림용 `store/upload_packages/v3_GooglePlay_폰_1080x1920_8장.zip` (옛 `store/screenshots/play/` 는 v1) |
 
 ---
 
@@ -281,7 +281,7 @@ Google Play "자세한 설명"과 같은 원고. 1.0 제출 때는 iOS 푸시가
 | 항목 | 규격 | 파일 |
 |---|---|---|
 | 앱 아이콘 | 1024×1024, 투명 없음 | 빌드 안 `AppIcon`(Xcode)에서 나온다 — 기록용 사본 `store/icons/appstore_icon_1024.png` (**새 로고 P1**; 빌드의 아이콘과 같아야 함) |
-| iPhone 6.9" 스크린샷 | 1290×2796, 최대 10장 | **v3** `store/screenshots_v3/ios/01~08_*.png` (8장; 6.5"·중형 칸용 1206×2622 판은 `screenshots_v3/ios_1206x2622/`) · 올림용 `store/upload_packages/v3_AppStore_1290x2796_8장.zip`·`v3_AppStore_1206x2622_8장.zip` |
+| iPhone 6.9" 스크린샷 | 1290×2796, 최대 10장 | **v4** `store/screenshots_v4/ios/01~08_*.png` (8장, 2026-12-30; 6.5"·중형 칸용 1206×2622 판은 `screenshots_v4/ios_1206x2622/`) · 올림용 `store/upload_packages/v3_AppStore_1290x2796_8장.zip`·`v3_AppStore_1206x2622_8장.zip` |
 | iPad 스크린샷 | 불필요 | iPhone 전용으로 설정함(`TARGETED_DEVICE_FAMILY = 1`) |
 
 ### 앱 개인정보(영양 성분표) 입력 참고

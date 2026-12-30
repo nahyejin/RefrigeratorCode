@@ -1,0 +1,18 @@
+{
+ "action": null,
+ "help_title": "",
+ "ignore_fridge": false,
+ "intent": "meal_plan",
+ "keyword": "",
+ "keywords": [],
+ "meal_plan": {
+  "days": 7,
+  "request": "아이도 먹을 수 있는 일주일 식단 짜 줘"
+ },
+ "provider": "gemini",
+ "recipes": [],
+ "remaining": 0,
+ "reply": "식단을 짜 드릴까요? 아래에서 확인해 주세요.",
+ "thread_title": "",
+ "usage": {}
+}

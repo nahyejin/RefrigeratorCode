@@ -1,0 +1,187 @@
+{
+ "action": null,
+ "ask_recipe": null,
+ "basis": {
+  "considered": 50,
+  "lines": [
+   "어울려서 함께 찾아본 요리: 두부조림, 애호박볶음, 소고기무국, 시금치나물, 된장찌개",
+   "내 냉장고와 맞는 순(매칭률 높은 순)으로 정렬했어요",
+   "내 냉장고 매칭률 10% 이상만 봤어요",
+   "임박 재료로 지정: 두부, 애호박, 소고기국거리",
+   "고른 뒤 질문에 맞는지 한 번 더 확인했어요"
+  ],
+  "picked": 9
+ },
+ "exclude_ingredients": [],
+ "expiry_ingredients": [
+  "두부",
+  "애호박",
+  "소고기국거리",
+  "시금치"
+ ],
+ "follow_ups": [
+  "매콤한 걸로 보여 줘",
+  "국물 없는 걸로",
+  "더 간단한 레시피"
+ ],
+ "fridge_changes": null,
+ "help_title": "",
+ "ignore_fridge": false,
+ "include_ingredients": [],
+ "intent": "recipe",
+ "keyword": "",
+ "keyword_heads": [],
+ "keywords": [],
+ "more_params": {
+  "applied_expiry_ingredients": "두부,애호박,소고기국거리,시금치",
+  "core_ingredients": "두부,애호박,소고기국거리,시금치,표고버섯,브로콜리,우유,토마토,달걀,당근,감자,양파,고구마,삼겹살,김치,고등어,새우,만두,밥",
+  "dish_names": "[\"두부조림\", \"애호박볶음\", \"소고기무국\", \"시금치나물\", \"된장찌개\", \"달걀말이\"]",
+  "dish_names_mode": "flag",
+  "my_ingredients": "두부,애호박,소고기국거리,시금치,표고버섯,브로콜리,우유,토마토,대파,달걀,당근,감자,양파,고구마,마늘,삼겹살,김치,고등어,새우,만두,밥,간장,소금,식용유,후추,설탕,참기름,고춧가루,맛술,된장,고추장",
+  "page": 1,
+  "per_dish": 2,
+  "size": 30,
+  "skip_total": 1,
+  "sort_by": "match_rate",
+  "with_popularity": 1
+ },
+ "next": [],
+ "off_topic": false,
+ "provider": "gemini",
+ "recipe_acts": null,
+ "recipes": [
+  {
+   "id": 151268,
+   "is_idea": true,
+   "link": "https://in.naver.com/cutesiwoo/contents/internal/686776421971168",
+   "match_rate": 100,
+   "platform": "naver(인플루언서핫토픽)",
+   "popularity": 0.0,
+   "reason": "시금치를 넣어 영양 가득한 계란말이를 만들어요",
+   "recipe_name": "야채 계란말이",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNDA0MjRfMjU1/MDAxNzEzOTU5OTg2NjY5.ib4GQuoKf7nb7MVFt3qlp3a4ddyhYkbzXxgIqrIKFzUg.f2NPFRtaCF8LZUv1WwDg_MvhHWIbK9YepSKtcA2APnIg.JPEG/34918708.JPG?type=w80_blur",
+   "title": "야채 계란말이 만드는법 시금치계란말이 레시피 시금치요리",
+   "used_ingredients": "달걀,당근,소금,시금치,식용유,양파"
+  },
+  {
+   "id": 155468,
+   "is_idea": false,
+   "link": "https://in.naver.com/leeji_table/contents/internal/870783190391008",
+   "match_rate": 100,
+   "platform": "naver(인플루언서핫토픽)",
+   "popularity": 30.0,
+   "reason": "소고기국거리와 두부를 한 번에 든든하게 끓여내요",
+   "recipe_name": "소고기 김치찌개",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNTA5MjZfMTY0/MDAxNzU4ODkzMTg2Nzk3.pWv9byWPIE6Hr9G7HFLWiwfwF42spxLYFhMWlnRX8Pwg.PDgcwxmHBaovUNaKAfweOblH8_nbRJm4EYhh-0wBBdYg.JPEG/SE-08C271E8-707E-4714-AFC3-884C682D3A62.jpg?type=w580",
+   "title": "김치찌개 끓이는법 국거리 소고기 요리 간단 신김치 김치찌개 레시피 소고기 김치찌개",
+   "used_ingredients": "간장,고춧가루,다진마늘,대파,두부,소고기국거리,신김치,양파"
+  },
+  {
+   "id": 199805,
+   "is_idea": false,
+   "link": "https://blog.naver.com/anett8199/224461182042",
+   "match_rate": 100,
+   "platform": "naver(주제별보기)",
+   "popularity": 12.0,
+   "reason": "두부와 애호박을 계란에 부쳐 부드럽고 고소해요",
+   "recipe_name": "계란두부부침",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNjExMDFfMjcy/MDAxNzkzNTE1ODU5OTgy.5jy556el6eT1__ZvpHqCDIAWWnPi9whiS9fOebzQLp4g.S4QJ821CFNAfdgOtkBH3ymrb6E9soTtd8Xy2nWIWjBEg.JPEG/SE-110973d2-459f-494c-83eb-193bec4bb6ed.jpg?type=w773",
+   "title": "두부를 맛있게 먹는 법!! 계란두부부침 레시피 밑반찬 만들기 추천",
+   "used_ingredients": "달걀,당근,두부,소금,식용유,애호박,양파,표고버섯"
+  },
+  {
+   "id": 4720,
+   "is_idea": false,
+   "link": "https://www.youtube.com/watch?v=X81i4SgKBMQ",
+   "match_rate": 100,
+   "platform": "youtube(인플루언서)",
+   "popularity": 3593.68369,
+   "reason": "두부와 밥을 볶아 가볍고 맛있게 즐겨요",
+   "recipe_name": "두부달걀볶음밥",
+   "thumbnail": "https://i.ytimg.com/vi/X81i4SgKBMQ/hqdefault.jpg",
+   "title": "볶음밥은 이렇게 드세요. 제발🙏🏻  너무 맛있는데 살도 빠져요. 단백질 폭탄💣",
+   "used_ingredients": "간장,달걀,대파,두부,밥"
+  },
+  {
+   "id": 158672,
+   "is_idea": false,
+   "link": "https://in.naver.com/pyask0702/contents/internal/869204656314400",
+   "match_rate": 96,
+   "platform": "naver(인플루언서핫토픽)",
+   "popularity": 10.0,
+   "reason": "소고기와 애호박을 볶아 맛있는 유부초밥을 완성해요",
+   "recipe_name": "소고기 사각 유부초밥",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNTA5MjJfMTA0/MDAxNzU4NTAyMDQ1MzQ1.VEEW3v7v0pKAVZ6kaF3HkxgQy9edbBmpzo6oA8E_rtwg.kMquyw6vGF2qLnW1NjXNrdRLCAgDkoQNlmSTCJjBQQEg.JPEG/900%EF%BC%BF1758501945331.jpg?type=w80_blur",
+   "title": "사각 유부초밥 만들기 소고기 유부초밥 레시피 단촛물 만들기",
+   "used_ingredients": "감자,당근,밥,설탕,소고기,소금,식초,애호박,양파"
+  },
+  {
+   "id": 5453,
+   "is_idea": false,
+   "link": "https://www.youtube.com/watch?v=Fxxxmo2n2_c",
+   "match_rate": 94,
+   "platform": "youtube(인플루언서)",
+   "popularity": 16.73206,
+   "reason": "두부와 밥으로 간편하고 맛있게 한 끼 해결해요",
+   "recipe_name": "두부덮밥",
+   "thumbnail": "https://i.ytimg.com/vi/Fxxxmo2n2_c/hqdefault.jpg",
+   "title": "냉장고에 있는 두부 이렇게 만들어 보세요! 다른반찬이 필요가 없습니다! 한그릇 반찬! 아이들도 좋아하는 두부요리!",
+   "used_ingredients": "간장,굴소스,달걀,두부,맛술,밥,설탕,파"
+  },
+  {
+   "id": 171965,
+   "is_idea": false,
+   "link": "https://blog.naver.com/ejs2122/224406368502",
+   "match_rate": 92,
+   "platform": "naver(주제별보기)",
+   "popularity": 8.0,
+   "reason": "두부와 고구마로 부드러운 수프를 만들어요",
+   "recipe_name": "당근 고구마 두부스프",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNjA5MDlfMTk4/MDAxNzg4OTUwNDUyNzY0.gl921sbA4K4SQIz0c_mUvXrs7rhFg6jLnt1WhAxF0Wgg.xeQq0Anh6dPzjZvR5RZ2M2iq5BwG_-RSbvxe6Iv7l0Yg.JPEG/SE-f2d1bfa5-e0d6-433e-804e-62cb02e6be68.jpg?type=w966",
+   "title": "“아침에 이거 먹고 5kg 빠졌어요!” 뱃살 쏙 눈 번쩍, 고구마 당근스프 두부스프 만들기",
+   "used_ingredients": "고구마,당근,두부,들기름,소금"
+  },
+  {
+   "id": 166894,
+   "is_idea": true,
+   "link": "https://blog.naver.com/boru130/224345949720",
+   "match_rate": 86,
+   "platform": "naver(주제별보기)",
+   "popularity": 10.0,
+   "reason": "애호박과 두부를 넣어 구수한 된장찌개를 끓여요",
+   "recipe_name": "감자된장찌개",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNjA3MDFfMTEg/MDAxNzgyODc5OTA1MzE1.WGzHSdArhBOtlT4ozLQH_xFGNGxzfS2hb9lqoIC6Ij8g._X7CypHt3fXhipSSPt4hWbm2GTDQUsbv1JnpoT57suog.JPEG/IMG_5450.JPG?type=w966",
+   "title": "감자된장찌개 제철 감자 활용 요리 레시피",
+   "used_ingredients": "감자,대파,된장,두부,애호박,양파,청양고추"
+  },
+  {
+   "id": 119910,
+   "is_idea": false,
+   "link": "https://blog.naver.com/ilovedldl/224079163942",
+   "match_rate": 86,
+   "platform": "naver(주제별보기)",
+   "popularity": 0.0,
+   "reason": "두부와 삼겹살을 묵은지와 함께 푹 쪄내요",
+   "recipe_name": "삼겹살김치찜",
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNTExMTdfMjIx/MDAxNzYzMzc1NzU3NjQz.g9QyLZiiDrErlnGYRlNRSNIcoErkKIPfLW5_C97GYfog.mcA1dZdQYNJ3Tk5aBeA7SyzPOgLktKknh1gn1bXCceog.JPEG/DSC01347.JPG?type=w966",
+   "title": "돼지고기 김치찜 레시피 두부 삼겹살 김치찜 만들기",
+   "used_ingredients": "간장,고춧가루,김치,다진마늘,두부,삼겹살,소주,양파"
+  }
+ ],
+ "remaining": 9,
+ "reply": "유통기한이 임박한 재료를 먼저 쓰기 좋은 **소고기 김치찌개**와 **계란두부부침** 어때요? 냉장고 속 재료로 맛있게 만들 수 있어요.\n\n내 냉장고와 맞는 순으로 정렬했어요.",
+ "sort": "match",
+ "sort_choice": null,
+ "thread_title": "임박 재료 요리 추천",
+ "timing": {
+  "ai2": 2.9,
+  "db_n": 0,
+  "db_s": 0.0,
+  "search": 3.6,
+  "total": 6.9
+ },
+ "usage": {
+  "balance": 9,
+  "usage_id": null
+ }
+}

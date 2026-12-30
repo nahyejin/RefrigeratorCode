@@ -1,0 +1,228 @@
+{
+ "basket": {
+  "basket": [
+   "멸치액젓",
+   "액젓",
+   "참치",
+   "참치캔",
+   "청양고추",
+   "코인육수"
+  ],
+  "buy_count": 6,
+  "days": 7,
+  "no_buy_days": 0
+ },
+ "history_id": null,
+ "plan": [
+  {
+   "buy_extra": 1,
+   "buy_names": [
+    "청양고추"
+   ],
+   "id": 100639,
+   "ingredients": [
+    "고추장",
+    "다진마늘",
+    "대파",
+    "된장",
+    "두부",
+    "설탕",
+    "식용유",
+    "애호박",
+    "양파",
+    "집된장",
+    "참기름",
+    "청양고추",
+    "표고버섯"
+   ],
+   "link": "https://blog.naver.com/jin5194/223977970461",
+   "match_rate": 92,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNTA4MjFfMjAg/MDAxNzU1NzMyNTEyNzU1.7jr8Pu4PaqoT33CdeOTiDW4PpX-KFrPHd45oFYfjUhwg.tLLMjbhnLcqo1hiWdEXMael5p9qTjEbtZ8ObbGZ8ZOog.JPEG/%EB%A9%94%EC%9D%B81.JPG?type=w966",
+   "title": "강된장 만드는법 레시피 상추 쌈장 만드는법",
+   "want_hit": 4,
+   "why": "**두부와 애호박**을 먼저 소비합니다."
+  },
+  {
+   "buy_extra": 1,
+   "buy_names": [
+    "코인육수"
+   ],
+   "id": 53253,
+   "ingredients": [
+    "간장",
+    "감자",
+    "고추장",
+    "고춧가루",
+    "다진마늘",
+    "돼지고기",
+    "된장",
+    "맛술",
+    "설탕",
+    "소금",
+    "애호박",
+    "양파",
+    "참기름",
+    "코인육수",
+    "후추"
+   ],
+   "link": "https://blog.naver.com/2min_love/223907820716",
+   "match_rate": 93,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNTA2MjJfNjEg/MDAxNzUwNTc5NzYwMTIx.2OWxp5hts-hlc_Wa6EBmnxuA92XxOj4QH0naG_d3w8Mg.7kEex7UNAg5_LkGzozKJDFtE9Othp2L1-uYsEntLas4g.JPEG/Screenshot%EF%BC%BF20250622%EF%BC%BF165922%EF%BC%BFInstagram.jpg?type=w80_blur",
+   "title": "돼지고기 짜글이 레시피 애호박 감자 고추장찌개 레시피",
+   "want_hit": 4,
+   "why": "소고기국거리를 대신해 **돼지고기**로 국물을 냅니다."
+  },
+  {
+   "buy_extra": 1,
+   "buy_names": [
+    "참치"
+   ],
+   "id": 163470,
+   "ingredients": [
+    "간장",
+    "고추장",
+    "고춧가루",
+    "김치",
+    "다진마늘",
+    "대파",
+    "된장",
+    "두부",
+    "설탕",
+    "식용유",
+    "양파",
+    "참치",
+    "후추"
+   ],
+   "link": "https://in.naver.com/cepp/contents/internal/957977330244096",
+   "match_rate": 92,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNjA1MzFfNTEg/MDAxNzgwMTgwMzg5ODI0.4KCTZNBT5ceI-hxa5bxyZRHVSx87O_atFqkktD87mL8g.USbLKiMs-ygB3vQjN_CugIZvO4zeZ_jOAQVAy7-uwm4g.JPEG/%EB%84%A4%EC%9D%B4%EB%B2%84.JPG?type=w80_blur",
+   "title": "두부조림 두부김치조림 황금레시피, 참치 넣고 감칠맛 폭발하는 밥도둑 반찬",
+   "want_hit": 4,
+   "why": "**두부와 김치**를 조합한 든든한 반찬입니다."
+  },
+  {
+   "buy_extra": 3,
+   "buy_names": [
+    "멸치액젓",
+    "참치캔",
+    "청양고추"
+   ],
+   "id": 69321,
+   "ingredients": [
+    "감자",
+    "고추장",
+    "고춧가루",
+    "다진마늘",
+    "대파",
+    "된장",
+    "두부",
+    "맛술",
+    "멸치액젓",
+    "설탕",
+    "소금",
+    "애호박",
+    "양파",
+    "참치캔",
+    "청양고추",
+    "후추"
+   ],
+   "link": "https://in.naver.com/peace8012/contents/internal/578736062566368",
+   "match_rate": 81,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyMzA2MjRfMTAg/MDAxNjg3NTkxNDg3NjY5.WBKCRWZTh-YyFglxWLQ-CaebFsz330BD-rbO6oB6vZYg.N0KCrfCerOLrF1zu2l0-0wH7dIum5G0O2DEgn8g8c2Ag.JPEG.peace8012/SE-7c8cd7a0-70ee-4b5f-8fd0-6b049b5ec151.jpg?type=w966",
+   "title": "참치 고추장찌개 레시피 고추장 감자찌개 만드는 법 참치캔요리",
+   "want_hit": 4,
+   "why": "**참치**와 애호박으로 시원한 국물 요리를 만듭니다."
+  },
+  {
+   "buy_extra": 2,
+   "buy_names": [
+    "액젓",
+    "코인육수"
+   ],
+   "id": 158305,
+   "ingredients": [
+    "간장",
+    "고추장",
+    "고춧가루",
+    "다진마늘",
+    "대파",
+    "돼지고기",
+    "맛술",
+    "설탕",
+    "식용유",
+    "애호박",
+    "액젓",
+    "양파",
+    "코인육수",
+    "후추"
+   ],
+   "link": "https://in.naver.com/lunacooks/contents/internal/937140090247328",
+   "match_rate": 86,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNjA0MDFfMjU3/MDAxNzc1MDMxNjY1ODQ5.jnOJGZ_ok2lE0TZn23Yu9VDBmn2m0cTunYQgEjC0sv4g.-cL9vaytzSe-E75Lr5m-fnndHEmKZ7KvmSdZw-t9aUEg.JPEG/900%EF%BC%BF20260401%EF%BC%BF172051%EF%BC%BF092.jpg?type=w80_blur",
+   "title": "돼지짜글이 레시피 | 감자 없이 더 가볍게 끓이는 돼지고기찌개",
+   "want_hit": 4,
+   "why": "**애호박**을 활용한 가벼운 찌개입니다."
+  },
+  {
+   "buy_extra": 2,
+   "buy_names": [
+    "액젓",
+    "참치캔"
+   ],
+   "id": 163281,
+   "ingredients": [
+    "고춧가루",
+    "다진마늘",
+    "대파",
+    "두부",
+    "맛술",
+    "배추김치",
+    "설탕",
+    "소금",
+    "식용유",
+    "액젓",
+    "양파",
+    "참치캔",
+    "후추"
+   ],
+   "link": "https://blog.naver.com/baby0817/224306583144",
+   "match_rate": 85,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNjA2MDVfNzIg/MDAxNzgwNjE5MzIxNjc3.fdUdx-qOPlaCLm3PxvU2DoSrBtyQSnmlOovlxl9tfTkg.VJOXR-TjtJsZNZvZbyEd3MhjSzVtGmCK7INZAvH2ygQg.JPEG/SDWE6009_2TR31.jpg?type=w80_blur",
+   "title": "참치 김치찌개 레시피 집밥 메뉴 추천",
+   "want_hit": 4,
+   "why": "**배추김치**를 활용한 칼칼한 찌개입니다."
+  },
+  {
+   "buy_extra": 1,
+   "buy_names": [
+    "참치캔"
+   ],
+   "id": 134280,
+   "ingredients": [
+    "간장",
+    "고춧가루",
+    "다진마늘",
+    "대파",
+    "두부",
+    "맛술",
+    "설탕",
+    "식용유",
+    "양파",
+    "참기름",
+    "참치캔",
+    "후추"
+   ],
+   "link": "https://blog.naver.com/baby0817/224102009853",
+   "match_rate": 92,
+   "thumbnail": "https://postfiles.pstatic.net/MjAyNTEyMDhfOTgg/MDAxNzY1MTU2NTA1ODcw.xggwNF3HNgl3xBsJnO6y-tVkePLMkQ17V4iodTnDesUg.5U9RNHqepQUa8sOKrRe5ta935tADHoS9IFWQJ3b-ldog.JPEG/120_312211A11.jpg?type=w80_blur",
+   "title": "참치 두부조림 레시피 매운 양념장 만들기",
+   "want_hit": 4,
+   "why": ""
+  }
+ ],
+ "summary": "냉장고의 **양파**·**대파**·**두부**·**애호박**을 주로 썼어요. 곧 상하는 **두부**·**애호박**을 먼저 쓰도록 앞쪽에 뒀고요. 새로 살 건 **멸치액젓**·**액젓**·**참치**·**참치캔**·**청양고추**·**코인육수**, **모두 6개**예요. 그중 참치캔은 3끼·액젓은 2끼에 나눠 쓰도록 골라서, 하나 사면 여러 날 가요. 말씀하신 조건에 맞으면서 새로 살 재료가 가장 적어지는 조합으로, 유통기한이 임박한 것을 먼저 쓰는 쪽으로 골랐어요. 국물 요리를 섞어 **든든한 저녁** 식단을 구성했습니다.",
+ "usage": {
+  "balance": 9,
+  "usage_id": null
+ }
+}
