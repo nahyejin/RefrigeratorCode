@@ -11,7 +11,7 @@ html,body{width:100vw;height:100vh;overflow:hidden;background:var(--bg);font-fam
 .slide.on{display:block}
 .copy{position:absolute;left:30px;right:24px;top:var(--top)}
   .tag{display:inline-flex;align-items:center;gap:6px;font-size:18px;font-weight:700;letter-spacing:-.02em;margin-bottom:12px}
-.tag svg{width:17px;height:17px}
+.tag{gap:9px;height:30px}.tag b{width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #DADDE2;display:grid;place-items:center;font-size:17px;font-weight:800}.tag i{font-style:normal;display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 9px 0 7px;border-radius:12px;background:var(--ink);color:#fff;font-size:13px;font-weight:700}.tag i svg{width:12px;height:12px}.tag i path{fill:#fff}
 h1{font-size:42px;line-height:1.2;font-weight:800;letter-spacing:-.045em;white-space:pre-line}
 .copy p{margin-top:12px;font-size:17px;line-height:1.45;color:var(--sub);font-weight:500;letter-spacing:-.025em}
 .phone{position:absolute;left:50%;top:var(--phone);width:var(--pw,374px);transform:translateX(-50%);border-radius:44px;background:#fff;padding:7px;box-shadow:0 0 0 1px #DADDE2,0 30px 60px -20px rgba(23,24,28,.22),0 8px 18px -8px rgba(23,24,28,.10)}
@@ -52,25 +52,25 @@ h1{font-size:42px;line-height:1.2;font-weight:800;letter-spacing:-.045em;white-s
 const Q=new URLSearchParams(location.search), H=innerHeight, tall=H>850;
 const star='<svg viewBox="0 0 24 24" fill="#17181C"><path d="M12 1.5c.9 6 3.6 9.3 10.5 10.5C15.600 13.200 12.900 16.500 12 22.500 11.100 16.500 8.400 13.200 1.500 12 8.400 10.800 11.100 7.500 12 1.500z"/></svg>';
 const sig='<svg viewBox="0 0 66 12" fill="#17181C"><rect x="0" y="7.500" width="3" height="4.500" rx="1"/><rect x="4.700" y="5.200" width="3" height="6.800" rx="1"/><rect x="9.400" y="2.700" width="3" height="9.300" rx="1"/><rect x="14.100" y="0" width="3" height="12" rx="1"/><path d="M29.500 2.200c2.300 0 4.400.9 6 2.400l1.100-1.200A10.300 10.300 0 0 0 29.500.6a10.300 10.300 0 0 0-7.100 2.800l1.100 1.200a8.700 8.700 0 0 1 6-2.400zm0 3.800c1.300 0 2.500.5 3.400 1.300L34 6.100a6.600 6.600 0 0 0-9 0l1.100 1.200c.9-.8 2.100-1.300 3.400-1.300zm0 3.600-2 2 2 .4 2-.4z"/><rect x="42.500" y=".7" width="20" height="10.600" rx="3.200" fill="none" stroke="#17181C" stroke-opacity=".4"/><rect x="44" y="2.200" width="17" height="7.600" rx="2"/><rect x="63.500" y="4.200" width="1.600" height="3.600" rx=".8" opacity=".5"/></svg>';
-const tag=t=>`<div class="tag">${star}${t}</div>`;
+const tag=([n,t,ai])=>`<div class="tag"><b>${n}</b>${t}${ai?`<i>${star}AI</i>`:''}</div>`;
 const phone=(src,cut,o={})=>`<div class="phone" style="${o.w?`--pw:${o.w}px;`:''}${o.top?`top:${o.top}px;`:''}"><div class="screen"><div class="status" style="${o.sb?`--sb:${o.sb}`:''}"><span>9:41</span>${sig}</div><div class="shot" style="${o.h?`height:${o.h}px`:''}"><img src="src/${src}.png" style="margin-top:-${cut*((o.w||374)-14)/390}px"></div></div></div>`;
 const art=(n,x,y,s,r=0)=>`<svg class="art" viewBox="0 0 48 48" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;transform:rotate(${r}deg)">${ART[n].svg}</svg>`;
 const copy=(t,h,p,b='')=>`<div class="copy">${b}${t?tag(t):''}<h1>${h}</h1>${p?`<p>${p}</p>`:''}</div>`;
 /* 화면 일부를 키워 앞으로 꺼낸다: src 의 (x,y,w,h: 390 기준) 을 폭 W 로 */
 const pop=(src,x,y,w,h,L,T,W)=>`<div class="pop" style="left:${L}px;top:${T}px;width:${W}px;height:${h*W/w}px"><img src="src/${src}.png" style="position:absolute;width:${390*W/w}px;left:${-x*W/w}px;top:${-y*W/w}px"></div>`;
 function build(P,top){return {
- ask:()=>copy('','오늘 뭐 먹지?\nAI가 골라 드려요','냉장고 재료와 유통기한을 보고 골라요',`<div class="brand"><img src="src/mark.svg">쿡매치</div>`)
+ ask:()=>copy('','오늘 뭐 먹지?\nAI가 골라 드려요','재료만 담아 두면 유통기한까지 보고 골라요',`<div class="brand"><img src="src/mark.svg">쿡매치</div>`)
    +phone('ai_chat',56)+art('토마토',330,top-14,84,10)+art('새우',322,P-78,84,-8),
- plan:()=>copy('AI 식단','일주일 저녁도\n한마디면 끝','장 볼 재료까지 한 번에 정리해 줘요')+phone('ai_plan',56),
- photo:()=>copy('AI 사진 등록','영수증만 찍으면\n재료 등록 끝','주문 내역이나 음식 사진도 돼요')
+ plan:()=>copy([3,'식단 짜기',1],'일주일 저녁도\n한마디면 끝','장 볼 재료까지 한 번에 정리해 줘요')+phone('ai_plan',56),
+ photo:()=>copy([1,'재료 담기',1],'영수증만 찍으면\n재료 등록 끝','주문 내역이나 음식 사진도 돼요')
    +`<div class="receipt" style="left:212px;top:${P-8}px;transform:rotate(5deg)"><b>우리동네마트</b><hr><div><span>아침우유 900ml</span><span>2,480</span></div><div><span>브로컬리</span><span>1,980</span></div><div><span>부침두부 300g</span><span>1,650</span></div><div><span>신선란 10구</span><span>3,900</span></div><div><span>생표고</span><span>2,980</span></div><div><span>손질새우</span><span>8,900</span></div><hr><div><b style="margin:0">합계</b><b style="margin:0">21,890</b></div></div>`
    +`<div class="phone" style="top:${P+118}px"><div class="screen" style="border-radius:38px"><div class="shot"><img src="src/photo.png" style="margin-top:-${234*360/390}px"></div></div></div>`
    +art('우유',34,P+6,86,-8)+art('브로콜리',112,P+38,74,8),
- coach:()=>{const c=tall?['coach_t',668]:['coach_s',560],W=382,z=W/366,h=c[1]-37;return copy('AI 쿡 코치','요리하다 막히면\n바로 물어보세요','없는 재료 대신 쓸 것, 인분 계량까지')
+ coach:()=>{const c=tall?['coach_t',668]:['coach_s',560],W=382,z=W/366,h=c[1]-37;return copy([4,'요리하기',1],'요리하다 막히면\n바로 물어보세요','없는 재료 대신 쓸 것, 인분 계량까지')
    +`<div class="pop" style="left:24px;top:${P}px;width:${W}px;height:${h*z}px;border-radius:30px;background:#1A1A1E"><img src="src/${c[0]}.png" style="position:absolute;width:${390*z}px;left:${-12*z}px;top:${-25*z}px"></div>`},
  fridge:()=>copy('','곧 상할 재료가\n한눈에 보여요','남은 날을 세어서 먼저 쓸 재료를 알려 드려요')+phone('fridge',56),
  season:()=>copy('','지금 싼\n제철 재료로 한 끼','예년보다 싼 재료와 그 재료로 만든 요리')+phone('season',56)+art('배추',212,top-36,80,-8)+art('굴',300,top-28,76,10),
- match:()=>copy('','약 5만 개 레시피 중\n되는 요리부터','내 재료와 많이 맞는 순서로 보여 줘요')+phone('match',56),
+ match:()=>copy([2,'요리 고르기',0],'약 5만 개 레시피 중\n되는 요리부터','담아 둔 재료와 많이 맞는 순서로 보여 줘요')+phone('match',56),
  more:()=>copy('','요리하는 날이\n더 편해져요','')+`<div class="bento"><div class="cell w"><h2>홈 화면에서 AI에게 바로 묻기</h2><div class="wid"><div class="ask">오늘 뭐 해 먹을까요?<i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg></i></div><div class="chips"><span>냉장고 재료로</span><span>임박 재료로</span><span>일주일 식단</span></div></div></div>
    <div class="cell t"><h2>조리 순서를<br>읽어 줘요</h2><div class="step"><b>1</b>두부를 깍둑썰어요</div><div class="step now"><b>2</b>된장을 풀고 감자부터 끓여요</div><div class="step"><b>3</b>애호박을 넣어요</div></div>
    <div class="cell t"><h2>냉장고를<br>가족과 같이</h2><div class="who"><span style="--c:#3B82F6">엄마</span><em>대파 담음</em></div><div class="who"><span style="--c:#F97316">아빠</span><em>두부 뺌</em></div><div class="who"><span style="--c:#3B82F6">엄마</span><em>감자 담음</em></div></div>
@@ -80,7 +80,7 @@ function build(P,top){return {
 }}
 let ART;
 fetch('src/art.json').then(r=>r.json()).then(async a=>{ART=a;const k=Q.get('s')||'ask';
- const top=tall?62:40, brandH=k==='ask'?45:0, tagH=['plan','photo','coach'].includes(k)?31:0;
+ const top=tall?62:40, brandH=k==='ask'?45:0, tagH=['plan','photo','coach','match'].includes(k)?42:0;
  const P=k==='more'?(tall?190:160):top+brandH+tagH+101+37+(tall?38:26);
  document.documentElement.style.setProperty('--top',top+'px');document.documentElement.style.setProperty('--phone',P+'px');
  const d=document.createElement('div');d.className='slide on s-'+k;d.innerHTML=build(P,top)[k]();document.body.append(d);document.body.classList.toggle('b',Q.get('t')==='b');document.body.classList.toggle('tall',tall);

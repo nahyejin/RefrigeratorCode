@@ -22,7 +22,7 @@ STORE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(STORE, "screenshots_v4")
 SIZES = {"play": (1080, 1920), "ios": (1290, 2796), "ios_1206x2622": (1206, 2622), "tablet_1440x2560": (1440, 2560)}
 FEATURE = (1024, 500)  # 구글 플레이 그래픽 이미지
-SLIDES = ["ask", "plan", "photo", "coach", "fridge", "season", "match", "more"]  # 번호 = 올리는 순서
+SLIDES = ["ask", "photo", "match", "plan", "coach", "fridge", "season", "more"]  # 번호 = 올리는 순서 = 앱을 쓰는 순서
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
