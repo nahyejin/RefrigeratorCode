@@ -155,8 +155,8 @@ def main() -> int:
     for r in rows:
         print(f"  {r['ingredient']:<8} {r['item_name']}/{r['kind_name']:<12} "
               f"{r['price_now']:>8,}원  1주전 {r['price_week_ago'] or '-'}  평년 {r['price_normal'] or '-'}  ({r['unit']})")
-    drops = summarize_cheap(rows)
-    print('평년보다 싼 재료: ' + (', '.join(f"{d['name']} -{d['pct']}%" for d in drops) or '없음'))
+    drops = summarize_cheap(rows, int(str(day)[5:7]))
+    print('싼 재료(*제철): ' + (', '.join(f"{'*' if d['season'] else ''}{d['name']} -{d['pct']}%" for d in drops) or '없음'))
 
     if args.write:
         n = save(rows, day)

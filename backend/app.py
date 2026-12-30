@@ -457,7 +457,10 @@ _CHEAP_CACHE_TTL = 600
 
 @app.route('/api/recipes/cheap')
 def get_cheap_recipes():
-    """「싸게 해 먹기」 — 이번 주 싼 재료(`basis=normal`: 평년 대비)가 **주재료**인 레시피.
+    """「제철 장보기」 — 제철이면서 싼 재료(`basis=normal`: 평년 대비)가 **주재료**인 레시피.
+
+    `falling` 에는 제철이 아닌데 싼 재료도 뒤에 붙는다(`season: null`). 레시피는 제철 재료로만 고르고,
+    제철 재료가 하나도 없는 날에만 나머지로 고른다.
 
     시세는 매일 배치(`scripts/fetch_market_prices.py`)가 KAMIS 에서 받아
     `market_prices` 표에 둔다. 표가 없거나 비었으면 빈 목록과 `as_of: null`
@@ -508,7 +511,8 @@ def get_cheap_recipes():
     cursor = db.cursor()
     try:
         as_of, drops = market.latest_drops(cursor, vs_normal)
-        targets = [d for d in drops if not only or d['name'] == only]
+        targets = [d for d in drops if d['name'] == only] if only else (
+            [d for d in drops if d.get('season')] or drops)
         # 같은 시세·같은 조건이면 10분 동안 다시 훑지 않는다 — 재료 칩을 누를 때마다
         # 카탈로그 4만여 건을 다시 거르지 않게. (시세는 하루 한 번 바뀐다)
         cache_key = (as_of, only, period_type, start_date, end_date, vs_normal)
@@ -522,17 +526,21 @@ def get_cheap_recipes():
                 # 인기 순 후보 자리를 먼저 차지해 진짜 무 요리가 후보에서 밀려난다(한 글자 재료).
                 names = sorted({n.replace(' ', '') for d in targets for n in market.names_for(d['name'])})
                 marks = ",".join(["%s"] * len(names))
-                limit = max(size * 30, 600)
+                # 주재료는 제목에도 있어야 하므로 여기서 미리 거른다 — 안 그러면 양파처럼 어디에나 들어가는
+                # 재료가 인기 순 후보 자리를 다 차지해 굴 요리가 밀려난다.
+                title_sql = "(" + " OR ".join(["REPLACE(recipes.title, ' ', '') LIKE %s"] * len(names)) + ")"
+                title_params = ["%" + n + "%" for n in names]
+                limit = 1200
                 if _ingredient_index_ready(cursor):
                     cursor.execute(
                         f"""
                         SELECT recipes.* FROM recipes
                         JOIN (SELECT DISTINCT recipe_id FROM recipe_ingredient
                               WHERE ingredient IN ({marks})) hit_ri ON hit_ri.recipe_id = recipes.id
-                        {where_clause}
+                        {where_clause} AND {title_sql}
                         ORDER BY {popularity} DESC
                         LIMIT %s
-                        """, names + params + [limit]
+                        """, names + params + title_params + [limit]
                     )
                 else:
                     token_sql = " OR ".join(
@@ -541,10 +549,10 @@ def get_cheap_recipes():
                         f"""
                         SELECT * FROM recipes
                         {where_clause}
-                        AND ({token_sql})
+                        AND ({token_sql}) AND {title_sql}
                         ORDER BY {popularity} DESC
                         LIMIT %s
-                        """, params + ["%," + n + ",%" for n in names] + [limit]
+                        """, params + ["%," + n + ",%" for n in names] + title_params + [limit]
                     )
                 candidates = cursor.fetchall()
 
@@ -578,7 +586,8 @@ def get_cheap_recipes():
 
     # 레시피가 하나도 안 걸린 재료는 칩에서 뺀다 — 눌러도 빈 화면이면 안 된다.
     with_recipes = {h['name'] for _, r, _ in scored for h in r['price_drops']}
-    falling = [d for d in drops if d['name'] in with_recipes or only == d['name']]
+    looked = {d['name'] for d in targets}      # 레시피를 찾아본 재료만 그렇게 거른다(제철 아닌 것은 안 찾아봤다)
+    falling = [d for d in drops if d['name'] in with_recipes or d['name'] not in looked or only == d['name']]
     # 화면이 '냉장고에 이미 있나'를 볼 이름들(목살 = 목살·목심, 닭고기 = 닭·닭다리살 …).
     falling = [{**d, 'aliases': market.names_for(d['name'])} for d in falling]
 

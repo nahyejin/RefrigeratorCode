@@ -2,16 +2,17 @@ import React from 'react';
 import Chip from './ui/Chip';
 import Sheet from './ui/Sheet';
 import { resolveCoupangUrl } from '../utils/coupangLink';
-import { preloadCoupangAds } from '../utils/recipeUtils';
+import { coupangAdsCache, preloadCoupangAds } from '../utils/recipeUtils';
 import { trackCoupangClick } from '../utils/trackCoupangClick';
 import { track } from '../utils/track';
 
 /**
- * 「싸게 해 먹기」 머리 — 내 냉장고의 「이번 주 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
+ * 「제철 장보기」(옛 이름 「싸게 해 먹기」) 머리 — 내 냉장고의 「제철 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
  *
- * 한 화면이 하는 말은 하나다: **"이번 주엔 ○○가 싸요. 그걸로 이런 걸 해 먹어요."**
+ * 한 화면이 하는 말은 하나다: **"지금 제철인데 ○○가 싸요. 바로 사서 이런 걸 해 먹어요."**
  *
- *   전체  → [순위판]  이번 주 싼 재료 TOP 5(+ 더 보기): 순위 · 재료 · 단위 가격 · ▼%.
+ *   전체  → [순위판]  「지금 싼 제철 재료」: 재료 · 제철 달 · 단위 가격 · ▼% · [사기](쿠팡).
+ *                     아래에 「그 밖에 싼 재료」(제철이 아니거나 연중 나오는 것)를 따로 둔다.
  *                     줄을 누르면 그 재료 요리로 좁힌다. 한눈에 '뭐가 싸졌나'를 본다.
  *   재료  → [재료 칩]  전체 · 무 ▼28% · …  (다른 재료로 바로 옮기기 / '전체'로 순위판 복귀)
  *           [시세 카드] 금액 + 평년·지난주·이번 주 막대(골라서 들어온 사람에게만 자세히)
@@ -42,11 +43,19 @@ export interface FallingIngredient {
   price_normal?: number | null;
   /** 냉장고에 있나를 볼 이름들(서버 `names_for`). 없으면 이름 하나로만 본다. */
   aliases?: string[];
+  /** 지금 제철이면 '11~2월', 아니면 null. */
+  season?: string | null;
 }
 
 const DOWN = '#2C6BD6';
-/** 순위판에 처음 보이는 줄 수. 서버는 최대 8개까지 준다. */
-const RANK_PREVIEW = 5;
+/** 시세 이름과 쿠팡 링크 표의 이름이 다른 것(같은 상품일 때만). */
+const BUY_NAME: Record<string, string> = { '계란': '달걀', '돼지 앞다리살': '돼지고기앞다리살' };
+/** 링크 표에 그 이름이 그대로 있으면 그것부터 — `resolveCoupangUrl` 은 비슷한 말로 바꿔 찾아 방울토마토가 토마토 상품으로 간다. */
+const buyUrl = (name: string) => {
+  const key = BUY_NAME[name] || name;
+  const exact = coupangAdsCache?.[key]?.reduce((a, b) => (a.priority <= b.priority ? a : b));
+  return exact?.url || resolveCoupangUrl(key);
+};
 const DOWN_SOFT = '#EDF3FD';
 const won = (n?: number | null) => (n == null ? '' : `${n.toLocaleString('ko-KR')}원`);
 
@@ -102,8 +111,11 @@ const InfoIcon = () => (
   </svg>
 );
 
+/** 쿠팡 링크가 보이는 곳마다 바로 옆에 적는다(파트너스 고지 의무). */
+const AD_NOTE = '쿠팡으로 이동해요 · 쿠팡 파트너스 활동으로 수수료를 받을 수 있어요';
+
 const DropSentence: React.FC<{ f: FallingIngredient }> = ({ f }) => (
-  <>예년 이맘때보다 <b style={{ color: DOWN, fontWeight: 700 }}>{f.pct}% 싸요</b></>
+  <>{f.season && <><b style={{ color: LEAF, fontWeight: 700 }}>{f.season} 제철</b> · </>}예년 이맘때보다 <b style={{ color: DOWN, fontWeight: 700 }}>{f.pct}% 싸요</b></>
 );
 
 interface CheapHeaderProps {
@@ -134,9 +146,15 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
   const mine = React.useMemo(() => new Set(myIngredients.map(norm)), [myIngredients]);
   /** 이름이 **통째로** 같아야 있음으로 본다(`무말랭이`가 있다고 `무`가 있는 게 아니다). */
   const owns = (f: FallingIngredient) => (f.aliases?.length ? f.aliases : [f.name]).some(n => mine.has(norm(n)));
-  const [expanded, setExpanded] = React.useState(false);
   const picked = falling.find(f => f.name === selected);
   if (falling.length === 0) return null;
+  const seasonal = falling.filter(f => f.season);
+  const others = falling.filter(f => !f.season);
+  const onBuy = (name: string) => {
+    trackCoupangClick({ source: 'cheap', ingredient: name });
+    track('coupang_click', name);
+    onBuyClick?.(name);
+  };
 
   const sourceLine = (
     <button
@@ -181,7 +199,66 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
     </div>
   );
 
-  const visible = expanded ? falling : falling.slice(0, RANK_PREVIEW);
+  const renderBoard = (title: string, list: FallingIngredient[]) => (
+    <>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>{title}</span>
+        <span style={{ fontSize: 11, color: 'var(--ink-400)' }}>예년 이맘때 대비</span>
+      </div>
+      <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+        {list.map((f, i) => {
+          const url = adsReady && !owns(f) ? buyUrl(f.name) : null;
+          return (
+            <li key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 10, borderTop: i === 0 ? 0 : '1px solid var(--line-200)' }}>
+              <button
+                type="button"
+                onClick={() => onSelect(f.name)}
+                aria-label={`${f.name}, ${f.season ? `${f.season} 제철, ` : ''}예년 이맘때보다 ${f.pct}% 쌈${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, minHeight: 48, padding: 0, textAlign: 'left',
+                  border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                {/* 두 줄: 이름 + 제철 달 / 단위 가격. 한 줄에 몰면 320px 폰에서 가격이 잘린다(QA 2026-12-21). */}
+                <span style={{ flex: 1, minWidth: 0, padding: '7px 0' }}>
+                  <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, lineHeight: 1.35, color: 'var(--ink-900)', wordBreak: 'keep-all' }}>
+                    {f.name}
+                    {f.season && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: LEAF, whiteSpace: 'nowrap' }}>{f.season} 제철</span>}
+                  </span>
+                  {f.price_now != null && (
+                    <span style={{ display: 'block', marginTop: 1, fontSize: 11.5, lineHeight: 1.4, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums' }}>
+                      {f.unit ? `${f.unit} ` : ''}{won(f.price_now)}
+                    </span>
+                  )}
+                </span>
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                  <span aria-hidden style={{ fontSize: 9, marginRight: 2, verticalAlign: 1 }}>▼</span>{f.pct}%
+                </span>
+              </button>
+              {/* 오른쪽 칸 너비를 고정해 ▼% 가 세로로 맞는다. 있는 재료는 사라고 하지 않는다. */}
+              <span style={{ flex: 'none', width: 48, display: 'flex', justifyContent: 'center' }}>
+                {owns(f) ? (
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: LEAF }}>있어요</span>
+                ) : url && (
+                  <a
+                    href={url} target="_blank" rel="noopener noreferrer sponsored"
+                    aria-label={`${f.name} 쿠팡에서 사기`}
+                    onClick={() => onBuy(f.name)}
+                    style={{ display: 'flex', alignItems: 'center', width: '100%', height: 44, textDecoration: 'none' }}
+                  >
+                    <span style={{
+                      flex: 1, height: 30, lineHeight: '30px', borderRadius: 8, background: 'var(--brand)',
+                      color: '#1A1A1E', fontSize: 12.5, fontWeight: 700, textAlign: 'center',
+                    }}>사기</span>
+                  </a>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
 
   return (
     <div style={{ marginTop: 12 }}>
@@ -209,7 +286,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                 냉장고에 {picked.name}{iGa(picked.name)} 있어요
               </div>
             ) : adsReady && (() => {
-              const url = resolveCoupangUrl(picked.name);
+              const url = buyUrl(picked.name);
               if (!url) return null;
               return (
                 <>
@@ -218,11 +295,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer sponsored"
-                    onClick={() => {
-                      trackCoupangClick({ source: 'cheap', ingredient: picked.name });
-                      track('coupang_click', picked.name);
-                      onBuyClick?.(picked.name);
-                    }}
+                    onClick={() => onBuy(picked.name)}
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
                       height: 42, marginTop: 12, borderRadius: 10, background: 'var(--brand)',
@@ -235,7 +308,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     </svg>
                   </a>
                   <div style={{ marginTop: 6, fontSize: 10.5, lineHeight: 1.45, color: 'var(--ink-400)', textAlign: 'center', wordBreak: 'keep-all' }}>
-                    쿠팡으로 이동해요 · 쿠팡 파트너스 활동으로 수수료를 받을 수 있어요
+                    {AD_NOTE}
                   </div>
                 </>
               );
@@ -244,64 +317,16 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
           </div>
         </>
       ) : (
-        // 전체: **이번 주 싼 재료 순위.** 한눈에 "뭐가 싼가"를 읽고, 줄을 누르면 그 재료 요리로 좁힌다.
-        // 가로 칩은 4개째부터 화면 밖으로 밀려 '무엇이 싸졌는지'를 한눈에 못 봤다(2026-12-21 피드백).
-        // 모양은 급상승 순위 행과 같은 문법(순위 · 이름 · 오른쪽 고정 칸 변화)이다.
-        <section aria-label="이번 주 싼 재료" style={{ padding: '13px 16px 4px', borderRadius: 14, background: 'var(--surface-sub)' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>이번 주 싼 재료</span>
-            <span style={{ fontSize: 11, color: 'var(--ink-400)' }}>예년 이맘때 대비</span>
-          </div>
-          <ol style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
-            {visible.map((f, i) => (
-              <li key={f.name} style={{ borderTop: i === 0 ? 0 : '1px solid var(--line-200)' }}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(f.name)}
-                  aria-label={`${i + 1}위 ${f.name}, 예년 이맘때보다 ${f.pct}% 쌈${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
-                  style={{
-                    display: 'grid', gridTemplateColumns: '22px 1fr auto', alignItems: 'center', columnGap: 10,
-                    width: '100%', minHeight: 44, padding: '0', textAlign: 'left',
-                    border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                  }}
-                >
-                  <span style={{
-                    textAlign: 'center', fontSize: 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
-                    color: i < 3 ? 'var(--ink-900)' : 'var(--ink-400)',
-                  }}>{i + 1}</span>
-                  {/* 두 줄: 재료 이름 / 단위 가격 · 냉장고에 있음. 한 줄에 몰면 320px 폰에서 '돼지 앞다리살 100g …'처럼
-                      가격이 잘렸다(QA 2026-12-21). 이름은 줄이지 않는다 — 순위판에서 가장 중요한 글자다. */}
-                  <span style={{ minWidth: 0, display: 'block', padding: '7px 0' }}>
-                    <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, lineHeight: 1.35, color: 'var(--ink-900)', wordBreak: 'keep-all' }}>{f.name}</span>
-                    {(f.price_now != null || owns(f)) && (
-                      <span style={{ display: 'block', marginTop: 1, fontSize: 11.5, lineHeight: 1.4, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {f.price_now != null && <>{f.unit ? `${f.unit} ` : ''}{won(f.price_now)}</>}
-                        {f.price_now != null && owns(f) && ' · '}
-                        {/* 냉장고에 있는 재료는 순위판에서 바로 구분된다 — 무엇을 사야 하는지가 한눈에 보인다. */}
-                        {owns(f) && <span style={{ fontWeight: 700, color: LEAF }}>냉장고에 있음</span>}
-                      </span>
-                    )}
-                  </span>
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>
-                    <span aria-hidden style={{ fontSize: 9, marginRight: 2, verticalAlign: 1 }}>▼</span>{f.pct}%
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {falling.length > RANK_PREVIEW && (
-            <button
-              type="button"
-              onClick={() => setExpanded(v => !v)}
-              aria-expanded={expanded}
-              style={{
-                display: 'block', width: '100%', height: 36, borderRadius: 0, borderTop: '1px solid var(--line-200)',
-                borderLeft: 0, borderRight: 0, borderBottom: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)',
-              }}
-            >
-              {expanded ? '접기' : `${falling.length - RANK_PREVIEW}개 더 보기`}
-            </button>
+        // 전체: 줄을 누르면 그 재료 요리로 좁히고, 오른쪽 「사기」는 바로 쿠팡으로 간다.
+        <section aria-label="지금 싼 제철 재료" style={{ padding: '13px 16px 4px', borderRadius: 14, background: 'var(--surface-sub)' }}>
+          {seasonal.length > 0 && renderBoard('지금 싼 제철 재료', seasonal)}
+          {others.length > 0 && (
+            <div style={{ marginTop: seasonal.length > 0 ? 14 : 0 }}>{renderBoard('그 밖에 싼 재료', others)}</div>
+          )}
+          {adsReady && falling.some(f => !owns(f)) && (
+            <div style={{ marginTop: 8, fontSize: 10.5, lineHeight: 1.45, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>
+              적힌 값은 전국 평균 시세라 쿠팡 판매가와 달라요.<br />{AD_NOTE}
+            </div>
           )}
           {sourceLine}
         </section>
@@ -309,7 +334,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
 
       {count > 0 && (
         <div style={{ margin: '20px 0 0', fontSize: 14, fontWeight: 700, color: 'var(--ink-900)' }}>
-          {picked ? `${picked.name} 요리` : '싼 재료로 만드는 요리'}
+          {picked ? `${picked.name} 요리` : seasonal.length > 0 ? '제철 요리' : '싼 재료 요리'}
           <span style={{ marginLeft: 5, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
         </div>
       )}
@@ -317,11 +342,13 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title="이렇게 골랐어요">
         <div style={{ padding: '4px 22px 8px', fontSize: 14, lineHeight: 1.65, color: 'var(--ink-700)', wordBreak: 'keep-all' }}>
           <p style={{ margin: '0 0 14px' }}>
-            이번 주 유난히 싼 재료가 <b>주재료</b>로 들어간 요리를 모았어요.
+            <b>제철이면서 싼 재료</b>와, 그 재료가 <b>주재료</b>인 요리를 모았어요.
             양념처럼 조금 들어가는 재료는 세지 않아요.
           </p>
           <ul style={{ margin: 0, paddingLeft: 18, listStyle: 'disc', display: 'grid', gap: 8 }}>
-            <li><b>예년 이맘때보다 15% 이상</b> 싸고, 지난주보다 <b>3% 넘게 오르지 않은</b> 재료만 골라요.</li>
+            <li>제철 재료는 <b>예년 이맘때보다 5% 이상</b> 쌀 때, 그 밖의 재료는 <b>15% 이상</b> 쌀 때 골라요.</li>
+            <li>지난주보다 <b>3% 넘게 오른</b> 재료는 빼요.</li>
+            <li>제철은 많이 나고 맛이 좋은 달이에요. 지역과 품종에 따라 조금 달라요.</li>
             <li>예년 값은 <b>최근 5년 같은 시기</b>의 평균(평년)이에요.</li>
             <li>시세는 aT 농산물유통정보(KAMIS)의 <b>전국 평균 소매가</b>예요. 쇼핑몰·마트 판매가와 다를 수 있어요.</li>
             <li>매일 새로 모아요. 아직 값이 안 나온 날과 주말·공휴일엔 직전 평일 값을 보여 드려요.</li>

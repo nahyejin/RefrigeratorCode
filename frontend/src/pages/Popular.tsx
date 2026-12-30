@@ -725,7 +725,7 @@ const Popular = () => {
   const [risingTab, setRisingTab] = useState<'dish' | 'theme'>(saved?.risingTab === 'theme' ? 'theme' : 'dish');
   /**
    * 지금 보는 구역(칩). 인기 레시피 = 네이버·유튜브를 섞어서, 네이버/유튜브 칩은 한쪽만.
-   * `cheap` 은 칩이 없다 — 내 냉장고의 「이번 주 ○○이 싸요」 줄로만 들어온다(내린 재료가 0~4개뿐이라 늘 있는 칩으로는 비는 날이 많다, 2026-12-30).
+   * `cheap` 은 칩이 없다 — 내 냉장고의 「제철 ○○이 싸요」 줄로만 들어온다(내린 재료가 0~4개뿐이라 늘 있는 칩으로는 비는 날이 많다, 2026-12-30).
    */
   const askedCheap = (navState as { view?: string } | null)?.view === 'cheap';
   const [view, setView] = useState<PopularView>(saved?.view || (askedCheap ? 'cheap' : 'popular'));
@@ -766,11 +766,11 @@ const Popular = () => {
   }, [cheapIngredient, cheapFalling]);
   // 쿡 픽(밖의 추천 챗봇)이 지금 보고 있는 구역을 읽도록 알린다(utils/pageContext, 2026-11-06).
   useEffect(() => {
-    const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? '이번 주 싼 재료';
+    const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? '제철 장보기';
     const lines = [`보고 있는 구역: ${label}`];
     if (view === 'rising') lines.push(`급상승 기준: ${risingTab === 'dish' ? '요리' : '테마'}`);
     if (view === 'cheap' && cheapFalling.length > 0) {
-      lines.push(`예년 이맘때보다 싼 재료: ${cheapFalling.map(f => `${f.name} -${f.pct}%`).join(', ')}`);
+      lines.push(`예년 이맘때보다 싼 재료: ${cheapFalling.map(f => `${f.name}${f.season ? '(제철)' : ''} -${f.pct}%`).join(', ')}`);
     }
     setPageContext({ page: 'popular', lines });
   }, [view, risingTab, cheapFalling]);
@@ -1692,7 +1692,7 @@ const Popular = () => {
         {view === 'cheap' ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, margin: '-4px 0 8px -10px' }}>
             <BackButton absolute={false} onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/my-fridge', { replace: true }))} />
-            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>싸게 해 먹기</h1>
+            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>제철 장보기</h1>
           </div>
         ) : (
         <div style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
@@ -1841,7 +1841,7 @@ const Popular = () => {
         {view === 'cheap' && !cheapLoading && !cheapError && (!cheapAsOf || cheapStale) && (
           <div style={{ margin: '56px 0', textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>이번 주 시세를 모으고 있어요</p>
-            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>매일 아침 새로 모아서<br />싼 재료로 해 먹을 요리를 골라 드릴게요.</p>
+            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>매일 아침 새로 모아서<br />싼 제철 재료를 골라 드릴게요.</p>
             <button type="button" onClick={() => setView('popular')} style={{
               height: 36, padding: '0 14px', borderRadius: 18, border: '1px solid var(--line-300)', background: 'var(--surface)',
               fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ink-700)', cursor: 'pointer',

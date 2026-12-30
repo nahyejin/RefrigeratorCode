@@ -3,7 +3,7 @@ import type { FallingIngredient } from '../components/CheapHeader';
 import { parseUsedIngredientsForPills } from './ingredientPillNoise';
 
 /**
- * 이번 주 싼 재료(2026-12-30) — 예년 이맘때(평년)보다 15% 이상 싸고 오르는 중이 아닌 것. 몇 개뿐이라 따로 찾아가는 화면 대신,
+ * **제철이면서 싼** 재료(2026-12-30) — 예년 이맘때(평년)보다 5% 이상 싸고 오르는 중이 아닌 것. 제철이 아닌 싼 재료는 여기서 뺀다(「제철 장보기」 상세에만). 몇 개뿐이라 따로 찾아가는 화면 대신,
  * 냉장고요리·쿡 AI 카드의 `▼` 표시와 내 냉장고의 한 줄로 **이미 보는 자리에** 보여 준다.
  * 시세는 하루 한 번 바뀌므로 앱을 켜 둔 동안 한 시간에 한 번만 받는다. 못 받으면 조용히 아무것도 안 보인다.
  */
@@ -24,7 +24,8 @@ function loadFalling(): Promise<FallingIngredient[]> {
     inflight = fetch(`${API_BASE_URL}/api/recipes/cheap?basis=normal&period_type=all&size=1`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then(data => {
-        const falling: FallingIngredient[] = !data?.stale && Array.isArray(data?.falling) ? data.falling : NONE;
+        const falling: FallingIngredient[] = !data?.stale && Array.isArray(data?.falling)
+          ? data.falling.filter((f: FallingIngredient) => f.season) : NONE;
         cached = { at: Date.now(), falling };
         return falling;
       })
