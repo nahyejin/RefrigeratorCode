@@ -80,7 +80,7 @@ const ChatRecipeList: React.FC<{
   };
 
   return (
-    <div className="mt-2 flex flex-col gap-2">
+    <div className="mt-3 flex flex-col">
       {visible.map((r) => {
         const fav = isFavoriteNow(r.id);
         return (
@@ -93,31 +93,28 @@ const ChatRecipeList: React.FC<{
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r); }
             }}
             className="flex items-center gap-3"
-            style={{ background: '#FFFFFF', borderRadius: 16, padding: '10px 6px 10px 10px', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
+            style={{ padding: '9px 0', cursor: 'pointer' }}
           >
             {r.thumbnail ? (
-              <img src={getProxiedImageUrl(r.thumbnail)} alt="" className="flex-shrink-0 object-cover" style={{ width: 56, height: 56, borderRadius: 10 }} />
+              <img src={getProxiedImageUrl(r.thumbnail)} alt="" className="flex-shrink-0 object-cover" style={{ width: 76, height: 76, borderRadius: 16 }} />
             ) : (
-              <div className="flex-shrink-0" style={{ width: 56, height: 56, borderRadius: 10, background: '#ECECEF' }} />
+              <div className="flex-shrink-0" style={{ width: 76, height: 76, borderRadius: 16, background: '#ECECEF' }} />
             )}
             <div className="min-w-0 flex-1">
               {/* 제목은 두 줄까지 보여 준다 — 한 줄로 자르면 긴 제목은 무슨 요리인지 알 수 없다(2026-12-19 사용자). */}
               <p
                 title={r.title}
                 style={{
-                  fontSize: 14, fontWeight: 700, color: 'var(--ink-900)', lineHeight: 1.3, wordBreak: 'keep-all',
+                  fontSize: 15, fontWeight: 600, color: 'var(--ink-900)', lineHeight: 1.35, wordBreak: 'keep-all',
                   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}
               >
                 {shortRecipeTitle(r.title)}
               </p>
-              {r.reason && <p className="truncate" style={{ fontSize: 12, color: 'var(--ink-500)', marginTop: 2 }}>{r.reason}</p>}
+              {r.reason && <p className="truncate" style={{ fontSize: 13, color: 'var(--ink-500)', marginTop: 2 }}>{r.reason}</p>}
               <div className="flex flex-wrap items-center" style={{ marginTop: 4, gap: 4 }}>
-                <span
-                  className="inline-flex items-center"
-                  style={{ background: '#1A1A1E', color: '#FFFFFF', borderRadius: 5, padding: '0 6px', fontSize: 11, fontWeight: 700, lineHeight: '18px' }}
-                >
-                  매칭 {r.match_rate}%
+                <span style={{ marginRight: 2, color: 'var(--ink-700)', fontSize: 12.5, fontWeight: 700, lineHeight: '18px' }}>
+                  내 재료 {r.match_rate}%
                 </span>
                 <PriceDropBadge drops={mainPriceDrops(r, falling)} />
               </div>

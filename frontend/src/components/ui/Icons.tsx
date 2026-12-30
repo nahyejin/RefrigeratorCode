@@ -113,6 +113,14 @@ export const SquarePenIcon: React.FC<IconProps> = (p) => (
   </Svg>
 );
 
+/** 위 화살표(arrow-up) — 보내기 */
+export const ArrowUpIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="m5 12 7-7 7 7" />
+    <path d="M12 19V5" />
+  </Svg>
+);
+
 /** 더하기(plus) — 새 대화 */
 export const PlusIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>

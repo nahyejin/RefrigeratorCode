@@ -30,7 +30,7 @@ const SortChoiceCard: React.FC<{
             background: chosen ? '#1A1A1E' : '#FFFFFF', color: chosen ? '#FFFFFF' : 'var(--ink-900)',
             border: chosen ? '1px solid #1A1A1E' : '1px solid var(--line-200)',
             opacity: state.picked && !chosen ? 0.45 : 1,
-            boxShadow: chosen ? 'none' : '0 1px 3px rgba(0,0,0,0.05)',
+            boxShadow: chosen ? 'none' : 'inset 0 0 0 1px var(--line-200)',
           }}
         >
           <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3 }}>{option.label}</div>

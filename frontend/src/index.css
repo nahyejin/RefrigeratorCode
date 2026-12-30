@@ -739,6 +739,28 @@ div[style*="overflow"]:not([style*="layout: horizontal"]):not([style*="overflow-
   background: #F5F5F7;
   color: #9A9AA2;
 }
+/* 쿡 AI 입력창(2026-12-30) — 입력칸·마이크·보내기가 **한 덩어리**. 전역 `input { … !important }`(로그인 파란 배경 차단)을 이기려고 여기도 !important. */
+.ai-composer {
+  display: flex; align-items: center; gap: 2px;
+  margin: 8px 16px 0; padding: 5px 6px 5px 18px;
+  border: 1px solid var(--line-200); border-radius: 28px; background: #FFFFFF;
+  box-shadow: 0 2px 12px rgba(26, 26, 30, 0.07);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.ai-composer:focus-within { border-color: var(--ink-300); box-shadow: 0 4px 18px rgba(26, 26, 30, 0.10); }
+.ai-composer .ai-composer-input,
+.ai-composer .ai-composer-input:focus {
+  height: 44px; padding: 0; font-size: 16px; color: #1A1A1E;
+  border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important;
+}
+.ai-composer-input::placeholder { color: #9A9AA2; }
+.ai-composer-send {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%;
+  background: #FFD600; color: #1A1A1E; cursor: pointer; transition: background .15s ease, color .15s ease;
+}
+.ai-composer-send:disabled { background: #F0F0F3; color: #B8B8C0; cursor: default; }
+
 /* 어두운 쿡 코치 카드 안의 입력칸 */
 /* 위쪽 전역 `input { background:#FFF !important; color:#1A1A1E !important }`(로그인 파란 배경 차단용)이 이 입력칸을 흰 바탕+짙은 글씨로
    덮어, 안내 문구(반투명 흰색)가 흰 바탕에 묻혀 안 보였다(2026-11-06). 같은 `!important` 에서는 구체성이 높은 쪽이 이기므로

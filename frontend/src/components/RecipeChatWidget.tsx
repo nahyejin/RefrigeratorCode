@@ -5,7 +5,9 @@ import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../
 import { UsageLine, useIsAdmin, useUsage } from './UsageMeter';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import { UtensilsIcon, ChefHatIcon, CalendarCheckIcon, SearchIcon, RefrigeratorIcon, MenuIcon, PlusIcon, TrashIcon } from './ui/Icons';
+import CookAiArt, { type CookAiArtKey } from './CookAiArt';
+import BrandMark from './brand/BrandMark';
+import { MenuIcon, PlusIcon, TrashIcon, ArrowUpIcon } from './ui/Icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import StepLoading from './StepLoading';
 import ChatRecipeList from './ChatRecipeList';
@@ -52,14 +54,14 @@ function timingLine(clientSec: number, server: unknown): string {
 }
 
 /**
- * 새 대화 첫 화면에 **보여만 주는** 할 수 있는 일 네 가지(2026-12-18). 누르는 카드가 아니다 — 눌렀더니 아래 칩만 뜬다는 지적이 있었다.
- * 어떻게 말하면 되는지 실제 말투 예시로 알려 주고, 시작은 아래 입력칸에서 한다.
+ * 새 대화 첫 화면의 할 수 있는 일 네 가지. 누르면 **적힌 말이 그대로 보내진다**(2026-12-30).
+ * 12-18 에는 보여만 줬는데(눌러도 아래 칩만 떠서), 같은 예시가 아래 추천 칩에도 있어 두 번 읽혔다 → 카드로 합치고 첫 화면에선 칩을 뺐다.
  */
-const CAPABILITIES: { key: string; title: string; hint: string; Icon: React.FC<{ size?: number; strokeWidth?: number }> }[] = [
-  { key: 'find', title: '요리 찾기', hint: '안 매운 두부 요리 알려 줘', Icon: SearchIcon },
-  { key: 'fridge', title: '냉장고 정리', hint: '두부랑 계란 넣어 줘', Icon: RefrigeratorIcon },
-  { key: 'coach', title: '요리 물어보기', hint: '감자조림 간장 줄여도 돼?', Icon: ChefHatIcon },
-  { key: 'plan', title: '식단 짜기', hint: '일주일 식단 짜 줘', Icon: CalendarCheckIcon },
+const CAPABILITIES: { key: CookAiArtKey; title: string; hint: string; bg: string }[] = [
+  { key: 'find', title: '요리 찾기', hint: '안 매운 두부 요리 알려 줘', bg: '#FFF1E3' },
+  { key: 'fridge', title: '냉장고 정리', hint: '두부랑 계란 넣어 줘', bg: '#EAF4FC' },
+  { key: 'coach', title: '요리 물어보기', hint: '감자조림 간장 줄여도 돼?', bg: '#FFF8D6' },
+  { key: 'plan', title: '식단 짜기', hint: '일주일 식단 짜 줘', bg: '#EAF6EE' },
 ];
 
 /**
@@ -473,7 +475,7 @@ const RecipeChatWidget: React.FC = () => {
       const delta = lastUser.getBoundingClientRect().top - list.getBoundingClientRect().top;
       list.scrollTop = Math.min(list.scrollTop + delta - 12, maxScroll);
     } else {
-      list.scrollTop = maxScroll;
+      list.scrollTop = messages.length === 0 ? 0 : maxScroll;      // 첫 화면은 인사말부터
     }
   }, [open, messages, loading]);
 
@@ -745,6 +747,7 @@ const RecipeChatWidget: React.FC = () => {
   const suggestionsBusy = loading || !!lastMsg?.typing;
   // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
   // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.
+  const fridgeCount = open && messages.length === 0 ? getFridgeItems().length : 0;
   const panelBottom = keyboardOpen ? viewportInfo!.keyboardInset : navHeight;
 
   return (
@@ -758,32 +761,31 @@ const RecipeChatWidget: React.FC = () => {
             bottom: panelBottom,
             maxWidth: 560,
             margin: '0 auto',
-            background: '#F5F5F7',
+            background: '#FFFFFF',
             zIndex: 'var(--z-modal)' as any,
           }}
         >
           {/* 맨 위 GNB 는 다른 탭과 같이 앱 머리줄이 맡는다. 여기는 얇은 대화 줄 — 왼쪽 목록(지난 대화), 오른쪽 새 대화(Claude 와 같은 자리). */}
           <header
             className="flex items-center"
-            style={{ height: 48, padding: '0 4px', borderBottom: '1px solid var(--line-200)', background: '#FFFFFF', flexShrink: 0 }}
+            style={{ height: 48, padding: '0 4px', background: '#FFFFFF', flexShrink: 0 }}
           >
             <button type="button" aria-label="지난 대화 목록 열기" onClick={() => setDrawerOpen(true)} style={iconButtonStyle}>
               <MenuIcon size={22} />
             </button>
             <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink-900)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {currentTitle}
+              {messages.length > 0 ? currentTitle : ''}
             </span>
             {/* 아이콘만 있으면 무엇인지 모른다(연필 네모 = 「새 대화」 라고 알아보기 어렵다는 지적) — 더하기 + 글자로. */}
             <button
               type="button"
               aria-label="새 대화"
               onClick={startNewThread}
-              disabled={messages.length === 0}
               style={{
-                flexShrink: 0, height: 32, padding: '0 11px 0 8px', marginRight: 6, borderRadius: 16,
-                border: '1px solid var(--line-300)', background: '#FFFFFF', color: 'var(--ink-900)',
-                display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 13.5, fontWeight: 700,
-                opacity: messages.length === 0 ? 0.35 : 1, cursor: messages.length === 0 ? 'default' : 'pointer',
+                // 첫 화면은 이미 새 대화라 버튼을 그리지 않는다(흐린 버튼은 고장 난 것처럼 보인다).
+                display: messages.length === 0 ? 'none' : 'inline-flex',
+                flexShrink: 0, height: 44, padding: '0 12px 0 8px', border: 0, background: 'transparent', color: 'var(--ink-700)',
+                alignItems: 'center', gap: 3, fontSize: 14, fontWeight: 600, cursor: 'pointer',
               }}
             >
               <PlusIcon size={17} strokeWidth={2.2} />새 대화
@@ -791,26 +793,32 @@ const RecipeChatWidget: React.FC = () => {
           </header>
 
           {(
-            <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3" style={{ minHeight: 0 }}>
+            <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-4 py-3 space-y-5" style={{ minHeight: 0 }}>
               {messages.length === 0 && (
-                /* 할 수 있는 일을 **보여 주기만** 한다(누르는 곳이 아니다). 카드·그림자·화살표 없이 한 줄씩. */
-                <div style={{ padding: '6vh 8px 0' }}>
-                  <p style={{ fontSize: 22, fontWeight: 800, color: 'var(--ink-900)', margin: 0, letterSpacing: '-0.4px' }}>말로 시켜 보세요</p>
-                  <p style={{ fontSize: 14.5, color: 'var(--ink-500)', margin: '6px 0 22px' }}>냉장고 재료에 맞춰 이런 걸 해 드려요</p>
-                  <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
-                    {CAPABILITIES.map(({ key, title, hint, Icon }) => (
-                      <li key={key} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                        <span style={{ width: 44, height: 44, borderRadius: 22, background: '#FFFFFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--ink-900)' }}>
-                          <Icon size={21} strokeWidth={1.8} />
-                        </span>
-                        <span style={{ minWidth: 0 }}>
-                          <span style={{ display: 'block', fontSize: 16, fontWeight: 700, color: 'var(--ink-900)' }}>{title}</span>
-                          <span style={{ display: 'block', fontSize: 14, color: 'var(--ink-500)', marginTop: 2 }}>“{hint}”</span>
-                        </span>
-                      </li>
+                <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '8px 0 12px' }}>
+                  <BrandMark size={48} />
+                  <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.3, color: 'var(--ink-900)', margin: '16px 0 0', letterSpacing: '-0.6px', wordBreak: 'keep-all' }}>오늘 뭐 해 먹을까요?</h1>
+                  <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '6px 0 24px', wordBreak: 'keep-all' }}>
+                    {fridgeCount > 0 ? `냉장고 재료 ${fridgeCount}개로 찾아 드릴게요` : '요리도, 식단도 말로 시켜 보세요'}
+                  </p>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    {CAPABILITIES.map(({ key, title, hint, bg }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => void sendMessage(hint)}
+                        disabled={loading}
+                        style={{
+                          display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, padding: 16, border: 0, borderRadius: 20,
+                          background: bg, textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer',
+                        }}
+                      >
+                        <CookAiArt name={key} size={36} />
+                        <span style={{ marginTop: 14, fontSize: 15.5, fontWeight: 700, color: 'var(--ink-900)' }}>{title}</span>
+                        <span style={{ marginTop: 3, fontSize: 13, lineHeight: 1.45, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>{hint}</span>
+                      </button>
                     ))}
-                  </ul>
-                  <p style={{ fontSize: 13, color: 'var(--ink-400)', margin: '26px 0 0' }}>아래 칸에 쓰거나 마이크로 말해 보세요</p>
+                  </div>
                 </div>
               )}
 
@@ -818,23 +826,16 @@ const RecipeChatWidget: React.FC = () => {
                 <div
                   key={`${msg.role}-${index}`}
                   data-msg-role={msg.role}
-                  className={`flex items-start gap-1.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  className={`flex items-start ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
-                  {msg.role === 'assistant' && (
+                  {/* 답은 말풍선·얼굴 없이 넓게(요즘 AI 앱 문법), 내 말만 쿡매치 옅은 노랑 말풍선(2026-12-30). */}
+                  <div className={msg.role === 'user' ? 'max-w-[82%]' : 'w-full min-w-0'}>
                     <div
-                      className="ai-avatar-mark flex items-center justify-center flex-shrink-0"
-                      style={{ width: 26, height: 26, marginTop: 1 }}
-                    >
-                      <UtensilsIcon size={14} strokeWidth={2.2} style={{ color: '#1A1A1E' }} />
-                    </div>
-                  )}
-                  <div className={`max-w-[82%] ${msg.role === 'user' ? '' : 'w-full'}`}>
-                    <div
-                      className={`text-[15px] leading-5 px-3 py-2 rounded-2xl whitespace-pre-wrap ${
-                        msg.role === 'user'
-                          ? 'bg-[#1A1A1E] text-white rounded-br-sm'
-                          : 'bg-gray-100 text-gray-800 rounded-bl-sm'
-                      }`}
+                      className="whitespace-pre-wrap"
+                      style={{
+                        fontSize: 16, lineHeight: 1.6, color: 'var(--ink-900)', wordBreak: 'keep-all', overflowWrap: 'anywhere',
+                        ...(msg.role === 'user' ? { padding: '9px 15px', borderRadius: 20, background: 'var(--brand-soft)' } : {}),
+                      }}
                     >
                       {/* 앱 사용법 답은 **정해진 문장**이라 굵은 글씨가 들어 있다.
                           이 한 자리에서만 서식을 허용한다 — 요리 답변은 LLM 이
@@ -992,12 +993,12 @@ const RecipeChatWidget: React.FC = () => {
             {/* 남은 양과 **이번에 얼마 나가는지**를 보내기 직전 자리에 둔다.
                 머리말에도 있지만 거기는 폭이 좁아 값을 못 적는다. 누르기
                 직전이 알아야 할 때다. */}
-            {!keyboardOpen && (
+            {!keyboardOpen && messages.length > 0 && (
               <div
                 aria-label="추천 질문"
                 className="ai-suggest-row"
                 style={{
-                  display: 'flex', gap: 8, overflowX: 'auto', padding: '8px 12px 2px', background: '#F5F5F7',
+                  display: 'flex', gap: 8, overflowX: 'auto', padding: '8px 16px 2px', background: '#FFFFFF',
                   opacity: suggestionsBusy ? 0.45 : 1, pointerEvents: suggestionsBusy ? 'none' : 'auto',
                   transition: 'opacity .15s ease', scrollbarWidth: 'none',
                 }}
@@ -1008,8 +1009,8 @@ const RecipeChatWidget: React.FC = () => {
                     type="button"
                     onClick={() => void sendMessage(q)}
                     style={{
-                      flex: 'none', height: 34, padding: '0 13px', borderRadius: 17, whiteSpace: 'nowrap',
-                      background: '#FFFFFF', border: '1px solid var(--line-300)', color: 'var(--ink-700)',
+                      flex: 'none', height: 36, padding: '0 14px', borderRadius: 18, whiteSpace: 'nowrap',
+                      background: 'var(--surface-sub)', border: 0, color: 'var(--ink-700)',
                       fontSize: 13, fontWeight: 500, cursor: 'pointer',
                     }}
                   >
@@ -1018,41 +1019,37 @@ const RecipeChatWidget: React.FC = () => {
                 ))}
               </div>
             )}
-            <div style={{ padding: '6px 12px 0', background: '#F5F5F7' }}>
-              <UsageLine style={{ justifyContent: 'center' }} cost={chatCost} asks />
-            </div>
             <form
               onSubmit={handleSubmit}
-              className="flex items-center gap-2 p-3"
-              style={{ background: '#F5F5F7' }}
+              className="ai-composer"
             >
               <input
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="재료 넣기·요리 찾기"
+                placeholder="요리 얘기, 뭐든 좋아요"
                 // min-w-0: 입력창은 기본으로 약 20글자 폭을 고집해서, 휴대폰 글꼴을 키우면 그 폭도
                 // 같이 커져 "보내기" 버튼을 화면 밖으로 밀어냈다(어르신 폰 실사용 지적, 2026-09-21).
                 // 남는 폭만큼만 차지하고 줄어들 수 있게 한다 — 기본 글꼴에선 보이는 모습 그대로.
-                className="ai-chat-input flex-1 min-w-0 text-[15px]"
+                className="ai-composer-input flex-1 min-w-0"
                 disabled={loading}
               />
               {/* 말로 입력(2026-11-06). 입력창에 채우기만 하고 보내기는 ↑ 로 직접 한다. */}
-              <VoiceInputButton value={input} onText={setInput} onError={setError} disabled={loading} />
-              {/* 식단 AI 화면의 보내기와 같은 둥근 ↑ 버튼(`ai-action`). 화면마다 「보내기」 글자 / ↑ 로 달랐다. */}
+              <VoiceInputButton value={input} onText={setInput} onError={setError} disabled={loading} bare />
+              {/* 쓸 말이 있을 때만 노랑으로 켜진다. */}
               <button
                 type="submit"
                 aria-label="보내기"
-                className="ai-action flex-shrink-0"
+                className="ai-composer-send"
                 disabled={loading || !input.trim()}
-                style={{
-                  width: 40, height: 40, borderRadius: 20, padding: 0, fontSize: 17, fontWeight: 800,
-                  cursor: loading || !input.trim() ? 'default' : 'pointer',
-                }}
               >
-                <span>↑</span>
+                <ArrowUpIcon size={20} strokeWidth={2.4} />
               </button>
             </form>
+            {/* 남은 횟수는 입력칸 **아래** 작은 한 줄 — 칩과 입력칸 사이에 끼면 입력창이 조각나 보인다. */}
+            <div style={{ minHeight: 26, padding: '5px 16px 8px', background: '#FFFFFF' }}>
+              <UsageLine style={{ justifyContent: 'center' }} cost={chatCost} asks />
+            </div>
             </>
             </>
           )}

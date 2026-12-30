@@ -67,7 +67,9 @@ const VoiceInputButton: React.FC<{
   autoStart?: boolean;
   /** 어두운 바탕(쿡 코치 카드) 위에 놓을 때. */
   dark?: boolean;
-}> = ({ value, onText, onError, disabled = false, size = 40, autoStart = false, dark = false }) => {
+  /** 입력칸 **안**에 놓을 때 — 듣지 않는 동안 테두리·바탕을 그리지 않는다(쿡 AI). */
+  bare?: boolean;
+}> = ({ value, onText, onError, disabled = false, size = 40, autoStart = false, dark = false, bare = false }) => {
   const Recognition = getRecognition();
   const [listening, setListening] = React.useState(false);
   const recRef = React.useRef<any>(null);
@@ -308,10 +310,10 @@ const VoiceInputButton: React.FC<{
           // 듣는 동안은 앱의 AI 아이콘과 같은 검정+노랑으로 켜진 걸 알린다(어두운 바탕에서는 흰 바탕+검정).
           border: dark
             ? (listening ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.12)')
-            : (listening ? '1px solid #1A1A1E' : '1px solid var(--line-200)'),
+            : (listening ? '1px solid #1A1A1E' : bare ? '1px solid transparent' : '1px solid var(--line-200)'),
           background: dark
             ? (listening ? '#FFFFFF' : '#2B2B31')
-            : (listening ? '#1A1A1E' : 'var(--surface)'),
+            : (listening ? '#1A1A1E' : bare ? 'transparent' : 'var(--surface)'),
           color: dark
             ? (listening ? '#1A1A1E' : '#FFFFFF')
             : (listening ? '#FFD600' : 'var(--ink-700)'),

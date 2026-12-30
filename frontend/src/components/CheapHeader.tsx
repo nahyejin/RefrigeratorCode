@@ -1,6 +1,7 @@
 import React from 'react';
 import Chip from './ui/Chip';
 import Sheet from './ui/Sheet';
+import IngredientArt from './IngredientArt';
 import { resolveCoupangUrl } from '../utils/coupangLink';
 import { coupangAdsCache, preloadCoupangAds } from '../utils/recipeUtils';
 import { trackCoupangClick } from '../utils/trackCoupangClick';
@@ -11,8 +12,8 @@ import { track } from '../utils/track';
  *
  * 한 화면이 하는 말은 하나다: **"지금 제철인데 ○○가 싸요. 바로 사서 이런 걸 해 먹어요."**
  *
- *   전체  → [순위판]  「지금 싼 제철 재료」: 재료 · 제철 달 · 단위 가격 · ▼% · [사기](쿠팡).
- *                     아래에 「그 밖에 싼 재료」(제철이 아니거나 연중 나오는 것)를 따로 둔다.
+ *   전체  → [순위판]  「지금 싼 제철 재료」: 그림 · 재료 · 제철 달 · N% 싸요 · 단위 가격 · [사기](쿠팡). 5개까지, 넘으면 「더 보기」.
+ *                     아래에 「그 밖에 싼 재료」(제철이 아니거나 연중 나오는 것)를 3개까지 + 「더 보기」.
  *                     줄을 누르면 그 재료 요리로 좁힌다. 한눈에 '뭐가 싸졌나'를 본다.
  *   재료  → [재료 칩]  전체 · 무 ▼28% · …  (다른 재료로 바로 옮기기 / '전체'로 순위판 복귀)
  *           [시세 카드] 금액 + 평년·지난주·이번 주 막대(골라서 들어온 사람에게만 자세히)
@@ -146,6 +147,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
   const mine = React.useMemo(() => new Set(myIngredients.map(norm)), [myIngredients]);
   /** 이름이 **통째로** 같아야 있음으로 본다(`무말랭이`가 있다고 `무`가 있는 게 아니다). */
   const owns = (f: FallingIngredient) => (f.aliases?.length ? f.aliases : [f.name]).some(n => mine.has(norm(n)));
+  const [opened, setOpened] = React.useState<Set<string>>(new Set());
   const picked = falling.find(f => f.name === selected);
   if (falling.length === 0) return null;
   const seasonal = falling.filter(f => f.season);
@@ -199,66 +201,79 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
     </div>
   );
 
-  const renderBoard = (title: string, list: FallingIngredient[]) => (
-    <>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>{title}</span>
-        <span style={{ fontSize: 11, color: 'var(--ink-400)' }}>예년 이맘때 대비</span>
-      </div>
-      <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
-        {list.map((f, i) => {
-          const url = adsReady && !owns(f) ? buyUrl(f.name) : null;
-          return (
-            <li key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 10, borderTop: i === 0 ? 0 : '1px solid var(--line-200)' }}>
-              <button
-                type="button"
-                onClick={() => onSelect(f.name)}
-                aria-label={`${f.name}, ${f.season ? `${f.season} 제철, ` : ''}예년 이맘때보다 ${f.pct}% 쌈${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, minHeight: 48, padding: 0, textAlign: 'left',
-                  border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                }}
-              >
-                {/* 두 줄: 이름 + 제철 달 / 단위 가격. 한 줄에 몰면 320px 폰에서 가격이 잘린다(QA 2026-12-21). */}
-                <span style={{ flex: 1, minWidth: 0, padding: '7px 0' }}>
-                  <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, lineHeight: 1.35, color: 'var(--ink-900)', wordBreak: 'keep-all' }}>
-                    {f.name}
-                    {f.season && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: LEAF, whiteSpace: 'nowrap' }}>{f.season} 제철</span>}
-                  </span>
-                  {f.price_now != null && (
-                    <span style={{ display: 'block', marginTop: 1, fontSize: 11.5, lineHeight: 1.4, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums' }}>
-                      {f.unit ? `${f.unit} ` : ''}{won(f.price_now)}
+  /** 당근 목록 문법: 왼쪽 그림 · 이름 · 굵은 값 · 오른쪽 버튼. 상자로 감싸지 않는다. 처음엔 `first`개만, 나머지는 「더 보기」. */
+  const renderBoard = (key: string, title: string, list: FallingIngredient[], limit: number) => {
+    const first = list.length === limit + 1 ? list.length : limit;      // 하나 남았으면 그냥 보여 준다
+    const open = opened.has(key);
+    return (
+      <section aria-label={title}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>{title}</h2>
+        <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>
+          {(open ? list : list.slice(0, first)).map(f => {
+            const url = adsReady && !owns(f) ? buyUrl(f.name) : null;
+            return (
+              <li key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(f.name)}
+                  aria-label={`${f.name}, ${f.season ? `${f.season} 제철, ` : ''}예년 이맘때보다 ${f.pct}% 쌈${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, padding: '9px 0', textAlign: 'left',
+                    border: 0, background: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  <IngredientArt name={f.name} size={68} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 16, fontWeight: 600, lineHeight: 1.35, color: 'var(--ink-900)', wordBreak: 'keep-all' }}>
+                      {f.name}
+                      {f.season && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 600, color: LEAF, whiteSpace: 'nowrap' }}>{f.season} 제철</span>}
                     </span>
-                  )}
-                </span>
-                <span style={{ fontSize: 13.5, fontWeight: 700, color: DOWN, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                  <span aria-hidden style={{ fontSize: 9, marginRight: 2, verticalAlign: 1 }}>▼</span>{f.pct}%
-                </span>
-              </button>
-              {/* 오른쪽 칸 너비를 고정해 ▼% 가 세로로 맞는다. 있는 재료는 사라고 하지 않는다. */}
-              <span style={{ flex: 'none', width: 48, display: 'flex', justifyContent: 'center' }}>
+                    <span style={{ display: 'block', marginTop: 2, fontSize: 15.5, fontWeight: 800, lineHeight: 1.35, color: DOWN, fontVariantNumeric: 'tabular-nums' }}>
+                      {f.pct}% 싸요
+                    </span>
+                    {f.price_now != null && (
+                      <span style={{ display: 'block', marginTop: 1, fontSize: 12.5, lineHeight: 1.4, color: 'var(--ink-500)', fontVariantNumeric: 'tabular-nums' }}>
+                        {f.unit ? `${f.unit} ` : ''}{won(f.price_now)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {/* 있는 재료는 사라고 하지 않는다. 버튼은 옅은 노랑 — 줄마다 진한 노랑이면 버튼만 보인다. */}
                 {owns(f) ? (
-                  <span style={{ fontSize: 11.5, fontWeight: 700, color: LEAF }}>있어요</span>
+                  <span style={{ flex: 'none', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)' }}>냉장고에 있음</span>
                 ) : url && (
                   <a
                     href={url} target="_blank" rel="noopener noreferrer sponsored"
                     aria-label={`${f.name} 쿠팡에서 사기`}
                     onClick={() => onBuy(f.name)}
-                    style={{ display: 'flex', alignItems: 'center', width: '100%', height: 44, textDecoration: 'none' }}
+                    style={{ flex: 'none', padding: '5px 0', textDecoration: 'none' }}
                   >
                     <span style={{
-                      flex: 1, height: 30, lineHeight: '30px', borderRadius: 8, background: 'var(--brand)',
-                      color: '#1A1A1E', fontSize: 12.5, fontWeight: 700, textAlign: 'center',
+                      display: 'block', height: 36, lineHeight: '36px', padding: '0 16px', borderRadius: 10,
+                      background: 'var(--brand-soft)', color: 'var(--brand-on-soft)', fontSize: 14, fontWeight: 700,
                     }}>사기</span>
                   </a>
                 )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
+              </li>
+            );
+          })}
+        </ul>
+        {list.length > first && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpened(prev => { const next = new Set(prev); if (open) next.delete(key); else next.add(key); return next; })}
+            style={{
+              display: 'block', width: '100%', height: 44, marginTop: 8, borderRadius: 12, border: '1px solid var(--line-200)',
+              background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--ink-700)',
+            }}
+          >
+            {open ? '접기' : `${list.length - first}개 더 보기`}
+          </button>
+        )}
+      </section>
+    );
+  };
 
   return (
     <div style={{ marginTop: 12 }}>
@@ -266,6 +281,9 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
         <>
           {chipRow}
           <div style={{ marginTop: 10, padding: '13px 16px 6px', borderRadius: 14, background: 'var(--surface-sub)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <IngredientArt name={picked.name} size={56} />
+            <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--ink-900)' }}>{picked.name}</span>
               {picked.price_now != null && (
@@ -276,6 +294,8 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
             </div>
             <div style={{ marginTop: 2, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-700)', wordBreak: 'keep-all' }}>
               <DropSentence f={picked} />
+            </div>
+            </div>
             </div>
             <PriceBars f={picked} />
             {owns(picked) ? (
@@ -318,22 +338,22 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
         </>
       ) : (
         // 전체: 줄을 누르면 그 재료 요리로 좁히고, 오른쪽 「사기」는 바로 쿠팡으로 간다.
-        <section aria-label="지금 싼 제철 재료" style={{ padding: '13px 16px 4px', borderRadius: 14, background: 'var(--surface-sub)' }}>
-          {seasonal.length > 0 && renderBoard('지금 싼 제철 재료', seasonal)}
-          {others.length > 0 && (
-            <div style={{ marginTop: seasonal.length > 0 ? 14 : 0 }}>{renderBoard('그 밖에 싼 재료', others)}</div>
-          )}
+        <div style={{ display: 'grid', gap: 28 }}>
+          {/* 고지는 「사기」 버튼보다 **먼저** 보이게 맨 위에. */}
           {adsReady && falling.some(f => !owns(f)) && (
-            <div style={{ marginTop: 8, fontSize: 10.5, lineHeight: 1.45, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>
-              적힌 값은 전국 평균 시세라 쿠팡 판매가와 달라요.<br />{AD_NOTE}
-            </div>
+            <div style={{ margin: '-6px 0 -18px', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>사기를 누르면 {AD_NOTE}</div>
           )}
-          {sourceLine}
-        </section>
+          {seasonal.length > 0 && renderBoard('season', '지금 싼 제철 재료', seasonal, 5)}
+          {others.length > 0 && renderBoard('others', '그 밖에 싼 재료', others, 3)}
+          <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>
+            예년 이맘때와 비교한 전국 평균 시세예요. 쿠팡 판매가와 달라요.
+            <div>{sourceLine}</div>
+          </div>
+        </div>
       )}
 
       {count > 0 && (
-        <div style={{ margin: '20px 0 0', fontSize: 14, fontWeight: 700, color: 'var(--ink-900)' }}>
+        <div style={{ margin: '28px 0 0', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>
           {picked ? `${picked.name} 요리` : seasonal.length > 0 ? '제철 요리' : '싼 재료 요리'}
           <span style={{ marginLeft: 5, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
         </div>

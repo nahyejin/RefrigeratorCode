@@ -593,7 +593,7 @@ def get_cheap_recipes():
 
     return jsonify({
         'recipes': picked,
-        'falling': falling[:8],
+        'falling': falling if vs_normal else falling[:8],   # 새 화면은 「더 보기」로 다 보여 준다
         'as_of': as_of,
         'stale': market.is_stale(as_of),
         'source': 'KAMIS',

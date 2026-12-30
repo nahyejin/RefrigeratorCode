@@ -2040,7 +2040,7 @@ const Popular = () => {
         </div>
       )}
       {/* Loading animation */}
-      {loading && (
+      {loading && view !== 'cheap' && (
         <div className="loader-toast">
           <LoadingIndicator />
         </div>
