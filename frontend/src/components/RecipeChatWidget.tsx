@@ -5,7 +5,6 @@ import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../
 import { UsageLine, useIsAdmin, useUsage } from './UsageMeter';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import CookAiArt, { type CookAiArtKey } from './CookAiArt';
 import BrandMark from './brand/BrandMark';
 import { MenuIcon, PlusIcon, TrashIcon, ArrowUpIcon } from './ui/Icons';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -54,26 +53,16 @@ function timingLine(clientSec: number, server: unknown): string {
 }
 
 /**
- * 새 대화 첫 화면의 할 수 있는 일 네 가지. 누르면 **적힌 말이 그대로 보내진다**(2026-12-30).
- * 12-18 에는 보여만 줬는데(눌러도 아래 칩만 떠서), 같은 예시가 아래 추천 칩에도 있어 두 번 읽혔다 → 카드로 합치고 첫 화면에선 칩을 뺐다.
- */
-const CAPABILITIES: { key: CookAiArtKey; title: string; hint: string; bg: string }[] = [
-  { key: 'find', title: '요리 찾기', hint: '안 매운 두부 요리 알려 줘', bg: '#FFF1E3' },
-  { key: 'fridge', title: '냉장고 정리', hint: '두부랑 계란 넣어 줘', bg: '#EAF4FC' },
-  { key: 'coach', title: '요리 물어보기', hint: '감자조림 간장 줄여도 돼?', bg: '#FFF8D6' },
-  { key: 'plan', title: '식단 짜기', hint: '일주일 식단 짜 줘', bg: '#EAF6EE' },
-];
-
-/**
  * 입력창 위 **추천 질문 칩**(2026-12-18 사용자: 「질문마다 추천 질문이 계속 하단에 나오게 — 처음 들어왔을 때도, 대화를 이어갈 때도」).
  * 누르면 그 말을 바로 보낸다(크레딧은 직접 쓴 질문과 같다). 서버가 방금 답에 맞춰 준 `follow_ups` 가 있으면 그것을, 없으면 아래 기본 칩을 쓴다.
  */
-const START_QUESTIONS = [
-  '안 매운 두부 요리 알려 줘',
-  '유통기한 임박한 재료로 뭐 해 먹지?',
-  '일주일 식단 짜 줘',
-  '두부랑 계란 넣어 줘',
-];
+/**
+ * 첫 화면과 추천 칩의 시작 질문(2026-12-30). 누르면 그대로 보내지므로 **누가 눌러도 자기 냉장고로 답이 나오는 말**만 쓴다 —
+ * 「두부 요리」「감자조림」처럼 재료·요리를 못 박으면 그걸 찾는 사람에게만 쓸모가 있다.
+ */
+const START_QUESTIONS = ['냉장고에 있는 걸로 뭐 해 먹지?', '유통기한 임박한 재료로 뭐 해 먹지?', '15분이면 되는 요리 알려 줘', '일주일 식단 짜 줘'];
+/** 냉장고가 비어 있으면 앞의 두 질문에 답할 재료가 없다. */
+const START_QUESTIONS_EMPTY = ['오늘 저녁 뭐 해 먹지?', '재료 적게 드는 요리 알려 줘', '15분이면 되는 요리 알려 줘', '일주일 식단 짜 줘'];
 const FOLLOW_UP_FALLBACK = ['다른 요리도 보여 줘', '더 간단한 걸로 골라 줘', '국물 있는 걸로 보여 줘'];
 
 /**
@@ -153,15 +142,6 @@ function groupThreads(list: ChatThread[]): { label: string; items: ChatThread[] 
   }
   return out;
 }
-
-/** 첫 진입 시 보여주는 예시 질문 (맛 / 냉장고 / 대상 / 목적 / 상황을 고루 커버). 8개는 알약 더미로 보여 5개로 줄였다(2026-11-06). */
-const SUGGESTIONS = [
-  '오늘 매운 거 먹고 싶어',
-  '있는 재료로 뭐 해먹을 수 있어?',
-  '아이가 잘 먹는 반찬 알려줘',
-  '다이어트 중인데 뭐 먹지?',
-  '15분이면 되는 자취 요리',
-];
 
 type ChatRecipe = {
   id: number;
@@ -801,21 +781,22 @@ const RecipeChatWidget: React.FC = () => {
                   <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '6px 0 24px', wordBreak: 'keep-all' }}>
                     {fridgeCount > 0 ? `냉장고 재료 ${fridgeCount}개로 찾아 드릴게요` : '요리도, 식단도 말로 시켜 보세요'}
                   </p>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                    {CAPABILITIES.map(({ key, title, hint, bg }) => (
+                  {/* 색은 위의 쿡매치 마크만 갖는다. 줄마다 다른 파스텔 카드는 「AI 가 만든 화면」처럼 보였다(2026-12-30). */}
+                  <div style={{ borderTop: '1px solid var(--line-200)' }}>
+                    {(fridgeCount > 0 ? START_QUESTIONS : START_QUESTIONS_EMPTY).map((q) => (
                       <button
-                        key={key}
+                        key={q}
                         type="button"
-                        onClick={() => void sendMessage(hint)}
+                        onClick={() => void sendMessage(q)}
                         disabled={loading}
                         style={{
-                          display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, padding: 16, border: 0, borderRadius: 20,
-                          background: bg, textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 56, padding: '10px 0', borderRadius: 0,
+                          border: 0, borderBottom: '1px solid var(--line-200)', background: 'none', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer',
+                          fontSize: 16, fontWeight: 600, lineHeight: 1.4, color: 'var(--ink-900)', wordBreak: 'keep-all',
                         }}
                       >
-                        <CookAiArt name={key} size={36} />
-                        <span style={{ marginTop: 14, fontSize: 15.5, fontWeight: 700, color: 'var(--ink-900)' }}>{title}</span>
-                        <span style={{ marginTop: 3, fontSize: 13, lineHeight: 1.45, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>{hint}</span>
+                        <span style={{ flex: 1, minWidth: 0 }}>{q}</span>
+                        <span style={{ flex: 'none', color: 'var(--ink-300)' }}><ArrowUpIcon size={18} strokeWidth={2} style={{ transform: 'rotate(45deg)' }} /></span>
                       </button>
                     ))}
                   </div>
@@ -1027,7 +1008,7 @@ const RecipeChatWidget: React.FC = () => {
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="요리 얘기, 뭐든 좋아요"
+                placeholder="재료 넣기, 요리 질문도 돼요"
                 // min-w-0: 입력창은 기본으로 약 20글자 폭을 고집해서, 휴대폰 글꼴을 키우면 그 폭도
                 // 같이 커져 "보내기" 버튼을 화면 밖으로 밀어냈다(어르신 폰 실사용 지적, 2026-09-21).
                 // 남는 폭만큼만 차지하고 줄어들 수 있게 한다 — 기본 글꼴에선 보이는 모습 그대로.

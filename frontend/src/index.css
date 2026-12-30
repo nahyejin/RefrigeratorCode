@@ -753,7 +753,7 @@ div[style*="overflow"]:not([style*="layout: horizontal"]):not([style*="overflow-
   height: 44px; padding: 0; font-size: 16px; color: #1A1A1E;
   border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important;
 }
-.ai-composer-input::placeholder { color: #9A9AA2; }
+.ai-composer-input::placeholder { color: #9A9AA2; } .ai-composer-input:placeholder-shown { text-overflow: ellipsis; }
 .ai-composer-send {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%;
