@@ -15644,3 +15644,4 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - 레시피 수: 앱에 보이는 것 48,874개 → 「약 5만 개」.
 - `store/make_store_assets_v4.py`(생성) · `store/v4/slides.html`(문구·배치) · `store/v4/src/`(화면 원본) · `store/v4/capture/`(다시 찍는 스크립트) · 결과 `store/screenshots_v4/`. 스토어에는 아직 안 올림.
 - 스토어 설명 글(짧은 설명·자세한 설명·프로모션)도 AI 를 앞으로 옮기고 옛 이름 「쿡 픽」을 「쿡 AI」로, 작은 기능은 한 줄로 합침. `store/STORE_LISTING.md`, `store/paste/`.
+- 바탕은 A(밝은 회색)로 확정(사용자 선택). 올림용 묶음 `store/upload_packages/v4_*.zip`(저장소 밖).
