@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { AppIcon, WHITE } from "./shared";
+import { AppIcon, WHITE, Wordmark } from "./shared";
 
 /**
  * 형식 ④ 데이터 릴스(v2, 2026-12-30) — 조회수 높은 쇼츠를 보고 정한 틀.
@@ -12,7 +12,8 @@ const fontFamily = "BlackHanSansLocal";
 const useShockFont = () => {
   const [h] = useState(() => delayRender("Black Han Sans"));
   useEffect(() => {
-    new FontFace(fontFamily, `url(${staticFile("BlackHanSans-Regular.ttf")})`).load().then((x) => { document.fonts.add(x); continueRender(h); });
+    const load = (name: string, file: string) => new FontFace(name, `url(${staticFile(file)})`).load().then((x) => document.fonts.add(x));
+    Promise.all([load(fontFamily, "BlackHanSans-Regular.ttf"), load(CALM, "IBMPlexSansKR-SemiBold.ttf")]).then(() => continueRender(h));
   }, [h]);
 };
 const FPS = 30;
@@ -25,13 +26,13 @@ export type ShockSpec = {
   caps: { at: number; to: number; lines: Line[]; big?: boolean }[];
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
   card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; save: { at: number; t: string } }; // 저장용 공식
-  ad: { at: number; beats: { at: number; img: string; t: string; ai?: boolean }[]; store: number }; // 끝의 앱 소개: 로고 → 내 냉장고 화면 → 찾은 요리 화면(public/<편>/app1·app2.jpg)
+  ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 10.5
 };
 
 // 원래 녹음 시각(words.json) → 1.08배 빠르게 한 화면 시각
 const k = (t: number) => t / 1.08;
 export const SUGAR: ShockSpec = {
-  id: "ShockSugar", dir: "shock_sugar", total: 44.9, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
+  id: "ShockSugar", dir: "shock_sugar", total: 28.7, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
   hook: { lines: [{ t: "다들 말 안 하고" }, { t: "김치찌개에", c: Y }, { t: "이거 넣고 있었음", c: R }], until: k(3.38) },
   shots: [
     { src: "stew", at: 0, from: 0, zoom: [1, 1.12] },
@@ -61,20 +62,12 @@ export const SUGAR: ShockSpec = {
     ],
     save: { at: k(17.98), t: "저장해두세요" },
   },
-  ad: { at: k(19.6), beats: [
-    { at: 25.25, img: "app1", t: "냉장고 재료 넣으면" },
-    { at: 26.80, img: "app2", t: "뭐 해먹을지 찾아줌" },
-    { at: 28.97, img: "app3", t: "영수증 찍으면 재료 등록", ai: true },
-    { at: 31.32, img: "app4", t: "오늘 뭐 먹지? AI가 골라줌", ai: true },
-    { at: 33.57, img: "app5", t: "일주일 식단도 짜줌", ai: true },
-    { at: 35.57, img: "app6", t: "요리하다 막히면 AI 코치", ai: true },
-    { at: 38.67, img: "app7", t: "지금 싼 제철 재료까지" },
-  ], store: 40.84 }, // 앱 소개는 말도 화면도 천천히(사용자 2026-12-30: 너무 빨리 지나감)
+  ad: k(19.6),
   sfx: [
     { at: 0, src: "boom", vol: 0.5 }, { at: k(1.72), src: "whoosh", vol: 0.25 }, { at: k(3.38), src: "boom", vol: 0.8 }, { at: k(4.92), src: "whoosh", vol: 0.22 },
     { at: k(6.0), src: "pop", vol: 0.3 }, { at: k(7.42), src: "boom", vol: 0.6 }, { at: k(9.42), src: "whoosh", vol: 0.25 },
     { at: k(12.5), src: "pop", vol: 0.35 }, { at: k(13.44), src: "pop", vol: 0.35 }, { at: k(14.54), src: "pop", vol: 0.35 }, { at: k(15.4), src: "pop", vol: 0.35 },
-    { at: k(16.46), src: "boom", vol: 0.55 }, { at: k(19.52), src: "whoosh", vol: 0.3 }, { at: 25.25, src: "pop", vol: 0.3 }, { at: 26.80, src: "pop", vol: 0.3 }, { at: 28.97, src: "pop", vol: 0.3 }, { at: 31.32, src: "pop", vol: 0.3 }, { at: 33.57, src: "pop", vol: 0.3 }, { at: 35.57, src: "pop", vol: 0.3 }, { at: 38.67, src: "pop", vol: 0.3 }, { at: 40.84, src: "pop", vol: 0.35 },
+    { at: k(16.46), src: "boom", vol: 0.55 }, { at: k(19.52), src: "whoosh", vol: 0.3 },
   ],
 };
 
@@ -110,47 +103,60 @@ const Card: React.FC<{ c: NonNullable<ShockSpec["card"]> }> = ({ c }) => {
   );
 };
 
-const Ad: React.FC<{ s: ShockSpec }> = ({ s }) => {
+/**
+ * 끝의 앱 소개 — 모든 편 공통 10초(2026-12-30 사용자: 글자 많고 길다, 노란 글씨+검정 테두리는 너무 튄다).
+ * 잘된 영상처럼 짧고 차분하게: 근거 한 줄 → 이름 → 화면만 휙휙 → 검색. 앞부분의 굵은 자막 글꼴은 여기서 쓰지 않는다.
+ */
+const CALM = "IBMPlexSansKRLocal";
+const BEATS = [
+  { at: 3.55, img: "app3", t: "사진 찍으면 재료 등록", sub: "제품 · 구매 목록 · 영수증 모두" },
+  { at: 5.15, img: "app1", t: "냉장고 재고 관리", sub: "곧 상할 재료부터" },
+  { at: 5.95, img: "app4", t: "AI 메뉴 추천", sub: "내 재료 기반으로" },
+  { at: 6.72, img: "app6", t: "AI 요리 코치", sub: "하다가 막히면" },
+  { at: 7.5, img: "app7", t: "지금 싼 제철 재료", sub: "추천까지" },
+];
+const Ad: React.FC = () => {
   const f = useCurrentFrame();
   const t = f / FPS;
   const { fps } = useVideoConfig();
-  const store = t >= s.ad.store;
-  const beat = store ? undefined : [...s.ad.beats].reverse().find((b) => t >= b.at); // 스토어 이미지에 있는 기능을 하나씩
-  const p = spring({ frame: f - Math.round((beat?.at ?? 0) * FPS), fps, config: { damping: 16, mass: 0.5 } });
+  const show = (at: number) => spring({ frame: f - Math.round(at * FPS), fps, config: { damping: 22, mass: 0.5, stiffness: 160 } });
+  const rise = (at: number) => ({ opacity: Math.min(1, show(at)), transform: `translateY(${(1 - show(at)) * 26}px)` });
+  const beat = t >= 8.4 ? undefined : [...BEATS].reverse().find((b) => t >= b.at);
+  const mid: React.CSSProperties = { position: "absolute", left: 0, right: 0, textAlign: "center" };
   return (
-    <AbsoluteFill style={{ background: "rgba(0,0,0,.66)", alignItems: "center", fontFamily }}>
-      {store && (
-        <>
-          <div style={{ marginTop: 430 }}><AppIcon size={300} /></div>
-          <div style={{ marginTop: 50 }}><Txt lines={[{ t: "쿡매치", c: Y }]} size={210} from={s.ad.store} /></div>
-          <div style={{ marginTop: 26 }}><Txt lines={[{ t: "냉장고 재료로" }, { t: "오늘 뭐 해먹을지" }]} size={104} from={s.ad.store} /></div>
-          <div style={{ marginTop: 60, padding: "30px 60px", borderRadius: 80, background: WHITE, color: "#111", fontSize: 62, whiteSpace: "nowrap" }}>앱스토어·플레이스토어 검색</div>
-        </>
+    <AbsoluteFill style={{ background: "#FAF8F4", fontFamily: CALM, color: "#1A1A1E", letterSpacing: -1.5 }}>
+      {t < 1.85 && (
+        <div style={{ ...mid, top: 760 }}>
+          <div style={{ fontSize: 118 }}>레시피 5만 개 분석</div>
+          <div style={{ fontSize: 46, marginTop: 30, color: "#77757A", letterSpacing: -0.5 }}>유튜브 상위 채널 · 네이버 인플루언서 · 블로그</div>
+        </div>
       )}
-      {!beat && !store && (
-        <>
-          <div style={{ marginTop: 500 }}><AppIcon size={260} /></div>
-          <div style={{ marginTop: 44 }}><Txt lines={[{ t: "유튜브 인기 요리 채널" }, { t: "네이버 인플루언서" }, { t: "블로그 레시피" }, { t: "5만 개 분석", c: Y }]} size={112} from={s.ad.at} /></div>
-        </>
+      {t >= 1.85 && t < 3.55 && (
+        <div style={{ ...mid, top: 600, display: "flex", flexDirection: "column", alignItems: "center", ...rise(1.85) }}>
+          <AppIcon size={250} />
+          <div style={{ marginTop: 34 }}><Wordmark size={96} /></div>
+          <div style={{ fontSize: 58, marginTop: 40 }}>냉장고 재료로 오늘 메뉴 찾는 앱</div>
+        </div>
       )}
       {beat && (
         <>
-          <div style={{ marginTop: 235, display: "flex", alignItems: "center", gap: 22 }}>
-            <Txt lines={[{ t: beat.t, c: Y }]} size={beat.t.length > 13 ? 88 : 104} from={beat.at} />
+          <div key={beat.t} style={{ ...mid, top: 265, ...rise(beat.at) }}>
+            <div style={{ fontSize: 84 }}>{beat.t}</div>
+            <div style={{ fontSize: 46, marginTop: 14, color: "#77757A", letterSpacing: -0.5 }}>{beat.sub}</div>
           </div>
-          <div style={{ marginTop: 34, position: "relative", transform: `translateY(${(1 - p) * 160}px) scale(${0.94 + 0.06 * p})` }}>
-            <div style={{ width: 600, height: 960, borderRadius: 56, overflow: "hidden", border: "14px solid #111", boxShadow: "0 24px 70px rgba(0,0,0,.6)", background: WHITE, boxSizing: "border-box" }}>
-              <Img src={staticFile(`${s.dir}/${beat.img}.jpg`)} style={{ width: "100%" }} />
-            </div>
-            {beat.ai && <div style={{ position: "absolute", top: -26, right: -70, background: R, color: WHITE, fontSize: 76, lineHeight: 1, padding: "20px 32px", borderRadius: 34, transform: "rotate(6deg)", boxShadow: "0 10px 26px rgba(0,0,0,.5)" }}>AI</div>}
-          </div>
-          <div style={{ position: "absolute", top: 1405, width: 880, whiteSpace: "nowrap", height: 128, borderRadius: 64, background: WHITE, display: "flex", alignItems: "center", gap: 24, padding: "0 30px", boxSizing: "border-box", color: "#111", boxShadow: "0 12px 40px rgba(0,0,0,.5)" }}>
-            <AppIcon size={82} />
-            <span style={{ fontSize: 66 }}>쿡매치</span>
-            <span style={{ marginLeft: "auto", fontSize: 44, color: "#666" }}>앱스토어·플레이스토어 검색</span>
+          <div style={{ position: "absolute", top: 500, left: 215, width: 650, height: 1010, borderRadius: 60, overflow: "hidden", border: "12px solid #1A1A1E", boxSizing: "border-box", boxShadow: "0 30px 70px rgba(26,26,30,.18)", background: WHITE }}>
+            <Img src={staticFile(`shock_common/${beat.img}.jpg`)} style={{ width: "100%", opacity: Math.min(1, 0.35 + show(beat.at)) }} />
           </div>
         </>
       )}
+      {t >= 8.4 && (
+        <div style={{ ...mid, top: 640, display: "flex", flexDirection: "column", alignItems: "center", ...rise(8.4) }}>
+          <AppIcon size={250} />
+          <div style={{ marginTop: 34 }}><Wordmark size={96} /></div>
+          <div style={{ marginTop: 60, fontSize: 50, padding: "26px 52px", borderRadius: 70, background: "#1A1A1E", color: WHITE, letterSpacing: -0.5 }}>앱스토어 · Play 스토어에서 검색</div>
+        </div>
+      )}
+      <Audio src={staticFile("shock_common/ad.mp3")} />
     </AbsoluteFill>
   );
 };
@@ -177,7 +183,7 @@ export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
       {t < s.hook.until && <div style={{ position: "absolute", top: 780, left: 0, right: 0 }}><Txt lines={s.hook.lines} size={150} from={0} /></div>}
       {cap && <div style={{ position: "absolute", top: cap.big ? 760 : 830, left: 0, right: 0 }}><Txt lines={cap.lines} size={cap.big ? 330 : 152} from={cap.at} /></div>}
       {s.card && t >= s.card.from && t < s.card.to && <Card c={s.card} />}
-      {t >= s.ad.at && <Ad s={s} />}
+      {t >= s.ad && <Sequence from={Math.round(s.ad * FPS)}><Ad /></Sequence>}
       <Audio src={staticFile(`${s.dir}/narr.mp3`)} />
       {s.sfx.map((x, i) => <Sequence key={i} from={Math.round(x.at * FPS)}><Audio src={staticFile(`${s.dir}/${x.src}.wav`)} volume={x.vol} /></Sequence>)}
     </AbsoluteFill>
