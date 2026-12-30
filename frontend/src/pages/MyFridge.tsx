@@ -28,6 +28,7 @@ import { loadIngredientCategoryMap, estimateExpiry, type CategoryMap } from '../
 import { splitExpiring } from '../utils/expiry';
 import ExpiryBand from '../components/ExpiryBand';
 import FallingPriceRow from '../components/FallingPriceRow';
+import IngredientArt from '../components/IngredientArt';
 import { CameraIcon } from '../components/ui/Icons';
 import FridgeHistorySheet from '../components/FridgeHistorySheet';
 import { splitIntoGroups } from '../utils/fridgeGroups';
@@ -288,6 +289,7 @@ function sortIngredients(arr: Ingredient[], sort: SortType): Ingredient[] {
 // =====================
 
 interface IngredientPillProps {
+  category?: { mid?: string; sub?: string } | null;
   item: Ingredient;
   onRemove: (id: string) => void;
   onSettingsClick: (item: Ingredient) => void;
@@ -335,7 +337,7 @@ const RemoveAllButton: React.FC<{ box: StorageBox; onClick: () => void }> = ({ b
   />
 );
 
-const IngredientPill: React.FC<IngredientPillProps> = ({ item, onRemove, onSettingsClick, isFirstInFridge = false }) => {
+const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemove, onSettingsClick, isFirstInFridge = false }) => {
   const dday = getDdayLabel(item);
 
   return (
@@ -354,8 +356,11 @@ const IngredientPill: React.FC<IngredientPillProps> = ({ item, onRemove, onSetti
           → pill 을 누르면 바로 설정 팝업이 열리도록 합치고 시계 버튼을 없앴다. */}
       <TagPill
         // 높이 30 → 26: 냉장고요리 재료 배지(`pillStyle`)와 같은 높이로(2026-10-10 요청). 흰 바탕은 칸의 옅은 색 위에서 또렷하게.
-        style={{ fontSize: 13, cursor: 'pointer', marginRight: 0, marginBottom: 0, height: 26, padding: '0 10px', background: '#FFFFFF', border: '1px solid var(--line-200)' }}
+        style={{ fontSize: 13, cursor: 'pointer', marginRight: 0, marginBottom: 0, height: 28, padding: '0 9px 0 4px', background: '#FFFFFF', border: '1px solid var(--line-200)' }}
       >
+        <span style={{ flexShrink: 0, marginRight: 6, cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); onSettingsClick(item); }}>
+          <IngredientArt name={item.name} category={category} size={20} fill={0.86} />
+        </span>
         <span
           className="truncate max-w-[100px]"
           style={{ cursor: 'pointer', userSelect: 'none', flex: 1 }}
@@ -2307,6 +2312,7 @@ const MyFridge: React.FC = () => {
       <IngredientPill
         key={`${item.id}-${item.name}`}
         item={item}
+        category={categoryMap[item.name]}
         onRemove={(id) => removeTag(box, id)}
         onSettingsClick={handleTagClick}
         isFirstInFridge={box === 'fridge' && first}

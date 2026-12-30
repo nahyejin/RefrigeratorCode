@@ -6,7 +6,6 @@ import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../
 import { UsageLine, useIsAdmin, useUsage } from './UsageMeter';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import BrandMark from './brand/BrandMark';
 import { MenuIcon, PlusIcon, TrashIcon, ArrowUpIcon } from './ui/Icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import StepLoading from './StepLoading';
@@ -777,14 +776,13 @@ const RecipeChatWidget: React.FC = () => {
           {(
             <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-4 py-3 space-y-5" style={{ minHeight: 0 }}>
               {messages.length === 0 && (
-                <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '8px 0 12px' }}>
-                  <BrandMark size={48} />
-                  <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.3, color: 'var(--ink-900)', margin: '16px 0 0', letterSpacing: '-0.6px', wordBreak: 'keep-all' }}>오늘 뭐 해 먹을까요?</h1>
-                  <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '6px 0 24px', wordBreak: 'keep-all' }}>
+                // 요즘 AI 앱 문법대로 인사말은 가운데. 노란 마크는 시선을 뺏어서 뺐다 — 쿡매치라는 건 머리줄이 이미 말한다(2026-12-30).
+                <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '8px 0 12px', textAlign: 'center' }}>
+                  <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.3, color: 'var(--ink-900)', margin: 0, letterSpacing: '-0.6px', wordBreak: 'keep-all' }}>오늘 뭐 해 먹을까요?</h1>
+                  <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '8px 0 28px', wordBreak: 'keep-all' }}>
                     {fridgeCount > 0 ? `냉장고 재료 ${fridgeCount}개로 찾아 드릴게요` : '요리도, 식단도 말로 시켜 보세요'}
                   </p>
-                  {/* 색은 위의 쿡매치 마크만 갖는다. 줄마다 다른 파스텔 카드는 「AI 가 만든 화면」처럼 보였다(2026-12-30). */}
-                  <div style={{ borderTop: '1px solid var(--line-200)' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                     {(fridgeCount > 0 ? START_QUESTIONS : START_QUESTIONS_EMPTY).map((q) => (
                       <button
                         key={q}
@@ -792,13 +790,11 @@ const RecipeChatWidget: React.FC = () => {
                         onClick={() => void sendMessage(q)}
                         disabled={loading}
                         style={{
-                          display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 56, padding: '10px 0', borderRadius: 0,
-                          border: 0, borderBottom: '1px solid var(--line-200)', background: 'none', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer',
-                          fontSize: 16, fontWeight: 600, lineHeight: 1.4, color: 'var(--ink-900)', wordBreak: 'keep-all',
+                          minHeight: 44, padding: '0 18px', borderRadius: 22, border: '1px solid var(--line-200)', background: 'var(--surface)',
+                          fontFamily: 'inherit', cursor: 'pointer', fontSize: 15, fontWeight: 500, lineHeight: 1.4, color: 'var(--ink-700)', wordBreak: 'keep-all',
                         }}
                       >
-                        <span style={{ flex: 1, minWidth: 0 }}>{q}</span>
-                        <span style={{ flex: 'none', color: 'var(--ink-300)' }}><ArrowUpIcon size={18} strokeWidth={2} style={{ transform: 'rotate(45deg)' }} /></span>
+                        {q}
                       </button>
                     ))}
                   </div>

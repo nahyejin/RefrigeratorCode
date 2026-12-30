@@ -12,6 +12,7 @@ import Portal from '../Portal';
  * **그리고 `<Portal>` 로 `document.body` 바로 아래에 그린다**(2026-11-07 「마이캘린더 계획 요리의 ⋯ 를 누르면 계획 취소가 완전히 다른 위치에서 뜬다」):
  * 조상 중에 `transform`·`animation`·`filter` 가 걸린 상자가 있으면 `position: fixed` 가 화면이 아니라 **그 상자 기준**이 되어, 버튼 좌표로 계산한 자리와 어긋난다.
  * 바깥을 누르거나 스크롤하거나 Esc 를 누르면 닫힌다.
+ * 아래에 펼 자리가 없으면(하단 탭에 닿으면) **버튼 위로** 편다 — 화면 아래쪽 카드에서 메뉴가 하단 탭을 덮었다(2026-12-30).
  */
 export interface KebabItem {
   label: string;
@@ -62,7 +63,13 @@ const KebabMenu: React.FC<{ items: KebabItem[]; ariaLabel: string }> = ({ items,
         onClick={() => {
           if (open) { setPos(null); return; }
           const r = btnRef.current?.getBoundingClientRect();
-          if (r) setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+          if (!r) return;
+          const height = items.length * 40 + 10;
+          const nav = document.querySelector('[data-bottom-nav]')?.getBoundingClientRect();
+          const floor = (nav?.height ? nav.top : window.innerHeight) - 4;
+          const below = r.bottom + 4;
+          const top = below + height > floor && r.top - 4 - height > 8 ? r.top - 4 - height : below;
+          setPos({ top, right: Math.max(8, window.innerWidth - r.right) });
         }}
         style={{
           flexShrink: 0, width: 32, height: 32, padding: 0, border: 'none', borderRadius: 8,
