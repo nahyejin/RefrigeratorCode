@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { track } from '../utils/track';
+import { useKeyboardOpen } from '../utils/keyboardOpen';
 import { openLoginGate } from '../utils/loginGate';
 import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../utils/usage';
 import { UsageLine, useIsAdmin, useUsage } from './UsageMeter';
@@ -381,6 +382,7 @@ const RecipeChatWidget: React.FC = () => {
   }, [open]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const keyboardOpen = useKeyboardOpen();
   const [viewportInfo, setViewportInfo] = useState<{ height: number; keyboardInset: number } | null>(null);
 
   // 모바일 키보드가 뜨면 visualViewport가 줄어드는데, 100vh 기준 높이는 이걸 반영하지
@@ -716,7 +718,6 @@ const RecipeChatWidget: React.FC = () => {
   const currentTitle = messages.length === 0 || (loading && !hasSummary && messages.length <= 1)
     ? '쿡 AI'
     : titleOfMessages(messages, 20);
-  const keyboardOpen = !!viewportInfo && viewportInfo.keyboardInset > 60;
   // 입력창 위 추천 질문: 처음엔 시작 질문, 이어갈 땐 방금 답에 맞춘 다음 질문(서버가 못 줬으면 기본 칩).
   const lastMsg = messages[messages.length - 1];
   const suggestions: string[] = !lastMsg || lastMsg.role !== 'assistant' || lastMsg.failed || lastMsg.offTopic
@@ -728,7 +729,7 @@ const RecipeChatWidget: React.FC = () => {
   // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
   // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.
   const fridgeCount = open && messages.length === 0 ? getFridgeItems().length : 0;
-  const panelBottom = keyboardOpen ? viewportInfo!.keyboardInset : navHeight;
+  const panelBottom = keyboardOpen ? (viewportInfo?.keyboardInset ?? 0) : navHeight;
 
   return (
     <>

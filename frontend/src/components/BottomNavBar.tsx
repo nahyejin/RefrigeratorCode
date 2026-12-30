@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { isFridgePrefetching, onFridgePrefetchChange } from '../utils/recipePrefetch';
 import { useNavigate } from 'react-router-dom';
+import { useKeyboardOpen } from '../utils/keyboardOpen';
 import myfridgeBlack from '../assets/navigator_myfridge_black.png';
 import myfridgeWhite from '../assets/navigator_myfridge_white.png';
 import recipeWhite from '../assets/navigator_myfridgerecipe_white.png';
@@ -133,6 +134,8 @@ interface BottomNavBarProps {
 const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab }) => {
   const navigate = useNavigate();
   const fridgeBusy = useFridgePrefetching();
+  // 글자를 치는 동안에는 탭을 감춘다 — 안드로이드에서 키보드 위로 따라 올라와 화면을 좁혔다(2026-12-30).
+  const keyboardOpen = useKeyboardOpen();
 
   // 글자 크기를 키운 폰(안드로이드 설정 · 어르신용)에서는 `마이캘린더` 같은 라벨이
   // 탭 폭보다 넓어져 글자 중간에서 줄이 바뀌었다(`마이캘린/더`, 2026-10-09 확인).
@@ -186,6 +189,7 @@ const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab }) => {
         display: 'flex',
         alignItems: 'stretch',
         zIndex: 'var(--z-nav)',
+        visibility: keyboardOpen ? 'hidden' : 'visible',
       }}
     >
       {NAVIGATION_ITEMS.map((nav) => {
