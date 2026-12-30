@@ -323,8 +323,48 @@ def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None, exempt=None):
     return kept
 
 
+MAX_INTRO_LEN = 110
+INTRO_RULES = f"""
+
+# 답변 첫 줄(intro)
+고른 요리들을 사용자에게 소개하는 말. 1~2문장, {MAX_INTRO_LEN - 20}자 이내, 친근한 해요체.
+- 고른 요리 중 **서로 다른 2개**를 골라, 각각 거기 들어가는 냉장고 주재료 **하나씩**과 짝지어 말한다. 재료만 줄줄이 늘어놓지 마라. 간장·마늘·파 같은 양념은 말하지 마라.
+  말투 본보기(내용은 따라 하지 말 것): 「**오징어**가 있으니 볶음부터 해 보세요. 국물이 당기면 **순두부**로 찌개도 좋아요.」
+- 재료 이름은 냉장고 목록에 적힌 글자 그대로 쓰고 `**재료**` 로 감싼다. 재료 말고는 감싸지 마라. 목록에 없는 재료가 있다고 말하지 마라.
+- 요리는 짧은 이름으로 부른다(긴 제목을 옮기지 마라). 말한 요리의 후보 번호를 `intro_n` 에 적는다.
+- 요리 개수, 매칭률 숫자, 인사말, 이모지, 후보에 없는 사실(조리 시간·맛·영양)은 쓰지 마라."""
+INTRO_FORMAT = ', "intro": "첫 줄", "intro_n": [말한 요리의 후보 번호]'
+
+
+def _checked_intro(intro, recipes, my_ingredients):
+    """AI 가 쓴 첫 줄을 확인해서 돌려준다. 하나라도 어긋나면 빈 문자열 — 부르는 쪽이 정해진 문장을 쓴다.
+
+    보는 것: 굵게 쓴 재료가 전부 내 냉장고와 말한 요리에 있고 양념이 아닌지, 말한 요리가 실제로 보여 줄 목록에 있는지(고른 뒤에 주재료가
+    몰린 것을 걷어 내므로 빠질 수 있다), 냉장고에 없는 재료를 「있다」고 하지 않는지, 길이.
+    """
+    text = re.sub(r'\s+', ' ', (intro or {}).get('text') or '').strip()
+    if not text or len(text) > MAX_INTRO_LEN or text.count('**') % 2:
+        return ''
+    bold = [b.strip() for b in re.findall(r'\*\*(.+?)\*\*', text)]
+    mine = {(i or '').strip() for i in (my_ingredients or [])}
+    seasoning = _load_seasoning_set() | _ORDER_AS_SEASONING | _AROMATICS
+    if not bold or any(b not in mine or b in seasoning for b in bold):
+        return ''
+    shown = {r.get('id'): {x.strip() for x in (r.get('used_ingredients') or '').split(',')} for r in recipes}
+    if not intro.get('ids') or any(i not in shown for i in intro['ids']):
+        return ''
+    # 짚은 재료는 말한 요리에 실제로 들어가야 한다(굴국을 골라 놓고 「미역으로」라고 한 적이 있다).
+    if any(b not in set().union(*(shown[i] for i in intro['ids'])) for b in bold):
+        return ''
+    for r in recipes:
+        for name in {x.strip() for x in (r.get('used_ingredients') or '').split(',')} - mine:
+            if len(name) >= 2 and re.search(re.escape(name) + r'(이|가|도|은|는|와|과|랑|이랑)? ?있', text):
+                return ''
+    return text
+
+
 def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
-                     my_ingredients=None, common=None, exempt=None):
+                     my_ingredients=None, common=None, exempt=None, intro=None):
     """후보 중에서 **질문에 실제로 맞는 것**을 LLM 이 고르고, 이유를 한 줄씩 쓴다.
 
     왜 필요한가:
@@ -340,6 +380,9 @@ def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
       고른 이유를 함께 받는다. 카드마다 한 줄로 붙여서, 사용자가 **왜 이게
       나왔는지** 그 자리에서 안다. 지금까지는 답변 맨 끝에 "매칭률 높은 순으로
       정렬했어요" 한 줄이 전부였다.
+
+    `intro` 에 빈 dict 를 주면 답변 첫 줄도 같은 호출에서 함께 받아 거기에 담는다(2026-12-30, 넓은 냉장고 질문용).
+    AI 를 한 번 더 부르지 않는다. 그대로 믿지 말고 `_checked_intro` 를 거쳐 쓴다.
 
     실패하면 `None` 을 돌려준다 — 그때는 지금까지처럼 SQL 순서를 그대로 쓴다.
     챗봇이 답을 못 하는 것보다 순서가 덜 똑똑한 편이 낫다.
@@ -383,15 +426,21 @@ def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
    그보다 적으면 있는 만큼만 고른다. 맞지 않는 것으로 숫자를 채우지는 마라.
 5. `reason` 은 **왜 이걸 골랐는지** {MAX_REASON_LEN}자 이내 한 마디. 제목을 그대로 옮기지 마라. (예: 「아이가 먹기 순한 맛」「10분이면 완성」)
    **사실만 쓴다.** 사용자 냉장고 목록에 없는 재료를 「냉장고에 있는」 것처럼 말하지 마라. 이유는 후보와 요청에서 확인되는 것만 적는다.
-
+{INTRO_RULES if intro is not None else ''}
 
 # 출력 형식
 JSON 만 답해라.
-{{"picks": [{{"n": 후보 번호, "reason": "이유"}}]}}"""
+{{"picks": [{{"n": 후보 번호, "reason": "이유"}}]{INTRO_FORMAT if intro is not None else ''}}}"""
 
     try:
         raw = _call_gemini(api_key, prompt) if provider == 'gemini' else _call_groq(api_key, prompt)
-        picks = (_extract_json(raw) or {}).get('picks')
+        answer = _extract_json(raw) or {}
+        if isinstance(answer, list):  # 가끔 바깥 틀 없이 고른 목록만 준다
+            answer = answer[0] if len(answer) == 1 and isinstance(answer[0], dict) and 'picks' in answer[0] else {'picks': answer}
+        picks = answer.get('picks')
+        if intro is not None:
+            nums = [n for n in (answer.get('intro_n') or []) if isinstance(n, int) and 1 <= n <= len(candidates)]
+            intro.update(text=str(answer.get('intro') or '').strip(), ids=[candidates[n - 1].get('id') for n in nums])
         if not isinstance(picks, list):
             return None
         out, seen = [], set()
@@ -1693,6 +1742,7 @@ def handle_chat(get_db, filter_search=None):
             'usage': None, 'remaining': 0,
         })
     is_broad = False if resume_sort else _is_broad_fridge_request(last_user)
+    intro = None  # 넓은 냉장고 질문의 답변 첫 줄(요리를 고르는 AI 가 함께 쓴다)
 
     # ── 「일주일치 짜 줘」 는 여기서 짜지 않는다(2026-12-18: 대신 확인 카드) ────────────────
     #
@@ -2052,6 +2102,7 @@ def handle_chat(get_db, filter_search=None):
         timing['search'] = round(time.time() - t_search, 1)
         n_considered = len(recipes)
         reranked_ok = False
+        intro = {} if is_broad and ingredients else None
         if recipes:
             _progress(f'후보 {len(recipes)}개를 찾았어요. 질문에 맞는 것만 고르는 중이에요')
             common = _load_common_ingredients(get_db)
@@ -2059,7 +2110,7 @@ def handle_chat(get_db, filter_search=None):
             _ask_text = _request_text(messages)
             ranked = _rerank_with_llm(_ask_text, recipes, provider, api_key,
                                       want=SEARCH_LIMIT, my_ingredients=ingredients,
-                                      common=common, exempt=parsed['include_ingredients'])
+                                      common=common, exempt=parsed['include_ingredients'], intro=intro)
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
                   f"{time.time() - t_llm2:.2f}초", flush=True)
             timing['ai2'] = round(time.time() - t_llm2, 1)
@@ -2109,10 +2160,16 @@ def handle_chat(get_db, filter_search=None):
     matched_phrase = f"{', '.join(f'**{n}**' for n in matched_names)} 위주로" if matched_names else None
 
     if is_broad:
-        # LLM을 안 거쳤으니 검색이 끝난 지금, 실제로 몇 건/무엇을 찾았는지를 보고 문구를 정한다.
+        # 첫 줄은 요리를 고른 AI 가 함께 쓴다(2026-12-30). 확인에 걸리거나 AI 가 실패하면 아래 정해진 문장으로 간다.
+        # 질문 해석은 LLM을 안 거쳤으니 검색이 끝난 지금, 실제로 몇 건/무엇을 찾았는지를 보고 문구를 정한다.
         # (LLM 경로의 reply는 검색 전에 쓰여져서 "이래서 추천해요" 가 애초에 불가능했는데,
         #  이 경로는 결과를 안 뒤에 문구를 만드니 "뭘 보고 골랐는지"까지 밝힐 수 있다)
-        if recipes and matched_phrase:
+        ai_intro = _checked_intro(intro, recipes, ingredients) if recipes else ''
+        if intro and not ai_intro:
+            print(f"[chat] AI 첫 줄을 쓰지 않음: {intro.get('text')!r}", flush=True)
+        if ai_intro:
+            parsed['reply'] = ai_intro
+        elif recipes and matched_phrase:
             parsed['reply'] = f'가지고 계신 재료 중 {matched_phrase} 만들 수 있는 레시피 {len(recipes)}개를 찾았어요. 매칭률 높은 순으로 보여드릴게요!'
         elif recipes and ingredients:
             parsed['reply'] = f'냉장고에 있는 재료 기준으로 만들 수 있는 레시피 {len(recipes)}개를 찾았어요. 매칭률 높은 순으로 보여드릴게요!'
