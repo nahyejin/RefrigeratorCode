@@ -377,11 +377,12 @@ const eulReul = (w: string) => {
 };
 
 /**
- * 보관함 한 칸 — **상자 없이**(2026-12-30 「여전히 답답하다」). 회색 바탕 위 테두리 카드 안에 잘린 목록이 또 들어 있어 좌우로 30px 를
- * 잃고 상자 속 상자로 보였다. 이제 흰 화면에 바로 놓고, 칸 사이만 화면 끝까지 가는 옅은 띠로 가른다(당근 목록 문법).
+ * 보관함 한 칸 — **상자 없이** 흰 화면에 바로(2026-12-30 「여전히 답답하다」).
+ * 칸 사이는 여백 안쪽의 **가는 선**. 화면 끝까지 가는 굵은 띠는 「재료 추가」와 「내 재료」 사이에만 쓴다 — 칸 사이에 띠를 쳤더니
+ * 냉동·냉장·실온이 「내 재료」의 하위로 안 읽혔다(가장 센 선이 가장 큰 묶음을 갈라야 한다).
  */
 const sectionStyle = (first = false): React.CSSProperties => ({
-  margin: '0 -20px', padding: first ? '10px 20px 22px' : '22px 20px', borderTop: first ? 0 : '8px solid var(--surface-sub)',
+  padding: first ? '8px 0 20px' : '18px 0 20px', borderTop: first ? 0 : '1px solid var(--line-200)',
 });
 
 interface ScrollablePillSectionProps {
@@ -2550,7 +2551,7 @@ const MyFridge: React.FC = () => {
           <FallingPriceRow slim />
 
           <h2 style={{ margin: '0 2px 8px', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>재료 추가</h2>
-          <div data-guide-target="ingredient-add-row" style={{ width: '100%', maxWidth: 400, margin: '0 auto 28px' }}>
+          <div data-guide-target="ingredient-add-row" style={{ width: '100%', maxWidth: 400, margin: '0 auto 24px' }}>
           <div
             /* 이름 입력 | 사진 — **한 칸**(2026-12-30). 검정 사진 알약과 흰 입력창이 따로 떠 있어 「따로 논다」, 입력창은 내 재료를 찾는
                검색창으로 읽혔다. 같은 일(재료 추가)을 하는 두 길이라 한 상자에 넣고 위에 「재료 추가」 제목을 달았다.
@@ -2747,8 +2748,8 @@ const MyFridge: React.FC = () => {
               오른쪽에는 「곧 상해요」 알림을 작은 칩으로 얹는다(2026-10-09 요청:
               띠로 한 줄 따로 두지 말고 상자 우측 상단쯤에). 임박한 게 없으면
               칩은 그려지지 않아 제목만 남는다. */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', margin: '0 2px 6px' }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)', whiteSpace: 'nowrap' }}>내 재료 <span style={{ color: 'var(--ink-400)', fontWeight: 600 }}>{ownedNames.size}</span></h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', margin: '0 -20px 6px', padding: '22px 22px 0', borderTop: '8px solid var(--surface-sub)' }}>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, letterSpacing: '-0.4px', color: 'var(--ink-900)', whiteSpace: 'nowrap' }}>내 재료 <span style={{ color: 'var(--ink-400)', fontWeight: 600 }}>{ownedNames.size}</span></h2>
             <ExpiryBand variant="chip" boxes={fridgeBoxes} categoryMap={categoryMap} />
           </div>
           {/* 「종류별로 묶기」 스위치(세 칸 공통)와 「기록」 버튼 — 작게 한 줄(2026-10-17 요청).
@@ -2822,8 +2823,8 @@ const MyFridge: React.FC = () => {
               onReverted={async () => applyServerData(await loadIngredientsFromDB())}
             />
           )}
-          {/* 보관함 세 칸 — **박스 없이 평평하게**(2026-10-10, 유튜브 앱처럼). 칸 사이는 테두리
-              대신 14px 회색 띠로 가르고, 화면 좌우 끝까지 쓴다(바깥 20px 여백을 음수 마진으로 걷음).
+          {/* 보관함 세 칸 — **박스 없이 평평하게**(2026-10-10, 유튜브 앱처럼). 칸 사이는 가는 선
+              (`sectionStyle` 참고).
               칸 안 스크롤은 없앴다 — 재료가 많으면 `더보기` 로 펼친다. */}
           <div
             data-guide-target="storage-areas"
@@ -2834,7 +2835,7 @@ const MyFridge: React.FC = () => {
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
-            <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+            <div className="text-[15px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="frozen" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>냉동보관</span>
               <BoxStat count={(frozen ?? []).length} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
@@ -2856,7 +2857,7 @@ const MyFridge: React.FC = () => {
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
-            <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+            <div className="text-[15px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="fridge" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>냉장보관</span>
               <BoxStat count={(fridge ?? []).length} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
@@ -2878,7 +2879,7 @@ const MyFridge: React.FC = () => {
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
-            <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+            <div className="text-[15px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="room" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>실온보관</span>
               <BoxStat count={(room ?? []).length} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>

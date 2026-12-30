@@ -272,6 +272,24 @@ function getFridgeItems(): { name: string; daysLeft: number | null }[] {
   }
 }
 
+/**
+ * 첫 화면 안내용 개수. 기한 지난 재료는 추천에 안 쓰는데, 남은 수만 「45개」로 적으니 내 냉장고의 「52」 와 달라
+ * 틀린 것처럼 보였다(2026-12-30) — 전체는 내 냉장고와 같은 방식(이름 기준)으로 세고, 뺀 수를 따로 말한다.
+ */
+function getFridgeCounts(): { total: number; expired: number } {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_FRIDGE) || 'null');
+    if (!data) return { total: 0, expired: 0 };
+    const names = new Set(
+      [...(data.frozen || []), ...(data.fridge || []), ...(data.room || [])].map((i: FridgeRawItem) => (i?.name || '').trim()).filter(Boolean),
+    );
+    const usable = new Set(getFridgeItems().map(i => i.name));
+    return { total: names.size, expired: names.size - usable.size };
+  } catch {
+    return { total: 0, expired: 0 };
+  }
+}
+
 export function getFridgeIngredientNames(): string[] {
   // 곧 상하는 것부터, 기한 모르는 것은 뒤로(2026-11-06). 서버가 앞에서부터 자르므로 잘려 나가는 쪽이 덜 급한 재료가 되게.
   return getFridgeItems()
@@ -722,7 +740,8 @@ const RecipeChatWidget: React.FC = () => {
   const suggestionsBusy = loading || !!lastMsg?.typing;
   // 화면 전체를 쓰되 아래는 **하단 탭 바로 위**까지다(글자를 키운 폰은 탭이 더 높아지므로 실제 높이를 잰다).
   // 키보드가 올라오면 탭을 덮고 키보드 위에 붙는다.
-  const fridgeCount = open && messages.length === 0 ? getFridgeItems().length : 0;
+  const { total: fridgeTotal, expired: fridgeExpired } = open && messages.length === 0 ? getFridgeCounts() : { total: 0, expired: 0 };
+  const fridgeCount = fridgeTotal - fridgeExpired;
   const panelBottom = keyboardOpen ? (viewportInfo?.keyboardInset ?? 0) : navHeight;
 
   return (
@@ -776,7 +795,9 @@ const RecipeChatWidget: React.FC = () => {
                   <BrandMark size={44} style={{ marginBottom: 14 }} />
                   <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.3, color: 'var(--ink-900)', margin: 0, letterSpacing: '-0.6px', wordBreak: 'keep-all' }}>오늘 뭐 해 먹을까요?</h1>
                   <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '8px 0 28px', wordBreak: 'keep-all' }}>
-                    {fridgeCount > 0 ? `냉장고 재료 ${fridgeCount}개로 찾아 드릴게요` : '요리도, 식단도 말로 시켜 보세요'}
+                    {fridgeCount === 0 ? '요리도, 식단도 말로 시켜 보세요'
+                      : fridgeExpired > 0 ? `기한 지난 재료 ${fridgeExpired}개는 빼고 찾아 드릴게요`
+                      : `냉장고 재료 ${fridgeTotal}개로 찾아 드릴게요`}
                   </p>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                     {(fridgeCount > 0 ? START_QUESTIONS : START_QUESTIONS_EMPTY).map((q) => (
