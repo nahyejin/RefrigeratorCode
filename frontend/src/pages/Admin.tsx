@@ -2191,6 +2191,7 @@ function describeEvent(e: any): { text: string; kind: 'screen' | 'act' | 'cta' |
     case 'chat_use': return { text: d ? `챗봇·AI 질문 (${d})` : '챗봇에 질문', kind: 'ai' };
     case 'vision_use': return { text: `사진으로 재료 인식${d ? ` (${d})` : ''}`, kind: 'ai' };
     case 'coupang_click': return { text: '쿠팡 링크를 눌렀어요', kind: 'act' };
+    case 'review_ask': return { text: `스토어 평가 창을 부탁했어요 (${d === 'done' ? '요리 완료 뒤' : '두 개째 저장 뒤'})`, kind: 'act' };
     case 'store_click': return {
       text: d === 'app_store' ? '다운로드 화면에서 [App Store]를 눌렀어요'
         : d === 'play_store' ? '다운로드 화면에서 [Google Play]를 눌렀어요'

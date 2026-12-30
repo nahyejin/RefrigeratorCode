@@ -225,6 +225,11 @@ export function addRecipeToLocalStorage(type: StorageType, recipe: Recipe): void
     window.dispatchEvent(new CustomEvent('cookmatch:notif-ask', { detail: { kind: 'fav' } }));
   }
 
+  // 즐겨찾기·기록이 쌓이면 스토어 평가를 한 번 부탁한다(utils/appReview). 서로 import 하지 않으려고 이벤트로만 알린다.
+  if (type !== 'done' && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cookmatch:recipe-saved', { detail: { type } }));
+  }
+
   // 완료는 어느 화면에서 누르든 여기를 지난다 — 「냉장고에서 다 쓴 재료」 시트(UsedUpHost)를 띄운다.
   // 이름은 components/UsedUpSheet 의 RECIPE_DONE_EVENT 와 같아야 한다(여기서 컴포넌트를 import 하지 않으려고 문자열로).
   if (type === 'done' && typeof window !== 'undefined' && !Number.isNaN(normalizedId)) {

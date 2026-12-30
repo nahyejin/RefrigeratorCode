@@ -167,7 +167,7 @@ const NotifHost: React.FC = () => {
   const a = shown;
   return (
     <Portal>
-      <div role="status" style={{ ...box, padding: '14px 14px 14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div role="status" data-notif-ask style={{ ...box, padding: '14px 14px 14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>{a.head}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'rgba(255,255,255,0.82)', lineHeight: 1.45 }}>

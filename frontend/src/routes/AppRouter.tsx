@@ -37,6 +37,7 @@ import AuthSuccess from '../pages/AuthSuccess';
 import JoinHousehold from '../pages/JoinHousehold';
 import CookingCalendar from '../pages/CookingCalendar';
 import { evaluateVisitForUsageGuide } from '../utils/onboardingPrompts';
+import { startReviewAsk } from '../utils/appReview';
 
 // =====================
 // 라우트 상수
@@ -91,6 +92,8 @@ function AppContent() {
   const location = useLocation();
   const showNavBar = SHOW_NAVBAR_PATHS.some(path => location.pathname.startsWith(path));
   useState(() => evaluateVisitForUsageGuide());
+  // 요리를 완료했거나 두 개째 저장했을 때 스토어 평가를 한 번 부탁한다(앱에서만, 기기당 한 번).
+  useEffect(() => startReviewAsk(), []);
   
   return (
     <>
