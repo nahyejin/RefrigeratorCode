@@ -346,7 +346,7 @@ const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemov
   const dday = getDdayLabel(item);
   // 짐작한 기한은 급해도 빨강 대신 주황 — 확정된 사실처럼 읽히지 않게.
   const ddayStyle: React.CSSProperties = !dday?.urgent
-    ? { background: 'rgba(255,255,255,0.92)', color: 'var(--ink-700)' }
+    ? { background: '#ECECF0', color: 'var(--ink-700)' }
     : dday.estimated && !dday.stale ? { background: '#9A5B00', color: '#FFFFFF' } : { background: '#D14343', color: '#FFFFFF' };
   return (
     <div data-pill="" style={{ position: 'relative', minWidth: 0 }} {...(isFirstInFridge ? { 'data-guide-target': 'settings-icon' } : {})}>
@@ -356,22 +356,22 @@ const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemov
         aria-label={`${item.name}${dday ? `, 유통기한 ${dday.text}` : ''} — 보관 칸·날짜 바꾸기`}
         style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', fontFamily: 'inherit', cursor: 'pointer' }}
       >
-        <span style={{ position: 'relative', display: 'block' }}>
-          <IngredientArt name={item.name} category={category} size="100%" fill={0.68} />
+        <span style={{ position: 'relative', display: 'block', width: PILL_ART, margin: '0 auto' }}>
+          <IngredientArt name={item.name} category={category} size={PILL_ART} fill={0.72} />
           {dday && (
-            <span style={{ position: 'absolute', left: 5, bottom: 5, padding: '2px 5px', borderRadius: 6, fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, whiteSpace: 'nowrap', ...ddayStyle }}>{dday.text}</span>
+            <span style={{ position: 'absolute', left: '50%', bottom: -4, transform: 'translateX(-50%)', boxShadow: '0 0 0 1.5px #FFFFFF', padding: '2px 5px', borderRadius: 6, fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, whiteSpace: 'nowrap', ...ddayStyle }}>{dday.text}</span>
           )}
         </span>
-        <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 6, fontSize: 13, fontWeight: 600, lineHeight: 1.3, textAlign: 'center', color: 'var(--ink-900)', wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{item.name}</span>
+        <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 7, fontSize: 13, fontWeight: 600, lineHeight: 1.3, textAlign: 'center', color: 'var(--ink-900)', wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{item.name}</span>
       </button>
-      {/* 보이는 원은 18px, 눌리는 곳은 32px */}
+      {/* 그림 모서리에 걸친다 — 보이는 원은 18px, 눌리는 곳은 32px(그림을 덜 덮어 설정을 누르려다 지우지 않게 바깥으로 뺐다) */}
       <button
         type="button"
         aria-label={`${item.name} 삭제`}
         onClick={() => onRemove(item.id)}
-        style={{ position: 'absolute', top: -3, right: -3, width: 32, height: 32, padding: 0, border: 0, background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{ position: 'absolute', top: -12, left: `calc(50% + ${PILL_ART / 2 - 18}px)`, width: 32, height: 32, padding: 0, border: 0, background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
-        <span aria-hidden style={{ width: 18, height: 18, borderRadius: 9, background: 'rgba(255,255,255,0.88)', color: 'var(--ink-500)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <span aria-hidden style={{ width: 18, height: 18, borderRadius: 9, background: '#FFFFFF', border: '1px solid var(--line-200)', boxSizing: 'border-box', color: 'var(--ink-500)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <svg width={8} height={8} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
         </span>
       </button>
@@ -380,7 +380,9 @@ const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemov
 };
 
 /** 폰에서는 한 줄에 네 개(아주 좁은 폰은 세 개), 넓은 화면에서는 폭에 맞춰 더. */
-const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', columnGap: 10, rowGap: 14 };
+const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(60px, 1fr))', columnGap: 8, rowGap: 16, paddingTop: 6 };
+/** 재료 그림 크기 — 칸 너비를 꽉 채우니(69px) 「너무 크다」(2026-12-30). */
+const PILL_ART = 52;
 
 /**
  * 보관함 한 칸 — **무채색 옅은 면**(2026-10-10). 처음엔 칸마다 하늘·민트·크림을 깔았는데 파랑·초록·노랑이
@@ -404,7 +406,7 @@ const sectionStyle = (kind: StorageBox): React.CSSProperties => ({
 interface ScrollablePillSectionProps {
   watchKey: number;
   children: React.ReactNode;
-  /** 접었을 때 높이(px). 기본 288 */
+  /** 접었을 때 높이(px). 기본 260 */
   collapsedMax?: number;
   /** 위쪽 「모두 펼치기 / 모두 접기」 — n 이 바뀔 때마다 open 으로 맞춘다(그 뒤 칸마다 따로 눌러도 된다) */
   expandSignal?: { open: boolean; n: number };
@@ -422,8 +424,8 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
    */
   // 묶기를 켜도 접힌 높이는 같은 140(2026-10-17 사용자: "기존 기본 높이로"). 한때 묶으면 320 으로
   // 늘렸다가, measure 가 처음 값만 기억하는 바람에 묶기를 끄면 `전체 보기` 가 사라지는 버그가 났다.
-  // 2026-12-30 큰 그림 타일로 바뀌어 접힌 높이도 288(묶음 제목 둘 + 그림 두 줄).
-  const COLLAPSED_MAX = collapsedMax ?? 288;
+  // 2026-12-30 큰 그림 타일로 바뀌어 접힌 높이도 260(묶음 제목 둘 + 그림 두 줄).
+  const COLLAPSED_MAX = collapsedMax ?? 260;
   const innerRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState(false);
   const [overflowing, setOverflowing] = React.useState(false);
@@ -2312,7 +2314,7 @@ const MyFridge: React.FC = () => {
       return (
         <div key={g.group}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 18,
-                        margin: first ? '4px 0 8px' : '18px 0 8px' }}>
+                        margin: first ? '4px 0 4px' : '16px 0 4px' }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)', whiteSpace: 'nowrap',
                            letterSpacing: '-0.01em' }}>
               {g.group}
