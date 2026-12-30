@@ -1,3 +1,5 @@
+import { fetchTimeout } from '../utils/fetchTimeout';
+import { cachedMonth, cacheMonth } from '../utils/calendarCache';
 import * as React from 'react';
 import { saveFridgeChange } from '../utils/fridgeServer';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -531,6 +533,8 @@ const CookingCalendar: React.FC = () => {
   /** "완료 기록 추가"에서 "누가 한 요리인가요" 드롭다운에 쓰는 멤버 목록(닉네임 포함). */
   const [householdMembers, setHouseholdMembers] = React.useState<{ id: number; nickname: string }[]>([]);
   const [loading, setLoading] = React.useState(false);
+  /** 이 달 기록을 서버에서 못 받았다 — 빈 달력이 「기록 없음」으로 읽히지 않게 말해 주고 다시 부를 수 있게 한다. */
+  const [loadFailed, setLoadFailed] = React.useState(false);
   const [selectedDay, setSelectedDay] = React.useState<string>(() => toDateKey(new Date()));
   const [isInHousehold, setIsInHousehold] = React.useState(false);
   const [editingGoal, setEditingGoal] = React.useState(false);
@@ -608,7 +612,11 @@ const CookingCalendar: React.FC = () => {
       return;
     }
     const seq = ++loadSeqRef.current;
-    setLoading(true);
+    const monthKey = toDateKey(monthStart);
+    const cached = cachedMonth<CalendarEntry>(authUser.id, monthKey);
+    if (cached) setEntries(cached);
+    setLoading(!cached);
+    setLoadFailed(false);
     try {
       const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
       const apiUrl = getApiUrl();
@@ -617,10 +625,10 @@ const CookingCalendar: React.FC = () => {
       // 셋을 **동시에** 받는다. 차례로 받으면 그만큼 요청이 겹칠 틈이 길어진다.
       const params = new URLSearchParams({ start: toDateKey(monthStart), end: toDateKey(monthEnd) });
       const [meRes, res, doneRes] = await Promise.all([
-        fetch(`${apiUrl}/api/households/me`, auth),
-        fetch(`${apiUrl}/api/households/me/completed-calendar?${params.toString()}`, auth),
+        fetchTimeout(`${apiUrl}/api/households/me`, auth),
+        fetchTimeout(`${apiUrl}/api/households/me/completed-calendar?${params.toString()}`, auth),
         // 내 완료 전체(레시피 id) — 기기 사본을 합칠 때 서버가 이미 아는 것을 거른다.
-        fetch(`${apiUrl}/api/users/${authUser.id}/completed-recipes`, auth).catch(() => null),
+        fetchTimeout(`${apiUrl}/api/users/${authUser.id}/completed-recipes`, auth).catch(() => null),
       ]);
       if (seq !== loadSeqRef.current) return;
       const me = meRes.ok ? await meRes.json() : null;
@@ -645,15 +653,20 @@ const CookingCalendar: React.FC = () => {
         // (보고 있는 달 밖의 것은 걸러 낸다 — 이 화면은 그 달을 그린다)
         const from = toDateKey(monthStart);
         const to = toDateKey(monthEnd);
-        setEntries(mergeLocalDone(data.entries || [], Number(authUser.id), myName, serverDoneIds).filter(e => e.day >= from && e.day <= to));
+        const monthEntries = mergeLocalDone(data.entries || [], Number(authUser.id), myName, serverDoneIds).filter(e => e.day >= from && e.day <= to);
+        setEntries(monthEntries);
+        cacheMonth(authUser.id, monthKey, monthEntries);
         setGroupGoal(typeof data.group_goal === 'number' ? data.group_goal : null);
         setPersonalGoal(typeof data.my_personal_goal === 'number' ? data.my_personal_goal : 20);
         setHouseholdSize(data.household_size || 1);
         setFamilySize(typeof data.family_size === 'number' ? data.family_size : 1);
         setSavingsPerMeal(typeof data.savings_per_meal === 'number' ? data.savings_per_meal : ESTIMATED_SAVINGS_PER_MEAL_DEFAULT);
+      } else {
+        setLoadFailed(true);
       }
     } catch (e) {
       console.warn('[CookingCalendar] 조회 실패:', e);
+      if (seq === loadSeqRef.current) setLoadFailed(true);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -753,7 +766,7 @@ const CookingCalendar: React.FC = () => {
     }
     const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
     const params = new URLSearchParams({ start: '2000-01-01', end: toDateKey(addDays(new Date(), 366)) });
-    fetch(`${getApiUrl()}/api/households/me/completed-calendar?${params.toString()}`, {
+    fetchTimeout(`${getApiUrl()}/api/households/me/completed-calendar?${params.toString()}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
@@ -762,7 +775,7 @@ const CookingCalendar: React.FC = () => {
 
     // 기록은 완료와 자료가 다르다(날짜별 이력이 아니라 레시피 목록).
     // 서버가 안 되면 기기에 있는 것으로라도 보여 준다 — 비어 있는 것보다 낫다.
-    fetch(`${getApiUrl()}/api/users/${authUser.id}/recorded-recipes`, {
+    fetchTimeout(`${getApiUrl()}/api/users/${authUser.id}/recorded-recipes`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
@@ -776,7 +789,7 @@ const CookingCalendar: React.FC = () => {
       });
 
     // 그룹 기록. 그룹이 아니면 서버가 내 것만 돌려주므로 그대로 써도 된다.
-    fetch(`${getApiUrl()}/api/households/me/recorded-recipes`, {
+    fetchTimeout(`${getApiUrl()}/api/households/me/recorded-recipes`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
@@ -784,7 +797,7 @@ const CookingCalendar: React.FC = () => {
       .catch(() => setHouseholdRecorded([]));
 
     // 즐겨찾기 — 기록과 같은 방식(내 것 + 그룹 것)
-    fetch(`${getApiUrl()}/api/users/${authUser.id}/favorite-recipes`, {
+    fetchTimeout(`${getApiUrl()}/api/users/${authUser.id}/favorite-recipes`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
@@ -796,7 +809,7 @@ const CookingCalendar: React.FC = () => {
           setFavorites([]);
         }
       });
-    fetch(`${getApiUrl()}/api/households/me/favorite-recipes`, {
+    fetchTimeout(`${getApiUrl()}/api/households/me/favorite-recipes`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
@@ -1093,8 +1106,8 @@ const CookingCalendar: React.FC = () => {
         const auth = { headers: { Authorization: `Bearer ${token}` } };
         const params = new URLSearchParams({ start: from, end: to });
         const [res, doneRes] = await Promise.all([
-          fetch(`${getApiUrl()}/api/households/me/completed-calendar?${params.toString()}`, auth),
-          fetch(`${getApiUrl()}/api/users/${authUser.id}/completed-recipes`, auth).catch(() => null),
+          fetchTimeout(`${getApiUrl()}/api/households/me/completed-calendar?${params.toString()}`, auth),
+          fetchTimeout(`${getApiUrl()}/api/users/${authUser.id}/completed-recipes`, auth).catch(() => null),
         ]);
         if (!res.ok || cancelled) return;
         const data = await res.json();
@@ -1357,7 +1370,7 @@ const CookingCalendar: React.FC = () => {
   React.useEffect(() => {
     if (!progressOpen || progress || !isLoggedIn) return;
     const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
-    fetch(`${getApiUrl()}/api/households/me/monthly-progress?months=12`, {
+    fetchTimeout(`${getApiUrl()}/api/households/me/monthly-progress?months=12`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
@@ -2391,6 +2404,12 @@ const CookingCalendar: React.FC = () => {
         )}
 
         {loading && <div style={{ textAlign: 'center', padding: 24, color: 'var(--ink-500)', fontSize: 13 }}>불러오는 중...</div>}
+        {!loading && loadFailed && (
+          <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '8px 16px', color: 'var(--ink-700)', fontSize: 13.5 }}>
+            기록을 불러오지 못했어요
+            <button type="button" onClick={() => void loadCalendar()} style={{ minHeight: 44, padding: '0 10px', border: 0, background: 'none', color: '#2C6BD6', fontSize: 13.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>다시 시도</button>
+          </div>
+        )}
 
         {/* 월 보기 */}
         {mode === 'calendar' && viewMode === 'month' && (

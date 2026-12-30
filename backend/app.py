@@ -1,3 +1,5 @@
+import functools
+import threading
 from flask import Flask, jsonify, request, redirect, session
 from flask_cors import CORS
 import pymysql
@@ -158,6 +160,27 @@ def get_db():
         # (요리 캘린더 등)에서도 자정~오전9시 기록이 하루 전으로 새는 문제가 있었다.
         init_command="SET time_zone = '+09:00'"
     )
+
+def _once_per_process(fn):
+    """「표가 없으면 만든다」는 준비 함수를 **서버가 켜진 뒤 한 번만** 돌린다(2026-12-30).
+
+    예전엔 요청마다 돌았다. 표·칸이 있는지 DB 에 스무 번 넘게 차례로 묻고 `CREATE TABLE` 까지 하느라, 캘린더처럼 요청을 여러 개
+    함께 보내는 화면은 서버 앞에 줄이 서서 「불러오는 중」에 머물렀다. 표 모양은 배포할 때만 바뀌고, 배포하면 프로세스가 새로 뜬다.
+    실패(예외·`False`)는 기억하지 않는다.
+    """
+    lock = threading.Lock()
+    done = False
+
+    @functools.wraps(fn)
+    def wrapper():
+        nonlocal done
+        if done:
+            return
+        with lock:
+            if not done and fn() is not False:
+                done = True
+    return wrapper
+
 
 @app.route('/api/recipes')
 def get_recipes():
@@ -452,7 +475,9 @@ def get_premium_recipes():
 
 
 _CHEAP_CACHE = {}
-_CHEAP_CACHE_TTL = 600
+# 시세는 하루 한 번 바뀌고 열쇠에 시세 날짜(as_of)가 들어 있다. 10분이던 때는 만료될 때마다 5초 넘게 다시 훑느라
+# 작업자 둘 중 하나가 묶여, 같은 순간 내 냉장고를 여는 사람까지 기다렸다(2026-12-30).
+_CHEAP_CACHE_TTL = 6 * 3600
 
 
 @app.route('/api/recipes/cheap')
@@ -513,7 +538,7 @@ def get_cheap_recipes():
         as_of, drops = market.latest_drops(cursor, vs_normal)
         targets = [d for d in drops if d['name'] == only] if only else (
             [d for d in drops if d.get('season')] or drops)
-        # 같은 시세·같은 조건이면 10분 동안 다시 훑지 않는다 — 재료 칩을 누를 때마다
+        # 같은 시세·같은 조건이면 여섯 시간 동안 다시 훑지 않는다 — 재료 칩을 누를 때마다
         # 카탈로그 4만여 건을 다시 거르지 않게. (시세는 하루 한 번 바뀐다)
         cache_key = (as_of, only, period_type, start_date, end_date, vs_normal)
         hit = _CHEAP_CACHE.get(cache_key)
@@ -1408,6 +1433,7 @@ def verify_jwt_token(token):
     except jwt.InvalidTokenError:
         return None
 
+@_once_per_process
 def ensure_users_table():
     """users 테이블이 없으면 생성하고, password 필드가 없으면 추가"""
     db = get_db()
@@ -1470,6 +1496,7 @@ def ensure_users_table():
     except Exception as e:
         db.rollback()
         print(f"Error creating users table: {e}")
+        return False  # 실패는 기억하지 않는다 — 다음 요청이 다시 해 본다
     finally:
         db.close()
 
@@ -1736,6 +1763,7 @@ def native_login_exchange():
 # iOS 의 Apple 로그인 창에서 받은 identity token 을 이 주소로 보낸다. 검증은
 # `apple_signin.py`.
 
+@_once_per_process
 def ensure_apple_tokens_table():
     """Apple 로그인 사용자의 refresh token 보관 표 — 탈퇴할 때 Apple 에 취소를 요청하려고 둔다."""
     db = get_db()
@@ -3197,6 +3225,7 @@ def reset_password():
 # 사용자 재료 및 레시피 관리
 # =====================
 
+@_once_per_process
 def ensure_user_data_tables():
     """사용자 재료 및 레시피 테이블 생성"""
     db = get_db()
@@ -3392,6 +3421,7 @@ def ensure_user_data_tables():
     except Exception as e:
         db.rollback()
         print(f"Error creating user data tables: {e}")
+        return False  # 실패는 기억하지 않는다 — 다음 요청이 다시 해 본다
     finally:
         db.close()
 
@@ -3410,6 +3440,7 @@ def ensure_user_data_tables():
 # 화면에서 "OO님이 즐겨찾기함" 배지로 보여주는 건 범위 밖으로 남겨둔다.
 # =====================
 
+@_once_per_process
 def ensure_households_table():
     """households 테이블 생성 + users.household_id 컬럼 추가"""
     db = get_db()
@@ -3639,6 +3670,7 @@ def ensure_households_table():
     except Exception as e:
         db.rollback()
         print(f"Error creating households table: {e}")
+        return False  # 실패는 기억하지 않는다 — 다음 요청이 다시 해 본다
     finally:
         db.close()
 
@@ -6681,6 +6713,7 @@ def chat_with_recipes():
     return handle_chat(get_db, filter_search=search_via_filter_route)
 
 
+@_once_per_process
 def ensure_ingredient_miss_table():
     """사진에서 읽혔지만 재료 사전에 없던 이름을 모아 두는 표."""
     db = get_db()
@@ -7575,6 +7608,7 @@ def get_usage():
 # 쿠팡 링크 클릭 측정
 # =====================
 
+@_once_per_process
 def ensure_coupang_click_table():
     """쿠팡 클릭 로그 테이블 생성 (없을 때만)"""
     db = get_db()
@@ -7639,6 +7673,7 @@ def track_coupang_click():
         return jsonify({'ok': True}), 200
 
 
+@_once_per_process
 def ensure_push_subscriptions_table():
     """웹 푸시 구독 테이블 생성 (없을 때만).
 
@@ -7741,6 +7776,7 @@ def push_unsubscribe():
     return jsonify({'ok': True})
 
 
+@_once_per_process
 def ensure_push_device_tokens_table():
     """네이티브 앱(안드로이드/iOS) 푸시 토큰 테이블 생성 (없을 때만).
 

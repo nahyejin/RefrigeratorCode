@@ -1,11 +1,11 @@
 import * as React from 'react';
 import { fetchCsvOnce } from '../utils/csvOnce';
+import { mergeFridgeEdits } from '../utils/fridgeMerge';
 import { track } from '../utils/track';
 import SectionIcon from '../components/ui/SectionIcon';
 import GroupTitle from '../components/ui/GroupTitle';
 import LoadingIndicator from '../components/LoadingIndicator';
 import BottomNavBar from '../components/BottomNavBar';
-import TagPill from '../components/TagPill';
 import IngredientDetailModal from '../components/IngredientDetailModal';
 import SortDropdown, { SortType } from '../components/SortDropdown';
 import saveIcon from '../assets/saveicon.png';
@@ -77,6 +77,8 @@ const BoxStat: React.FC<{ count: number; expiring: number }> = ({ count, expirin
 );
 
 const STORAGE_KEY = 'myfridge_ingredients';
+/** 기기에 있는 목록이 어느 계정의 서버 목록과 맞춰 둔 것인지. 로그아웃·계정 전환 때 `AuthContext` 가 지운다. */
+const SYNCED_USER_KEY = 'myfridge_synced_user';
 
 // 가이드 단계 정의 (기본 - 비회원용)
 const baseGuideSteps = [
@@ -337,102 +339,42 @@ const RemoveAllButton: React.FC<{ box: StorageBox; onClick: () => void }> = ({ b
   />
 );
 
+/**
+ * 재료 한 칸 — 그림 + 이름 + (있을 때만) 남은 날(2026-12-30 「가독성이 안 좋다」).
+ * 전에는 테두리 있는 알약이 이름 길이대로 이어져 눈이 지그재그로 움직였다. 두 줄 맞춘 격자로 바꿔 위에서 아래로 훑게 하고,
+ * 테두리를 걷어 그림과 이름만 남겼다. 누르면 설정, 오른쪽 × 는 바로 삭제(이 화면의 핵심이라 그대로 둔다).
+ */
 const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemove, onSettingsClick, isFirstInFridge = false }) => {
   const dday = getDdayLabel(item);
-
+  // 짐작한 기한은 급해도 빨강 대신 주황 — 확정된 사실처럼 읽히지 않게.
+  const ddayColor = !dday?.urgent ? 'var(--ink-500)' : dday.estimated && !dday.stale ? '#9A5B00' : '#C4342B';
   return (
-    <div
-      data-pill=""
-      style={{ display: 'inline-flex', alignItems: 'center', marginRight: 8, marginBottom: 4 }}
-      /* 가이드("이 재료 배지를 누르면...")는 **배지 전체**를 감싸야 한다.
-         예전엔 이 속성이 안쪽 이름 <span> 에 붙어 있어서, 노란 테두리가 글자
-         "감자" 에만 걸리고 D-표기와 X 는 밖에 남아 무엇을 가리키는지 알 수 없었다. */
-      {...(isFirstInFridge ? { 'data-guide-target': 'settings-icon' } : {})}
-    >
-      {/* 예전에는 pill 안에 동작이 3개였다 —
-          이름 탭(토스트로 날짜 보여주기) / 시계 버튼(설정 팝업) / X(삭제).
-          토스트는 "보여주기만" 하고 고칠 수는 없어 설정 팝업의 열화판이었고,
-          시계 버튼은 pill 과 떨어져 있어 무엇인지 알기 어려웠다.
-          → pill 을 누르면 바로 설정 팝업이 열리도록 합치고 시계 버튼을 없앴다. */}
-      <TagPill
-        // 높이 30 → 26: 냉장고요리 재료 배지(`pillStyle`)와 같은 높이로(2026-10-10 요청). 흰 바탕은 칸의 옅은 색 위에서 또렷하게.
-        style={{ fontSize: 13, cursor: 'pointer', marginRight: 0, marginBottom: 0, height: 28, padding: '0 9px 0 4px', background: '#FFFFFF', border: '1px solid var(--line-200)' }}
+    <div data-pill="" style={{ display: 'flex', alignItems: 'center', minWidth: 0 }} {...(isFirstInFridge ? { 'data-guide-target': 'settings-icon' } : {})}>
+      <button
+        type="button"
+        onClick={() => onSettingsClick(item)}
+        style={{ flex: 1, minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, padding: 0, border: 0, background: 'none', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer' }}
       >
-        <span style={{ flexShrink: 0, marginRight: 6, cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); onSettingsClick(item); }}>
-          <IngredientArt name={item.name} category={category} size={20} fill={0.86} />
+        <IngredientArt name={item.name} category={category} size={32} fill={0.76} />
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 14, fontWeight: 600, lineHeight: 1.25, color: 'var(--ink-900)', overflowWrap: 'anywhere' }}>{item.name}</span>
+          {dday && <span style={{ display: 'block', marginTop: 1, fontSize: 11.5, fontWeight: dday.urgent ? 700 : 500, lineHeight: 1.3, color: ddayColor }}>{dday.text}</span>}
         </span>
-        <span
-          className="truncate max-w-[100px]"
-          style={{ cursor: 'pointer', userSelect: 'none', flex: 1 }}
-          onClick={(e) => {
-            const target = e.target as HTMLElement;
-            if (!target.closest('span[title="삭제"]')) {
-              e.stopPropagation();
-              onSettingsClick(item);
-            }
-          }}
-        >
-          {item.name}
-        </span>
-
-        {/* 날짜를 설정한 재료에만 D-표기를 붙인다.
-            실측상 유통기한을 넣는 비율이 매우 낮아, 없는 재료에까지 자리표시를 두면
-            거의 모든 pill 에 붙어 시계 아이콘과 같은 문제가 반복된다. */}
-        {dday && (
-          <span
-            style={{
-              marginLeft: 6,
-              padding: '0 6px',
-              height: 18,
-              display: 'inline-flex',
-              alignItems: 'center',
-              borderRadius: 9999,
-              fontSize: 11,
-              fontWeight: 700,
-              flexShrink: 0,
-              // 짐작한 기한까지 빨갛게 칠하면 확정된 사실처럼 읽히므로,
-              // 추정값은 급해도 붉은색 대신 옅은 주황으로 한 단계 낮춘다.
-              // 14일 넘게 지난 것(stale)은 "그냥 지난" 것과 같은 빨강이면
-              // 안 눈에 띈다는 지적(2026-09-16) — 더 진한 빨강으로 한 단계 더.
-              background: dday.stale ? '#E8483A' : dday.urgent ? (dday.estimated ? '#FFF3E0' : '#FFE7E4') : 'var(--surface-sub)',
-              color: dday.stale ? '#FFFFFF' : dday.urgent ? (dday.estimated ? '#9A5B00' : '#C4342B') : 'var(--ink-500)',
-            }}
-          >
-            {dday.text}
-          </span>
-        )}
-
-        <span
-          style={{
-            fontSize: 16,
-            fontWeight: 300,
-            cursor: 'pointer',
-            lineHeight: 1,
-            padding: 0,
-            marginLeft: 6,
-            display: 'inline-block',
-            width: '16px',
-            height: '16px',
-            textAlign: 'center',
-            flexShrink: 0,
-          }}
-          onClick={e => {
-            e.stopPropagation();
-            e.preventDefault();
-            onRemove(item.id);
-          }}
-          onMouseDown={e => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          title="삭제"
-        >
-          x
-        </span>
-      </TagPill>
+      </button>
+      <button
+        type="button"
+        aria-label={`${item.name} 삭제`}
+        onClick={() => onRemove(item.id)}
+        style={{ flex: 'none', width: 28, height: 44, padding: 0, border: 0, background: 'none', color: 'var(--ink-300)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <svg width={12} height={12} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden><path d="M2 2l8 8M10 2l-8 8" /></svg>
+      </button>
     </div>
   );
 };
+
+/** 폰에서는 두 줄, 넓은 화면에서는 네 줄까지. */
+const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(116px, 23%), 1fr))', columnGap: 10 };
 
 /**
  * 보관함 한 칸 — **무채색 옅은 면**(2026-10-10). 처음엔 칸마다 하늘·민트·크림을 깔았는데 파랑·초록·노랑이
@@ -456,7 +398,7 @@ const sectionStyle = (kind: StorageBox): React.CSSProperties => ({
 interface ScrollablePillSectionProps {
   watchKey: number;
   children: React.ReactNode;
-  /** 접었을 때 높이(px). 기본 140 */
+  /** 접었을 때 높이(px). 기본 210 */
   collapsedMax?: number;
   /** 위쪽 「모두 펼치기 / 모두 접기」 — n 이 바뀔 때마다 open 으로 맞춘다(그 뒤 칸마다 따로 눌러도 된다) */
   expandSignal?: { open: boolean; n: number };
@@ -474,7 +416,8 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
    */
   // 묶기를 켜도 접힌 높이는 같은 140(2026-10-17 사용자: "기존 기본 높이로"). 한때 묶으면 320 으로
   // 늘렸다가, measure 가 처음 값만 기억하는 바람에 묶기를 끄면 `전체 보기` 가 사라지는 버그가 났다.
-  const COLLAPSED_MAX = collapsedMax ?? 140;
+  // 2026-12-30 한 줄이 28 → 44 로 커져서 접힌 높이도 210(묶음 제목 둘 + 재료 서너 줄).
+  const COLLAPSED_MAX = collapsedMax ?? 210;
   const innerRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState(false);
   const [overflowing, setOverflowing] = React.useState(false);
@@ -694,6 +637,11 @@ const MyFridge: React.FC = () => {
   const dbLoadAttempted = React.useRef(false); // DB 로드 시도 여부
   const dbLoadFailed = React.useRef(false); // DB 로드 실패 여부
   const dataLoadedRef = React.useRef(false); // 데이터 로드 완료 여부
+  /** 지금 화면의 목록 — 서버 답이 온 순간의 값을 비동기 코드에서 읽으려고 둔다. */
+  const boxesRef = React.useRef({ frozen: frozen ?? [], fridge: fridge ?? [], room: room ?? [] });
+  boxesRef.current = { frozen: frozen ?? [], fridge: fridge ?? [], room: room ?? [] };
+  /** 기기 목록을 먼저 보여 주고 서버 답을 기다리는 중인지. 그동안 `refreshOnResume` 이 끼어들어 방금 한 변경을 덮지 않게 한다. */
+  const firstSyncRef = React.useRef(false);
 
   // DB에서 재료 로드 (토큰 대기 포함)
   const loadIngredientsFromDB = async (maxWaitForToken = 5000) => {
@@ -1120,6 +1068,7 @@ const MyFridge: React.FC = () => {
       if (document.visibilityState !== 'visible') return;
       // 서버 목록을 아직 못 받아 온 상태면(위 serverWriteBlockedRef) 이 기기의 변경은 서버에 못 간 것이다 —
       // 서버 값이 기준이므로 그대로 받아 온다.
+      if (firstSyncRef.current) return;
       const blocked = serverWriteBlockedRef.current;
       if (!blocked && (loading || isSaving || hasChanges)) return;
       // 이 기기에서 방금 건드린 게 아직 저장 전이면 DB 값으로 덮지 않는다.
@@ -1194,6 +1143,24 @@ const MyFridge: React.FC = () => {
         // 로그인한 사용자는 DB를 우선적으로 사용
         if (isLoggedIn && user?.id) {
           dbLoadAttempted.current = true; // DB 로드 시도 표시
+          // **기기에 있는 목록부터 바로 보여 준다**(2026-12-30). 예전엔 서버 답이 올 때까지 빈 로딩 화면이라, 탭을 옮겨 올 때마다 기다렸다.
+          // 이 계정과 맞춰 둔 목록일 때만 쓰고, 서버 답이 오기 전에는 서버에 저장하지 않는다(serverWriteBlockedRef 설명).
+          let shown: { frozen: Ingredient[]; fridge: Ingredient[]; room: Ingredient[] } | null = null;
+          try {
+            const local = loadIngredients();
+            if (localStorage.getItem(SYNCED_USER_KEY) === String(user.id)
+              && local.frozen.length + local.fridge.length + local.room.length > 0) shown = local;
+          } catch { /* 못 읽으면 예전처럼 서버를 기다린다 */ }
+          if (shown) {
+            firstSyncRef.current = true;
+            serverWriteBlockedRef.current = true;
+            lastSavedDataRef.current = { frozen: [...shown.frozen], fridge: [...shown.fridge], room: [...shown.room] };
+            setFrozen(shown.frozen);
+            setFridge(shown.fridge);
+            setRoom(shown.room);
+            isInitialLoad.current = false;
+            setLoading(false);
+          }
           // DB 로드를 최대 3번 재시도
           let dbData = null;
           let retryCount = 0;
@@ -1217,8 +1184,18 @@ const MyFridge: React.FC = () => {
             }
             retryCount++;
           }
+          firstSyncRef.current = false;
+          // 기다리는 사이 사용자가 바꾼 것은 서버 목록 위에 다시 얹는다.
+          const merged = shown && dbData ? mergeFridgeEdits<Ingredient>(dbData, shown, boxesRef.current) : null;
+          if (!isMounted && merged?.edited && dbData) {
+            // 답이 오기 전에 다른 화면으로 갔다 — 그 변경이 사라지지 않게 여기서 저장한다.
+            await saveIngredientsToDB(merged.boxes.frozen, merged.boxes.fridge, merged.boxes.room, 0, false, 'manual', dbData);
+          }
           
           if (isMounted) {
+            if (dbData !== null) {
+              try { localStorage.setItem(SYNCED_USER_KEY, String(user.id)); } catch { /* 못 남기면 다음에도 서버를 기다릴 뿐이다 */ }
+            }
             // 비회원 때 담아 둔 냉장고를 계정으로 옮긴다(2026-10-17) — **여기 한 곳에서** 정한다.
             //
             // 예전엔 따로 도는 effect 가 "DB 가 비었으면 기기 냉장고를 올린다" 를 했는데, 같은 순간 이 로드가
@@ -1229,7 +1206,8 @@ const MyFridge: React.FC = () => {
               const dbEmpty = dbData.frozen.length === 0 && dbData.fridge.length === 0 && dbData.room.length === 0;
               const guest = loadIngredients();
               const guestHas = guest.frozen.length > 0 || guest.fridge.length > 0 || guest.room.length > 0;
-              if (dbEmpty && guestHas) {
+              // `shown` 이면 기기 목록은 비회원 것이 아니라 이 계정 것이다 — 다른 기기에서 비운 냉장고를 되살리지 않는다.
+              if (dbEmpty && guestHas && !shown) {
                 dataLoadedRef.current = true;
                 seedDecidedRef.current = true; // 기본 재료를 다시 넣지 않는다
                 try { localStorage.setItem(`myfridge_seeded_${user.id}`, '1'); } catch { /* 표시 못 남겨도 진행 */ }
@@ -1257,11 +1235,12 @@ const MyFridge: React.FC = () => {
               });
               dataLoadedRef.current = true; // 데이터 로드 완료 표시
               serverWriteBlockedRef.current = false;
-              setFrozen(dbData.frozen);
-              setFridge(dbData.fridge);
-              setRoom(dbData.room);
+              const next = merged ? merged.boxes : dbData;
+              setFrozen(next.frozen);
+              setFridge(next.fridge);
+              setRoom(next.room);
               // DB 데이터를 localStorage에도 동기화 (백업용)
-              saveIngredients(dbData.frozen, dbData.fridge, dbData.room);
+              saveIngredients(next.frozen, next.fridge, next.room);
               // 마지막 저장된 데이터로 설정 (변경사항 없음)
               lastSavedDataRef.current = {
                 frozen: [...dbData.frozen],
@@ -1471,6 +1450,8 @@ const MyFridge: React.FC = () => {
         };
         
         const ingredients = {};
+        /** 공백 뗀 이름 → 담아 둔 이름. 예전엔 이름마다 담은 것 전부를 훑어(5천 개 × 5천 개) PC 에서도 1.3초 화면이 멈췄다(2026-12-30). */
+        const seen = new Map<string, string>();
 
         /**
          * **띄어쓰기만 다른 이름은 한 번만 담는다.**
@@ -1488,15 +1469,17 @@ const MyFridge: React.FC = () => {
         const put = (name, canonical) => {
           const key = nospace(name);
           if (!key) return;
-          const prev = Object.keys(ingredients).find(k => nospace(k) === key);
+          const prev = seen.get(key);
           if (prev === undefined) {
             ingredients[name] = canonical;
+            seen.set(key, name);
             return;
           }
           // 이미 있으면 공백 없는 표기를 남긴다.
           if (prev.includes(' ') && !name.includes(' ')) {
             delete ingredients[prev];
             ingredients[name] = canonical;
+            seen.set(key, name);
           }
         };
 
@@ -2318,7 +2301,8 @@ const MyFridge: React.FC = () => {
         isFirstInFridge={box === 'fridge' && first}
       />
     );
-    if (!groupByKind || sorted.length === 0) return sorted.map((item, i) => pill(item, i === 0));
+    if (sorted.length === 0) return null;
+    if (!groupByKind) return <div style={PILL_GRID}>{sorted.map((item, i) => pill(item, i === 0))}</div>;
     let shown = 0;
     // 제목은 **자기 한 줄**, 칩은 그 아래. 제목 바로 옆에 짧고 옅은 선 하나(2026-10-17 사용자 지정).
     // 예전엔 제목 줄 위에 구분선이 따로 있어 묶음마다 두 줄을 먹었다 — 그게 "한눈에 안 보인다" 의
@@ -2328,7 +2312,7 @@ const MyFridge: React.FC = () => {
       return (
         <div key={g.group}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 18,
-                        margin: first ? '0 0 4px' : '4px 0 4px' }}>
+                        margin: first ? '2px 0 2px' : '10px 0 2px' }}>
             <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-500)', whiteSpace: 'nowrap',
                            letterSpacing: '-0.01em' }}>
               {g.group}
@@ -2338,7 +2322,7 @@ const MyFridge: React.FC = () => {
             </span>
             <span aria-hidden style={{ width: 28, height: 1, background: 'var(--line-200)', marginLeft: 2 }} />
           </div>
-          {g.items.map(item => pill(item, shown++ === 0))}
+          <div style={PILL_GRID}>{g.items.map(item => pill(item, shown++ === 0))}</div>
         </div>
       );
     });

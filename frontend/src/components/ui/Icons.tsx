@@ -130,6 +130,14 @@ export const PlusIcon: React.FC<IconProps> = (p) => (
 );
 
 /** 휴지통(trash-2) — 대화 지우기 */
+export const PinIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M12 17v5" />
+    <path d="M9 10.8V4h6v6.8a2 2 0 0 0 .6 1.4L18 14.6V17H6v-2.4l2.4-2.4a2 2 0 0 0 .6-1.4Z" />
+    <path d="M7.5 4h9" />
+  </Svg>
+);
+
 export const TrashIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
     <path d="M10 11v6" />

@@ -266,6 +266,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
 
       localStorage.removeItem('myfridge_ingredients');
+      localStorage.removeItem('myfridge_synced_user'); // 이 목록이 어느 계정 것인지 표시(`MyFridge`)
+      localStorage.removeItem('cookmatch_calendar_cache');
       localStorage.removeItem('my_recorded_recipes');
       localStorage.removeItem('my_completed_recipes');
       localStorage.removeItem('my_favorite_recipes');
@@ -342,6 +344,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     // 사용자 데이터 초기화 (비회원 상태로 복원)
     // 내냉장고 재료 초기화 (초기 재료가 자동으로 추가됨)
     localStorage.removeItem('myfridge_ingredients');
+    localStorage.removeItem('myfridge_synced_user'); // 이 목록이 어느 계정 것인지 표시(`MyFridge`)
+    localStorage.removeItem('cookmatch_calendar_cache');
     
     // 마이페이지 레시피 초기화
     localStorage.removeItem('my_recorded_recipes');

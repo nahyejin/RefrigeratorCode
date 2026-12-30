@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { track } from '../utils/track';
 import { useKeyboardOpen } from '../utils/keyboardOpen';
 import { openLoginGate } from '../utils/loginGate';
@@ -6,7 +6,9 @@ import { applyUsage, refreshUsage, spendOptimistically, usageHeaders } from '../
 import { UsageLine, useIsAdmin, useUsage } from './UsageMeter';
 import VoiceInputButton from './ui/VoiceInputButton';
 import ChatText from './ui/ChatText';
-import { MenuIcon, PlusIcon, TrashIcon, ArrowUpIcon } from './ui/Icons';
+import { MenuIcon, PlusIcon, ArrowUpIcon } from './ui/Icons';
+import BrandMark from './brand/BrandMark';
+import { keepThreads, moveThread, togglePin } from '../utils/chatThreads';
 import { useLocation, useNavigate } from 'react-router-dom';
 import StepLoading from './StepLoading';
 import ChatRecipeList from './ChatRecipeList';
@@ -23,6 +25,8 @@ import { proposeFridgeChanges } from '../utils/fridgeTool';
 const API_BASE_URL =
   (import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
   'https://refrigeratorcode-production.up.railway.app';
+
+const ChatThreadList = lazy(() => import('./ChatThreadList'));
 
 const STORAGE_FRIDGE = 'myfridge_ingredients';
 const STORAGE_THREADS = 'cookmatch_chat_threads';
@@ -128,21 +132,6 @@ const iconButtonStyle: React.CSSProperties = {
   color: 'var(--ink-900)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
 };
 
-/** 대화 목록을 날짜로 묶는다(오늘 / 어제 / 지난 7일 / 이전). 이미 최신순으로 정렬돼 있다. */
-function groupThreads(list: ChatThread[]): { label: string; items: ChatThread[] }[] {
-  const day = (ts: number) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  const today = day(Date.now());
-  const out: { label: string; items: ChatThread[] }[] = [];
-  for (const t of list) {
-    const diff = Math.round((today - day(t.updatedAt)) / 86400000);
-    const label = diff <= 0 ? '오늘' : diff === 1 ? '어제' : diff <= 7 ? '지난 7일' : '이전';
-    const last = out[out.length - 1];
-    if (last && last.label === label) last.items.push(t);
-    else out.push({ label, items: [t] });
-  }
-  return out;
-}
-
 type ChatRecipe = {
   id: number;
   title: string;
@@ -220,6 +209,10 @@ type ChatThread = {
   createdAt: number;
   updatedAt: number;
   messages: ChatMessage[];
+  /** 사용자가 바꾼 이름. 없으면 서버 요약 제목 → 첫 질문. */
+  title?: string;
+  /** 상단 고정. 고정한 대화는 30일이 지나도 지우지 않는다. */
+  pinned?: boolean;
 };
 
 type FridgeRawItem = { name?: string; expiry?: string; estimatedExpiry?: string };
@@ -311,8 +304,7 @@ function loadThreads(): ChatThread[] {
     if (!Array.isArray(parsed)) return [];
     const cutoff = Date.now() - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
     return parsed
-      .filter((t: ChatThread) => t && typeof t.updatedAt === 'number' && t.updatedAt >= cutoff)
-      .sort((a: ChatThread, b: ChatThread) => b.updatedAt - a.updatedAt);
+      .filter((t: ChatThread) => t && typeof t.updatedAt === 'number' && (t.pinned || t.updatedAt >= cutoff)); // 배열 순서 = 화면 순서(`utils/chatThreads.ts`)
   } catch {
     return [];
   }
@@ -320,7 +312,7 @@ function loadThreads(): ChatThread[] {
 
 function persistThreads(threads: ChatThread[]) {
   try {
-    localStorage.setItem(STORAGE_THREADS, JSON.stringify(threads.slice(0, MAX_STORED_THREADS)));
+    localStorage.setItem(STORAGE_THREADS, JSON.stringify(keepThreads(threads, MAX_STORED_THREADS)));
   } catch {
     // localStorage 사용 불가(사생활 보호 모드 등) 시 조용히 무시
   }
@@ -336,7 +328,7 @@ function titleOfMessages(messages: ChatMessage[], max = 26): string {
 }
 
 function threadTitle(thread: ChatThread): string {
-  return titleOfMessages(thread.messages);
+  return thread.title || titleOfMessages(thread.messages);
 }
 
 const RecipeChatWidget: React.FC = () => {
@@ -356,7 +348,6 @@ const RecipeChatWidget: React.FC = () => {
   const planCost = (usageNow?.credits as any)?.plan ?? 3;
   // 지난 대화 목록은 왼쪽에서 나오는 서랍이다(2026-12-18). 별도 화면이 아니라 대화 위에 겹쳐 열고 닫는다.
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string>(createThreadId);
   const threadIdRef = useRef(threadId);
   threadIdRef.current = threadId;
@@ -418,12 +409,17 @@ const RecipeChatWidget: React.FC = () => {
       const idx = prev.findIndex((t) => t.id === threadId);
       let next: ChatThread[];
       if (idx >= 0) {
-        next = [...prev];
-        next[idx] = { ...next[idx], messages, updatedAt: now };
+        // 새 말이 오갔을 때만 맨 위로 올린다. 예전엔 지난 대화를 열어 보기만 해도 「오늘」 맨 위로 가서, 옮겨 둔 순서가 흐트러졌다.
+        const cur = prev[idx];
+        if (messages.length > cur.messages.length) {
+          const moved = { ...cur, messages, updatedAt: now };
+          next = cur.pinned ? prev.map((t) => (t.id === threadId ? moved : t)) : [moved, ...prev.filter((t) => t.id !== threadId)];
+        } else {
+          next = prev.map((t) => (t.id === threadId ? { ...t, messages } : t));
+        }
       } else {
         next = [{ id: threadId, createdAt: now, updatedAt: now, messages }, ...prev];
       }
-      next.sort((a, b) => b.updatedAt - a.updatedAt);
       persistThreads(next);
       return next;
     });
@@ -516,7 +512,6 @@ const RecipeChatWidget: React.FC = () => {
     setMessages([]);
     setError('');
     setDrawerOpen(false);
-    setConfirmDeleteId(null);
   };
 
   const openThread = (thread: ChatThread) => {
@@ -538,16 +533,16 @@ const RecipeChatWidget: React.FC = () => {
     }));
     setError('');
     setDrawerOpen(false);
-    setConfirmDeleteId(null);
   };
 
+  const changeThreads = (change: (list: ChatThread[]) => ChatThread[]) => setThreads((prev) => {
+    const next = change(prev);
+    persistThreads(next);
+    return next;
+  });
+
   const deleteThread = (id: string) => {
-    setConfirmDeleteId(null);
-    setThreads((prev) => {
-      const next = prev.filter((t) => t.id !== id);
-      persistThreads(next);
-      return next;
-    });
+    changeThreads((prev) => prev.filter((t) => t.id !== id));
     if (id === threadId) {
       startNewThread();
     }
@@ -716,7 +711,7 @@ const RecipeChatWidget: React.FC = () => {
   const hasSummary = messages.some((m) => m.threadTitle);
   const currentTitle = messages.length === 0 || (loading && !hasSummary && messages.length <= 1)
     ? '쿡 AI'
-    : titleOfMessages(messages, 20);
+    : threads.find((t) => t.id === threadId)?.title || titleOfMessages(messages, 20);
   // 입력창 위 추천 질문: 처음엔 시작 질문, 이어갈 땐 방금 답에 맞춘 다음 질문(서버가 못 줬으면 기본 칩).
   const lastMsg = messages[messages.length - 1];
   const suggestions: string[] = !lastMsg || lastMsg.role !== 'assistant' || lastMsg.failed || lastMsg.offTopic
@@ -776,8 +771,9 @@ const RecipeChatWidget: React.FC = () => {
           {(
             <div ref={listRef} className="ai-chat-scroll flex-1 overflow-y-auto px-4 py-3 space-y-5" style={{ minHeight: 0 }}>
               {messages.length === 0 && (
-                // 요즘 AI 앱 문법대로 인사말은 가운데. 노란 마크는 시선을 뺏어서 뺐다 — 쿡매치라는 건 머리줄이 이미 말한다(2026-12-30).
+                // 요즘 AI 앱 문법대로 인사말은 가운데. 마크는 작게, 색 없이 — 노란 48px 는 시선을 뺏었다(2026-12-30).
                 <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '8px 0 12px', textAlign: 'center' }}>
+                  <BrandMark size={32} tone="mono" style={{ color: 'var(--ink-300)', marginBottom: 14 }} />
                   <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.3, color: 'var(--ink-900)', margin: 0, letterSpacing: '-0.6px', wordBreak: 'keep-all' }}>오늘 뭐 해 먹을까요?</h1>
                   <p style={{ fontSize: 15, color: 'var(--ink-500)', margin: '8px 0 28px', wordBreak: 'keep-all' }}>
                     {fridgeCount > 0 ? `냉장고 재료 ${fridgeCount}개로 찾아 드릴게요` : '요리도, 식단도 말로 시켜 보세요'}
@@ -1054,43 +1050,20 @@ const RecipeChatWidget: React.FC = () => {
                   {threads.length === 0 && (
                     <p style={{ fontSize: 14, color: 'var(--ink-400)', textAlign: 'center', padding: '40px 0' }}>아직 나눈 대화가 없어요</p>
                   )}
-                  {groupThreads(threads).map((g) => (
-                    <div key={g.label}>
-                      <p style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-400)', margin: '14px 8px 4px' }}>{g.label}</p>
-                      {g.items.map((th) => (
-                        <div
-                          key={th.id}
-                          style={{ display: 'flex', alignItems: 'center', borderRadius: 12, background: th.id === threadId ? '#F2F3F6' : 'transparent' }}
-                        >
-                          {confirmDeleteId === th.id ? (
-                            <>
-                              <span style={{ flex: 1, minWidth: 0, padding: '0 8px 0 12px', fontSize: 14, color: 'var(--ink-700)' }}>이 대화를 지울까요?</span>
-                              <button type="button" onClick={() => deleteThread(th.id)} style={{ height: 36, padding: '0 10px', border: 'none', background: 'transparent', color: '#D93025', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>지우기</button>
-                              <button type="button" onClick={() => setConfirmDeleteId(null)} style={{ height: 36, padding: '0 10px', border: 'none', background: 'transparent', color: 'var(--ink-500)', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>취소</button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openThread(th)}
-                                style={{ flex: 1, minWidth: 0, textAlign: 'left', padding: '12px 4px 12px 12px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 15, fontWeight: th.id === threadId ? 700 : 500, color: 'var(--ink-900)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                              >
-                                {threadTitle(th)}
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="대화 지우기"
-                                onClick={() => setConfirmDeleteId(th.id)}
-                                style={{ width: 40, height: 40, border: 'none', background: 'transparent', color: 'var(--ink-400)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-                              >
-                                <TrashIcon size={17} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ))}
+                  {threads.length > 0 && (
+                    <Suspense fallback={null}>
+                      <ChatThreadList
+                        threads={threads}
+                        currentId={threadId}
+                        titleOf={(id) => { const t = threads.find((x) => x.id === id); return t ? threadTitle(t) : ''; }}
+                        onOpen={(id) => { const t = threads.find((x) => x.id === id); if (t) openThread(t); }}
+                        onPin={(id) => changeThreads((prev) => togglePin(prev, id))}
+                        onRename={(id, title) => changeThreads((prev) => prev.map((t) => (t.id === id ? { ...t, title } : t)))}
+                        onMove={(id, overId) => changeThreads((prev) => moveThread(prev, id, overId))}
+                        onDelete={deleteThread}
+                      />
+                    </Suspense>
+                  )}
                   {threads.length > 0 && (
                     <p style={{ fontSize: 12, color: 'var(--ink-400)', textAlign: 'center', margin: '18px 0 0' }}>최근 {MAX_STORED_THREADS}개까지 보관돼요</p>
                   )}
