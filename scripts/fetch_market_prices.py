@@ -42,8 +42,8 @@ from db_env import connect, _load_env  # noqa: E402
 from market_prices import ensure_table, parse_kamis_rows, summarize_cheap  # noqa: E402
 
 API = 'http://www.kamis.or.kr/service/price/xml.do'
-# 100 식량작물 · 200 채소류 · 400 과일류 · 500 축산물 · 600 수산물
-CATEGORIES = ['100', '200', '400', '500', '600']
+# 100 식량작물 · 200 채소류 · 300 특용작물(버섯·견과) · 400 과일류 · 500 축산물 · 600 수산물
+CATEGORIES = ['100', '200', '300', '400', '500', '600']
 LOOKBACK_DAYS = 5
 # 아침에는 '당일' 칸이 축산물만 차고 채소·과일·수산은 '-' 로 온다. 이보다 적게 맞으면 아직 덜 나온 날로 본다.
 MIN_ROWS = 15

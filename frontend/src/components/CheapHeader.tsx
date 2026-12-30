@@ -8,7 +8,7 @@ import { trackCoupangClick } from '../utils/trackCoupangClick';
 import { track } from '../utils/track';
 
 /**
- * 「제철 장보기」(옛 이름 「싸게 해 먹기」) 머리 — 내 냉장고의 「제철 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
+ * 「제철 요리」(옛 이름 「싸게 해 먹기」·「제철 장보기」 — 장을 보는 게 아니라 해 먹는 게 목적이라 2026-12-30 변경) 머리 — 내 냉장고의 「제철 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
  *
  * 한 화면이 하는 말은 하나다: **"지금 제철인데 ○○가 싸요. 바로 사서 이런 걸 해 먹어요."**
  *
@@ -238,7 +238,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     )}
                   </span>
                 </button>
-                {/* 있는 재료는 사라고 하지 않는다. 버튼은 옅은 노랑 — 줄마다 진한 노랑이면 버튼만 보인다. */}
+                {/* 있는 재료는 사라고 하지 않는다. 이 화면의 주인공은 요리라 버튼은 색 면 없이 얇은 테두리로 조용하게. */}
                 {owns(f) ? (
                   <span style={{ flex: 'none', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)' }}>냉장고에 있음</span>
                 ) : url && (
@@ -249,9 +249,14 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                     style={{ flex: 'none', padding: '5px 0', textDecoration: 'none' }}
                   >
                     <span style={{
-                      display: 'block', height: 36, lineHeight: '36px', padding: '0 16px', borderRadius: 10,
-                      background: 'var(--brand-soft)', color: 'var(--brand-on-soft)', fontSize: 14, fontWeight: 700,
-                    }}>사기</span>
+                      display: 'inline-flex', alignItems: 'center', gap: 5, height: 34, padding: '0 13px 0 11px', borderRadius: 17,
+                      border: '1px solid var(--line-200)', background: 'var(--surface)', color: 'var(--ink-700)', fontSize: 13, fontWeight: 600,
+                    }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2.5 4h2.6l2.5 11.2h10.6L20.5 7.5H6" /><circle cx="9" cy="19.5" r="1.3" /><circle cx="17" cy="19.5" r="1.3" />
+                      </svg>
+                      사기
+                    </span>
                   </a>
                 )}
               </li>
@@ -354,7 +359,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
 
       {count > 0 && (
         <div style={{ margin: '28px 0 0', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>
-          {picked ? `${picked.name} 요리` : seasonal.length > 0 ? '제철 요리' : '싼 재료 요리'}
+          {picked ? `${picked.name} 요리` : '이 재료로 만드는 요리'}
           <span style={{ marginLeft: 5, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
         </div>
       )}

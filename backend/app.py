@@ -457,7 +457,7 @@ _CHEAP_CACHE_TTL = 600
 
 @app.route('/api/recipes/cheap')
 def get_cheap_recipes():
-    """「제철 장보기」 — 제철이면서 싼 재료(`basis=normal`: 평년 대비)가 **주재료**인 레시피.
+    """「제철 요리」 — 제철이면서 싼 재료(`basis=normal`: 평년 대비)가 **주재료**인 레시피.
 
     `falling` 에는 제철이 아닌데 싼 재료도 뒤에 붙는다(`season: null`). 레시피는 제철 재료로만 고르고,
     제철 재료가 하나도 없는 날에만 나머지로 고른다.
