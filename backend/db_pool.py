@@ -12,7 +12,7 @@ import time
 import pymysql
 
 MAX_IDLE = 8          # 프로세스마다 보관하는 접속 수
-KEEP_WARM = 3         # 한가할 때도 이만큼은 살려 둔다
+KEEP_WARM = 8         # 한가할 때도 이만큼은 살려 둔다(프로세스의 스레드 수와 같게 — 몰려도 새로 맺지 않는다)
 CHECK_AFTER = 20      # 이만큼(초) 쉬었으면 쓰기 전에 살아 있는지 묻는다
 KEEPER_EVERY = 45     # 쉬는 접속을 확인하는 간격(초)
 MAX_AGE = 3600        # 한 접속을 쓰는 최대 시간(초)

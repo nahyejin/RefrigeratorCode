@@ -766,7 +766,7 @@ const Popular = () => {
   }, [cheapIngredient, cheapFalling]);
   // 쿡 픽(밖의 추천 챗봇)이 지금 보고 있는 구역을 읽도록 알린다(utils/pageContext, 2026-11-06).
   useEffect(() => {
-    const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? '제철 요리';
+    const label = VIEW_CHIPS.find(c => c.value === view)?.label ?? '제철 밥상';
     const lines = [`보고 있는 구역: ${label}`];
     if (view === 'rising') lines.push(`급상승 기준: ${risingTab === 'dish' ? '요리' : '테마'}`);
     if (view === 'cheap' && cheapFalling.length > 0) {
@@ -1692,7 +1692,7 @@ const Popular = () => {
         {view === 'cheap' ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, margin: '-4px 0 8px -10px' }}>
             <BackButton absolute={false} onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/my-fridge', { replace: true }))} />
-            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>제철 요리</h1>
+            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink-900)' }}>제철 밥상</h1>
           </div>
         ) : (
         <div style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>

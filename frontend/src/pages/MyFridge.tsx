@@ -3,7 +3,6 @@ import { fetchCsvOnce } from '../utils/csvOnce';
 import { mergeFridgeEdits } from '../utils/fridgeMerge';
 import { track } from '../utils/track';
 import SectionIcon from '../components/ui/SectionIcon';
-import GroupTitle from '../components/ui/GroupTitle';
 import LoadingIndicator from '../components/LoadingIndicator';
 import BottomNavBar from '../components/BottomNavBar';
 import IngredientDetailModal from '../components/IngredientDetailModal';
@@ -58,8 +57,8 @@ import {
  */
 const BoxStat: React.FC<{ count: number; expiring: number }> = ({ count, expiring }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, marginLeft: 5 }}>
-    <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-500)', whiteSpace: 'nowrap' }}>
-      재료수 {count}개
+    <span aria-label={`재료 ${count}개`} style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-400)', whiteSpace: 'nowrap' }}>
+      {count}
     </span>
     {expiring > 0 && (
       <span
@@ -340,41 +339,48 @@ const RemoveAllButton: React.FC<{ box: StorageBox; onClick: () => void }> = ({ b
 );
 
 /**
- * 재료 한 칸 — 그림 + 이름 + (있을 때만) 남은 날(2026-12-30 「가독성이 안 좋다」).
- * 전에는 테두리 있는 알약이 이름 길이대로 이어져 눈이 지그재그로 움직였다. 두 줄 맞춘 격자로 바꿔 위에서 아래로 훑게 하고,
- * 테두리를 걷어 그림과 이름만 남겼다. 누르면 설정, 오른쪽 × 는 바로 삭제(이 화면의 핵심이라 그대로 둔다).
+ * 재료 한 칸 — **큰 그림 + 아래 이름**(2026-12-30 「지금 보기가 너무 답답하다, 이미지를 우선으로」). 글자를 읽지 않고 그림으로 훑는다.
+ * 남은 날은 날짜가 있는 재료만 그림 왼쪽 아래에 얹는다. 그림을 누르면 설정, 오른쪽 위 × 는 바로 삭제(이 화면의 핵심이라 그대로 둔다).
  */
 const IngredientPill: React.FC<IngredientPillProps> = ({ item, category, onRemove, onSettingsClick, isFirstInFridge = false }) => {
   const dday = getDdayLabel(item);
   // 짐작한 기한은 급해도 빨강 대신 주황 — 확정된 사실처럼 읽히지 않게.
-  const ddayColor = !dday?.urgent ? 'var(--ink-500)' : dday.estimated && !dday.stale ? '#9A5B00' : '#C4342B';
+  const ddayStyle: React.CSSProperties = !dday?.urgent
+    ? { background: 'rgba(255,255,255,0.92)', color: 'var(--ink-700)' }
+    : dday.estimated && !dday.stale ? { background: '#9A5B00', color: '#FFFFFF' } : { background: '#D14343', color: '#FFFFFF' };
   return (
-    <div data-pill="" style={{ display: 'flex', alignItems: 'center', minWidth: 0 }} {...(isFirstInFridge ? { 'data-guide-target': 'settings-icon' } : {})}>
+    <div data-pill="" style={{ position: 'relative', minWidth: 0 }} {...(isFirstInFridge ? { 'data-guide-target': 'settings-icon' } : {})}>
       <button
         type="button"
         onClick={() => onSettingsClick(item)}
-        style={{ flex: 1, minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, padding: 0, border: 0, background: 'none', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer' }}
+        aria-label={`${item.name}${dday ? `, 유통기한 ${dday.text}` : ''} — 보관 칸·날짜 바꾸기`}
+        style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', fontFamily: 'inherit', cursor: 'pointer' }}
       >
-        <IngredientArt name={item.name} category={category} size={32} fill={0.76} />
-        <span style={{ minWidth: 0 }}>
-          <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 14, fontWeight: 600, lineHeight: 1.25, color: 'var(--ink-900)', overflowWrap: 'anywhere' }}>{item.name}</span>
-          {dday && <span style={{ display: 'block', marginTop: 1, fontSize: 11.5, fontWeight: dday.urgent ? 700 : 500, lineHeight: 1.3, color: ddayColor }}>{dday.text}</span>}
+        <span style={{ position: 'relative', display: 'block' }}>
+          <IngredientArt name={item.name} category={category} size="100%" fill={0.68} />
+          {dday && (
+            <span style={{ position: 'absolute', left: 5, bottom: 5, padding: '2px 5px', borderRadius: 6, fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, whiteSpace: 'nowrap', ...ddayStyle }}>{dday.text}</span>
+          )}
         </span>
+        <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 6, fontSize: 13, fontWeight: 600, lineHeight: 1.3, textAlign: 'center', color: 'var(--ink-900)', wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{item.name}</span>
       </button>
+      {/* 보이는 원은 18px, 눌리는 곳은 32px */}
       <button
         type="button"
         aria-label={`${item.name} 삭제`}
         onClick={() => onRemove(item.id)}
-        style={{ flex: 'none', width: 28, height: 44, padding: 0, border: 0, background: 'none', color: 'var(--ink-300)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{ position: 'absolute', top: -3, right: -3, width: 32, height: 32, padding: 0, border: 0, background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
-        <svg width={12} height={12} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden><path d="M2 2l8 8M10 2l-8 8" /></svg>
+        <span aria-hidden style={{ width: 18, height: 18, borderRadius: 9, background: 'rgba(255,255,255,0.88)', color: 'var(--ink-500)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <svg width={8} height={8} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+        </span>
       </button>
     </div>
   );
 };
 
-/** 폰에서는 두 줄, 넓은 화면에서는 네 줄까지. */
-const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(116px, 23%), 1fr))', columnGap: 10 };
+/** 폰에서는 한 줄에 네 개(아주 좁은 폰은 세 개), 넓은 화면에서는 폭에 맞춰 더. */
+const PILL_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', columnGap: 10, rowGap: 14 };
 
 /**
  * 보관함 한 칸 — **무채색 옅은 면**(2026-10-10). 처음엔 칸마다 하늘·민트·크림을 깔았는데 파랑·초록·노랑이
@@ -398,7 +404,7 @@ const sectionStyle = (kind: StorageBox): React.CSSProperties => ({
 interface ScrollablePillSectionProps {
   watchKey: number;
   children: React.ReactNode;
-  /** 접었을 때 높이(px). 기본 210 */
+  /** 접었을 때 높이(px). 기본 288 */
   collapsedMax?: number;
   /** 위쪽 「모두 펼치기 / 모두 접기」 — n 이 바뀔 때마다 open 으로 맞춘다(그 뒤 칸마다 따로 눌러도 된다) */
   expandSignal?: { open: boolean; n: number };
@@ -416,8 +422,8 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
    */
   // 묶기를 켜도 접힌 높이는 같은 140(2026-10-17 사용자: "기존 기본 높이로"). 한때 묶으면 320 으로
   // 늘렸다가, measure 가 처음 값만 기억하는 바람에 묶기를 끄면 `전체 보기` 가 사라지는 버그가 났다.
-  // 2026-12-30 한 줄이 28 → 44 로 커져서 접힌 높이도 210(묶음 제목 둘 + 재료 서너 줄).
-  const COLLAPSED_MAX = collapsedMax ?? 210;
+  // 2026-12-30 큰 그림 타일로 바뀌어 접힌 높이도 288(묶음 제목 둘 + 그림 두 줄).
+  const COLLAPSED_MAX = collapsedMax ?? 288;
   const innerRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState(false);
   const [overflowing, setOverflowing] = React.useState(false);
@@ -489,6 +495,7 @@ const ScrollablePillSection: React.FC<ScrollablePillSectionProps> = ({
           사라지고(마스크), 버튼이 「8개 더 보기」 처럼 남은 수를 말하고, 버튼 위에 칸 너비의 옅은 선 하나. */}
       <div
         ref={innerRef}
+        className="fridge-scroll"
         onScroll={collapsed ? onInnerScroll : undefined}
         style={{
           position: 'relative', // 칩 offsetTop 기준
@@ -1882,6 +1889,7 @@ const MyFridge: React.FC = () => {
   // Modify the autocomplete logic to use the synonyms
   // ingredientDict 구조: { '동의어': 'keyword', 'keyword': 'keyword' }
   // 예: { '계란': '달걀', '달걀': '달걀' }
+  const ownedNames = new Set([...(frozen || []), ...(fridge || []), ...(room || [])].map(i => i.name));
   const combinedFiltered = Object.entries(ingredientDict)
     .filter(([key, value]) => {
       if (!inputValue) return false;
@@ -1925,15 +1933,6 @@ const MyFridge: React.FC = () => {
     });
 
   // 디버깅용: 입력값과 매칭되는 항목들 확인
-  console.log('[MyFridge] 자동완성 디버깅:', {
-    입력값: inputValue,
-    필터링된결과: combinedFiltered,
-    ingredientDict크기: Object.keys(ingredientDict).length,
-    계란매핑: ingredientDict['계란'],
-    달걀매핑: ingredientDict['달걀'],
-    계란으로시작하는키: Object.keys(ingredientDict).filter(k => k.includes('계란')),
-    달걀으로시작하는키: Object.keys(ingredientDict).filter(k => k.includes('달걀'))
-  });
 
   // (제거됨) 예전에는 스크롤바를 강제로 보이게 하려고 드롭다운이 열릴 때
   //   scrollTop 을 3 → 0 → 2 → 0 → 1 → 0 으로 튕기고, 그걸 50ms·150ms·300ms
@@ -2302,7 +2301,8 @@ const MyFridge: React.FC = () => {
       />
     );
     if (sorted.length === 0) return null;
-    if (!groupByKind) return <div style={PILL_GRID}>{sorted.map((item, i) => pill(item, i === 0))}</div>;
+    // 네 개 이하는 한 줄에 다 들어온다 — 제목을 달면 한 개짜리 줄만 늘어난다.
+    if (!groupByKind || sorted.length <= 4) return <div style={PILL_GRID}>{sorted.map((item, i) => pill(item, i === 0))}</div>;
     let shown = 0;
     // 제목은 **자기 한 줄**, 칩은 그 아래. 제목 바로 옆에 짧고 옅은 선 하나(2026-10-17 사용자 지정).
     // 예전엔 제목 줄 위에 구분선이 따로 있어 묶음마다 두 줄을 먹었다 — 그게 "한눈에 안 보인다" 의
@@ -2312,15 +2312,14 @@ const MyFridge: React.FC = () => {
       return (
         <div key={g.group}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 18,
-                        margin: first ? '2px 0 2px' : '10px 0 2px' }}>
-            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-500)', whiteSpace: 'nowrap',
+                        margin: first ? '4px 0 8px' : '18px 0 8px' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-500)', whiteSpace: 'nowrap',
                            letterSpacing: '-0.01em' }}>
               {g.group}
             </span>
             <span style={{ fontSize: 11, color: 'var(--ink-300)', fontVariantNumeric: 'tabular-nums' }}>
               {g.items.length}
             </span>
-            <span aria-hidden style={{ width: 28, height: 1, background: 'var(--line-200)', marginLeft: 2 }} />
           </div>
           <div style={PILL_GRID}>{g.items.map(item => pill(item, shown++ === 0))}</div>
         </div>
@@ -2595,75 +2594,35 @@ const MyFridge: React.FC = () => {
               자기가 채우는 목록과 **같은 박스 안에** 있으면 설명이 필요 없다.
               사진 찍기(카메라)도 같은 줄이라 함께 내려온다. */}
           {/* 알약 + 입력줄 한 묶음 — 가이드(`ingredient-add-row`)가 「입력창 + 카메라」를 함께 가리키고, 아래 보관함과의 간격(24px)도 이 묶음이 갖는다. */}
-          <div data-guide-target="ingredient-add-row" style={{ width: '100%', maxWidth: 400, margin: '0 auto 24px' }}>
-          {/* 사진으로 재료 담기 — 40px 동그라미(아이콘만)로는 「AI 사진 인식」인지 알 수 없다는 지적(2026-11-07)으로, 식단 짜기·쿡 코치 입구와
-              **같은 검정 알약**(`ai-fab-pill k`: 숨 쉬듯 움직임 + 스쳐 가는 빛줄기) + 이름 옆 「✦AI」 + 한 줄 설명으로 입력창 **바로 위**에 붙여 둔다(2026-11-07 「검색창 상단으로, 너무 떨어져 있지 않게」). */}
-          <button
-            type="button"
-            className="ai-fab-pill k"
-            onClick={() => {
-              // 비회원도 **체험분이 남아 있으면** 쓸 수 있다.
-              // 무엇이 좋은지 본 적 없는 사람에게 가입하라고 하면 안 한다.
-              if (usage && !usage.can_use_ai) {
-                // 비회원: 같은 로그인 확인창(「AI 체험을 다 쓰셨어요 / 가입하면 30크레딧…」). 회원: 기존 안내.
-                if (usage.is_guest) openLoginGate('ai', { credits: usage.signup_credits });
-                else showPrepNotice('크레딧을 다 쓰셨어요.');
-                return;
-              }
-              setCameraSheetOpen(true);
-            }}
-            title="사진으로 재료 담기"
-            aria-label="사진으로 재료 담기"
-            style={{ width: '100%', justifyContent: 'center', gap: 8, marginBottom: 8, fontSize: 14, fontWeight: 700 }}
-          >
-            <CameraIcon size={18} />
-            <span>사진으로 재료 담기</span>
-            <span className="ai-tag" style={{
-              fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '1.5px 6px', borderRadius: 6,
-              background: 'rgba(255,255,255,0.16)', color: '#FFFFFF', flexShrink: 0,
-            }}>AI</span>
-            <span style={{ fontWeight: 500, fontSize: 13, color: 'rgba(255,255,255,0.78)', whiteSpace: 'nowrap' }}>영수증·음식 사진</span>
-          </button>
+          <FallingPriceRow />
 
+          <h2 style={{ margin: '0 2px 8px', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>재료 추가</h2>
+          <div data-guide-target="ingredient-add-row" style={{ width: '100%', maxWidth: 400, margin: '0 auto 28px' }}>
           <div
-            className="flex gap-2"
-            /* 가이드가 이 줄 전체(입력창 + 입력 + 카메라)를 가리킨다.
-               안내 문구가 "재료명을 입력하거나, 사진을 찍어서" 라고 둘 다 말하므로
-               입력창만 감싸면 카메라 버튼이 하이라이트 밖에 남는다.
-               ⚠️ 화면 문구(placeholder 등)로 찾지 말 것 — 예전에 placeholder 를
-                  "추가할 재료명을 입력하세요" → "재료명을 입력하세요" 로 다듬는 순간
-                  선택자가 안 맞아 이 단계의 하이라이트가 통째로 사라진 적이 있다.
-                  (2026-10-08 문구를 "추가할 재료명을 입력하세요" 로 되돌렸다 —
-                   `재료명을 입력하세요` 만으로는 **내 냉장고를 검색하는 칸**처럼
-                   읽혔다. 선택자는 이제 이 속성이라 문구를 바꿔도 안전하다) */
+            /* 이름 입력 | 사진 — **한 칸**(2026-12-30). 검정 사진 알약과 흰 입력창이 따로 떠 있어 「따로 논다」, 입력창은 내 재료를 찾는
+               검색창으로 읽혔다. 같은 일(재료 추가)을 하는 두 길이라 한 상자에 넣고 위에 「재료 추가」 제목을 달았다.
+               ⚠️ 가이드는 화면 문구가 아니라 바깥의 `data-guide-target` 으로 찾는다. */
+            className="fridge-add-box"
             style={{
-              width: '100%',
-              maxWidth: 400,
-              // 아래 첫 보관함(냉동)과 **24px**. 16px(mb-4)이라 붙어 보였다 —
-              // 냉장고요리의 검색창→정렬 줄 간격(24px)과 맞춘다(2026-10-09 지적).
-              margin: '0 auto',
-              justifyContent: 'center',
-              alignItems: 'flex-start',
+              position: 'relative', zIndex: 10, display: 'flex', alignItems: 'center', width: '100%', maxWidth: 400, minHeight: 54, margin: '0 auto',
+              boxSizing: 'border-box', padding: '0 5px 0 0', borderRadius: 16, background: '#FFFFFF',
             }}
           >
             {/* 버튼이 하나 늘면서 입력창이 눌려 플레이스홀더조차 잘렸다.
                 (한 줄 폭 360px 에 입력 250 + 입력버튼 70 + 아이콘 40×2 + 여백 = 424px)
                 입력창이 남는 폭을 다 갖도록 flex 를 바꾸고, 나머지를 조금씩 줄인다. */}
-            <div style={{ position: 'relative', width: '100%', minWidth: 0, flex: '1 1 auto', overflow: 'visible', zIndex: 10 }}>
+            <div style={{ minWidth: 0, flex: '1 1 auto' }}>
               <input
                 ref={inputRef}
                 type="text"
-                /* `+` 아이콘이 들어오면서 칸 안쪽 폭이 20px 줄었다 — 360px 에서
-                   `추가할 재료명을 입력하세요`(163px)가 쓸 수 있는 폭(146px)을
-                   넘어 꼬리가 잘렸다(실측). 아이콘이 `추가` 를 이미 말하므로
-                   문장을 짧게 줄인다. */
-                placeholder="추가할 재료명 입력"
-                className="border border-gray-300 rounded-full px-4 py-2 text-sm focus:outline-none"
+                placeholder="양파, 두부…"
+                aria-label="추가할 재료 이름"
+                className="fridge-add-input"
                 style={{
                   width: '100%',
-                  minHeight: 40,
+                  minHeight: 52, border: 0, background: 'transparent', boxSizing: 'border-box', fontSize: 16, color: 'var(--ink-900)',
                   // 왼쪽 `+` 아이콘 자리(아래). 글자가 아이콘 위로 올라오지 않게.
-                  paddingLeft: 36,
+                  padding: '0 8px 0 40px', borderRadius: 16,
                   fontFamily: 'Pretendard, sans-serif',
                 }}
                 value={inputValue}
@@ -2707,7 +2666,7 @@ const MyFridge: React.FC = () => {
                     setDropdownAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
                   }}
                   style={{ 
-                    maxHeight: '96px', // 3개 항목 기준 (각 항목 약 32px: py-2 = 8px*2 + 텍스트 높이)
+                    maxHeight: 48 * 3.5, // 세 개 반 — 아래로 더 있다는 게 보이게
                     overflowY: 'scroll', // 'auto' 대신 'scroll'로 변경하여 항상 스크롤바 표시
                     overflowX: 'hidden',
                     // 바깥 래퍼가 이미 절대 배치라, 여기까지 absolute 로 두면
@@ -2725,21 +2684,16 @@ const MyFridge: React.FC = () => {
                   {combinedFiltered.map((item) => (
                     <div
                       key={item}
-                      className="px-4 py-2 hover:bg-gray-100 cursor-pointer"
+                      className="px-3 hover:bg-gray-100 cursor-pointer"
                       // onClick 은 입력창의 onBlur 뒤에 실행돼 순서 경합이 생긴다.
                       // onMouseDown 은 blur 보다 먼저라 선택이 확실히 잡힌다.
                       onMouseDown={(e) => { e.preventDefault(); handleSelect(item); }}
-                      style={{ 
-                        whiteSpace: 'nowrap', 
-                        overflow: 'hidden', 
-                        textOverflow: 'ellipsis',
-                        height: '32px', // 각 항목 높이 고정
-                        lineHeight: '16px', // 텍스트 높이
-                        display: 'flex',
-                        alignItems: 'center'
-                      }}
+                      style={{ height: 48, display: 'flex', alignItems: 'center', gap: 10 }}
                     >
-                      {item}
+                      <IngredientArt name={item} category={categoryMap[item]} size={34} fill={0.76} />
+                      <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 15, color: 'var(--ink-900)' }}>{item}</span>
+                      {/* 찾기가 아니라 담기라는 것을 줄마다 말한다 */}
+                      <span style={{ flex: 'none', fontSize: 13, fontWeight: 700, color: ownedNames.has(item) ? 'var(--ink-400)' : '#2C6BD6' }}>{ownedNames.has(item) ? '있음' : '추가'}</span>
                     </div>
                   ))}
                 </div>
@@ -2804,14 +2758,30 @@ const MyFridge: React.FC = () => {
                  `handleInputKeyDown` 이 "자동완성 목록에서 선택해 주세요" 로
                  막는다). 같은 일을 하는 세 번째 길이라 없애는 것이 맞다.
                 덕분에 입력칸이 78px 넓어졌다. */}
+            <button
+              type="button"
+              onClick={() => {
+                // 비회원도 **체험분이 남아 있으면** 쓸 수 있다 — 무엇이 좋은지 본 적 없는 사람에게 가입하라고 하면 안 한다.
+                if (usage && !usage.can_use_ai) {
+                  if (usage.is_guest) openLoginGate('ai', { credits: usage.signup_credits });
+                  else showPrepNotice('크레딧을 다 쓰셨어요.');
+                  return;
+                }
+                setCameraSheetOpen(true);
+              }}
+              aria-label="사진으로 재료 추가 — 영수증·음식 사진을 AI 가 읽어요"
+              style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', border: 0, borderRadius: 12, background: 'var(--surface-sub)', color: 'var(--ink-900)', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer' }}
+            >
+              <CameraIcon size={18} />
+              사진·영수증
+              <span aria-hidden style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '1.5px 5px', borderRadius: 5, background: 'var(--ink-900)', color: '#FFFFFF' }}>AI</span>
+            </button>
             {/* 예전엔 "영수증 인식"/"사진으로 재료 인식" 버튼이 따로 있었는데,
                 실제 인식 기능이 들어오기 전까진 어차피 준비 중 안내만 뜨는 자리였다.
                 버튼 하나로 모으고, 눌렀을 때 "뭘 찍을지" 먼저 고르게 한다
                 (CameraCaptureSheet). */}
           </div>
           </div>
-
-          <FallingPriceRow />
 
           {/* 곧 상하는 재료 알림은 **요리 캘린더**로 옮겼다.
               여기 두면 같은 말을 두 번 한다 — 아래 재고 목록이 이미 재료마다
@@ -2825,7 +2795,7 @@ const MyFridge: React.FC = () => {
               띠로 한 줄 따로 두지 말고 상자 우측 상단쯤에). 임박한 게 없으면
               칩은 그려지지 않아 제목만 남는다. */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', margin: '0 2px 6px' }}>
-            <GroupTitle style={{ margin: 0, whiteSpace: 'nowrap' }}>내 냉장고 재료 관리</GroupTitle>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)', whiteSpace: 'nowrap' }}>내 재료 <span style={{ color: 'var(--ink-400)', fontWeight: 600 }}>{ownedNames.size}</span></h2>
             <ExpiryBand variant="chip" boxes={fridgeBoxes} categoryMap={categoryMap} />
           </div>
           {/* 「종류별로 묶기」 스위치(세 칸 공통)와 「기록」 버튼 — 작게 한 줄(2026-10-17 요청).
@@ -2911,7 +2881,7 @@ const MyFridge: React.FC = () => {
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
-            <div className="text-[14px] font-bold mb-1.5 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+            <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="frozen" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>냉동보관</span>
               <BoxStat count={(frozen ?? []).length} expiring={expiringByBox.frozen} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
@@ -2933,7 +2903,7 @@ const MyFridge: React.FC = () => {
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
-            <div className="text-[14px] font-bold mb-1.5 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+            <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="fridge" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>냉장보관</span>
               <BoxStat count={(fridge ?? []).length} expiring={expiringByBox.fridge} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
@@ -2955,7 +2925,7 @@ const MyFridge: React.FC = () => {
             {/* 이름 + 재료수를 왼쪽에 한 덩어리로 묶고, 조작 버튼(정렬·모두삭제)은
                 오른쪽으로 밀어낸다. 폭이 모자라면 **조작 버튼 묶음만** 아랫줄로
                 내려가므로 `재료수 N개` 와 `임박 N개` 가 잘리는 일이 없다. */}
-            <div className="text-[14px] font-bold mb-1.5 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+            <div className="text-[16px] font-bold mb-2 flex items-center" style={{ flexWrap: 'wrap', rowGap: 6 }}>
               <SectionIcon kind="room" /><span style={{ marginLeft: 6, whiteSpace: 'nowrap' }}>실온보관</span>
               <BoxStat count={(room ?? []).length} expiring={expiringByBox.room} />
               <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>

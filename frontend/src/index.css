@@ -1477,3 +1477,11 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .brand-wordmark-in { animation: none !important; }
 }
+
+/* 내 냉장고(2026-12-30) — 접힌 칸은 아래 흐림과 「N개 더 보기」가 더 있음을 말한다. 굵은 스크롤바는 재료의 × 를 가려 숨긴다. `[style]` 반복은 위 `div[style*="overflow"]` 전역 규칙을 이기려는 것. */
+div.fridge-scroll[style][style][style][style] { scrollbar-width: none !important; }
+div.fridge-scroll[style][style][style][style]::-webkit-scrollbar { display: none !important; width: 0 !important; }
+/* 재료 추가 — 이름 입력과 사진이 한 상자라, 포커스 표시도 안쪽 입력칸이 아니라 상자에. */
+.fridge-add-box { border: 1px solid var(--line-300); }
+.fridge-add-box:focus-within { border-color: var(--ink-400); }
+.fridge-add-input, .fridge-add-input:focus, .fridge-add-input:focus-visible { outline: none !important; border: 0 !important; box-shadow: none !important; }

@@ -8,7 +8,7 @@ import { trackCoupangClick } from '../utils/trackCoupangClick';
 import { track } from '../utils/track';
 
 /**
- * 「제철 요리」(옛 이름 「싸게 해 먹기」·「제철 장보기」 — 장을 보는 게 아니라 해 먹는 게 목적이라 2026-12-30 변경) 머리 — 내 냉장고의 「제철 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
+ * 「제철 밥상」(옛 이름 「싸게 해 먹기」·「제철 장보기」·「제철 요리」 — 장을 보는 게 아니라 해 먹는 게 목적이라 2026-12-30 변경) 머리 — 내 냉장고의 「제철 ○○이 싸요」 줄을 누르면 열리는 상세의 맨 위(2026-12-21, 입구는 2026-12-30 변경).
  *
  * 한 화면이 하는 말은 하나다: **"지금 제철인데 ○○가 싸요. 바로 사서 이런 걸 해 먹어요."**
  *
@@ -113,7 +113,7 @@ const InfoIcon = () => (
 );
 
 /** 쿠팡 링크가 보이는 곳마다 바로 옆에 적는다(파트너스 고지 의무). */
-const AD_NOTE = '쿠팡으로 이동해요 · 쿠팡 파트너스 활동으로 수수료를 받을 수 있어요';
+const AD_NOTE = '쿠팡 파트너스 활동으로 수수료를 받을 수 있어요';
 
 const DropSentence: React.FC<{ f: FallingIngredient }> = ({ f }) => (
   <>{f.season && <><b style={{ color: LEAF, fontWeight: 700 }}>{f.season} 제철</b> · </>}예년 이맘때보다 <b style={{ color: DOWN, fontWeight: 700 }}>{f.pct}% 싸요</b></>
@@ -263,6 +263,10 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
             );
           })}
         </ul>
+        {/* 쿠팡 고지 — 맨 위에 있으니 제목보다 먼저 읽혀(2026-12-30 「가독성을 해친다」) 「사기」 버튼이 있는 목록 **바로 아래**로. */}
+        {adsReady && list.some(f => !owns(f)) && (
+          <div style={{ margin: '6px 0 0', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>{AD_NOTE}</div>
+        )}
         {list.length > first && (
           <button
             type="button"
@@ -344,10 +348,6 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
       ) : (
         // 전체: 줄을 누르면 그 재료 요리로 좁히고, 오른쪽 「사기」는 바로 쿠팡으로 간다.
         <div style={{ display: 'grid', gap: 28 }}>
-          {/* 고지는 「사기」 버튼보다 **먼저** 보이게 맨 위에. */}
-          {adsReady && falling.some(f => !owns(f)) && (
-            <div style={{ margin: '-6px 0 -18px', fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>사기를 누르면 {AD_NOTE}</div>
-          )}
           {seasonal.length > 0 && renderBoard('season', '지금 싼 제철 재료', seasonal, 5)}
           {others.length > 0 && renderBoard('others', '그 밖에 싼 재료', others, 3)}
           <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-500)', wordBreak: 'keep-all' }}>
@@ -359,7 +359,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
 
       {count > 0 && (
         <div style={{ margin: '28px 0 0', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>
-          {picked ? `${picked.name} 요리` : '이 재료로 만드는 요리'}
+          {picked ? `${picked.name} 요리` : '추천 요리'}
           <span style={{ marginLeft: 5, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
         </div>
       )}
