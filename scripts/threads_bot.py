@@ -145,7 +145,8 @@ def next_post():
     kst = timezone(timedelta(hours=9))
     today = datetime.now(kst).date()
     recent = my_posts(25)
-    if any(datetime.strptime(x["timestamp"], "%Y-%m-%dT%H:%M:%S%z").astimezone(kst).date() == today for x in recent):
+    extra = {it.get("link") for it in q if it.get("extra")}  # 사용자가 따로 시켜 올린 글은 하루 1개에 세지 않는다
+    if any(x.get("permalink") not in extra and datetime.strptime(x["timestamp"], "%Y-%m-%dT%H:%M:%S%z").astimezone(kst).date() == today for x in recent):
         return {"skipped": "오늘 올린 글이 이미 있음"}
     seen = {(x.get("text") or "").strip() for x in recent}
     for it in q:
