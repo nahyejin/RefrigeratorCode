@@ -743,7 +743,8 @@ const RecipeChatWidget: React.FC = () => {
             maxWidth: 560,
             margin: '0 auto',
             background: '#FFFFFF',
-            zIndex: 'var(--z-modal)' as any,
+            // 이제 떠 있는 창이 아니라 탭 화면이다 — 창 층(z-modal)에 두면 레시피 창의 어두운 막이 이 화면 뒤에 깔린다(2026-12-30).
+            zIndex: 'var(--z-sticky)' as any,
           }}
         >
           {/* 맨 위 GNB 는 다른 탭과 같이 앱 머리줄이 맡는다. 여기는 얇은 대화 줄 — 왼쪽 목록(지난 대화), 오른쪽 새 대화(Claude 와 같은 자리). */}
