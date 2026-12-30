@@ -13,7 +13,7 @@
   그래서 **이름은 그대로 두고 매칭할 때만** 넓힌다.
 
 표: `ingredient_owned_equivalents.csv`
-  같음  names 끼리 서로 다 인정 (들깨|들깨가루)
+  같음  names 끼리 서로 다 인정 (들깨|들깨가루). 이름이 아예 다르면(식용유|현미유) 화면엔 「현미유 → 식용유」로 보인다
   포함  names 각각이 counts_as 를 인정, 한 방향 (청양고추 → 고추)
   표는 끝까지 따라간다(체다치즈 → 슬라이스치즈 → 치즈).
 
@@ -55,9 +55,13 @@ def build_maps(path=None):
     """(full, same)
     full: {가진 재료: [같이 인정되는 재료, ...]} — 같음·포함 모두, 끝까지 따라간 결과(자기 자신 제외).
           매칭 %·목록 정렬·식단·쿡 픽은 이걸 쓴다.
-    same: 같음 묶음만 따라간 결과. 화면 칩은 이것만 「있음」으로 보이고, full 에만 있는 것
-          (청양고추 → 고추, 코인육수 → 다시마육수)은 「대체」 칩(`다시마육수 → 코인육수`)으로 보인다
+    same: 같음 묶음 가운데 **읽는 사람에게도 같은 말인 것만**(마늘 ↔ 다진마늘, 버터 ↔ 무염버터).
+          화면 칩은 이것만 「있음」으로 보이고, full 에만 있는 것(청양고추 → 고추, 코인육수 → 다시마육수,
+          식용유 → 현미유)은 「대체」 칩(`다시마육수 → 코인육수`)으로 보인다
           — 초보는 코인육수로 다시마육수를 대신할 수 있는지 모를 수 있어서(2026-12-09 사용자).
+          2026-12-30: 냉장고에 식용유만 있는데 「현미유 있음」으로 나와 「없는데 왜 있대?」 = 오류로 보인다는 지적.
+          매칭 %는 그대로(full) 두고, 이름이 다르면 화면에서 내 재료 이름을 함께 보여 준다
+          (무엇이 같은 말인지는 `recipe_ingredient_items.is_same_pair`).
     """
     full, same = {}, {}
     with open(path or CSV_PATH, encoding="utf-8-sig", newline="") as f:
@@ -73,7 +77,15 @@ def build_maps(path=None):
                 targets = _split(row.get("counts_as"))
                 for a in names:
                     full.setdefault(a, set()).update(t for t in targets if t != a)
-    return _closure(full), _closure(same)
+    from recipe_ingredient_items import is_same_pair
+    # 「파」라고 적힌 레시피의 파는 대파다. 포함 관계지만 「있음」으로 보인다.
+    same.setdefault("대파", set()).add("파")
+    shown = {}
+    for mine, needs in _closure(same).items():
+        keep = [n for n in needs if is_same_pair(n, mine)]
+        if keep:
+            shown[mine] = keep
+    return _closure(full), shown
 
 
 def build_map(path=None):

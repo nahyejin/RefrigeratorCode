@@ -7166,6 +7166,14 @@ def get_recipe_cook_steps(recipe_id):
         'ingredients_detail': lines(row['ingredients_detail']),
         'steps': lines(row['cook_steps']),
     }
+    # 위 목록과 아래 배지가 같은 재료를 같은 이름으로 말하게 짝을 지어 준다(recipe_ingredient_items.py, 2026-12-30).
+    # `ingredients` 는 그대로 둔다 — 이미 설치된 앱과 즐겨찾기 저장이 대표어 목록으로 쓴다.
+    try:
+        from recipe_ingredient_items import build_items
+        payload['ingredient_items'], payload['ingredients_detail'] = build_items(
+            payload['ingredients'], payload['ingredients_detail'])
+    except Exception as e:  # noqa: BLE001 — 짝짓기가 안 돼도 레시피는 열려야 한다
+        print(f"[recipe cook] 재료 짝짓기 실패(무시): {type(e).__name__}: {e}", flush=True)
     if substitutes is not None:
         # {재료: [대체 이름…]} — 빈 객체 {} 는 「처리했는데 대체할 만한 게 없다」(화면이 표 후보로 되돌아가지 않게 구분)
         payload['substitutes'] = substitutes

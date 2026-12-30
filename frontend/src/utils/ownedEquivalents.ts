@@ -11,14 +11,14 @@
  * 순서로 받는다. 표만 고쳐도 앱 업데이트 없이 반영되게 하려는 것.
  */
 
-const CACHE_KEY = 'owned_equivalents_cache_v2';
+const CACHE_KEY = 'owned_equivalents_cache_v3';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const API_BASE_URL =
   (import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
   'https://refrigeratorcode-production.up.railway.app';
 
 type EqMap = Record<string, string[]>;
-/** map: 같음·포함 모두(매칭 %용) · same: 같음 묶음만(칩에서 「있음」으로 보일 것) */
+/** map: 같음·포함 모두(매칭 %용) · same: 부르는 말만 다른 한 물건(칩에서 「있음」으로 보일 것 — 참치캔/캔참치) */
 type EqTables = { map: EqMap; same: EqMap };
 
 const initial = readCache(true);
@@ -103,8 +103,9 @@ export function expandOwnedIngredients(names: string[]): string[] {
 }
 
 /**
- * 같음 묶음만 넓힌 것(들깨 → 들깨가루). 칩·재료 목록에서 「있음」으로 보일 재료.
- * 포함(청양고추 → 고추, 코인육수 → 다시마육수)은 여기 없다 — 칩에선 「대체」로 보인다
+ * 부르는 말만 다른 것까지 넓힌 것(참치캔 → 캔참치). 칩에서 「있음」으로 보일 재료.
+ * 이름이 다른 재료(식용유 → 현미유, 마늘 → 다진마늘, 청양고추 → 고추)는 여기 없다 — 칩에선 「대체」로 보인다.
+ * 냉장고에 없는 이름을 「있음」이라고 하면 틀린 것으로 보인다(2026-12-30 사용자: 현미유가 없는데 있다고 나옴)
  * (`includedSubstitutes`). 초보는 코인육수로 다시마육수를 대신할 수 있는지 모를 수 있어서,
  * 레시피에 적힌 이름을 앞에 두고 화살표로 내 재료를 보여 준다(2026-12-09 사용자).
  */

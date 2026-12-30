@@ -496,7 +496,7 @@ export function extractKeywordsAndSynonyms(
  */
 export async function loadIngredientSynonymDict(): Promise<{ [key: string]: string }> {
   const CACHE_KEY = 'ingredient_synonym_dict_cache';
-  const CACHE_VERSION = '1.1'; // CSV 파싱 로직 개선으로 버전 업데이트
+  const CACHE_VERSION = '1.2'; // 1.2: 사전에 제 줄이 있는 이름은 다른 재료의 동의어로 덮지 않는다(2026-12-30)
   // 버전만 보면, 예전 값을 들고 있는 사람이 영원히 그대로다(아래 loadCoupangLinks
   // 에서 같은 문제를 겪고 TTL을 더한 바 있다). 사전 동의어는 이제 매일 자동으로
   // 늘어나므로(06:30 배치), 여기도 하루 지나면 다시 받아야 새 동의어가 반영된다.
@@ -551,6 +551,9 @@ export async function loadIngredientSynonymDict(): Promise<{ [key: string]: stri
     };
     
     const ingredientDict: { [key: string]: string } = {};
+    // 사전에 **제 줄이 있는 이름**. 다른 재료의 동의어 칸에도 적혀 있으면(통깨 ← 참깨, 단호박 ← 호박) 제 줄이 이긴다 —
+    // 서버(backend/ingredient_dictionary.py)와 같은 규칙. 예전엔 뒤에 나온 줄이 덮어서, 참깨만 있어도 「통깨 있음」으로 보였다.
+    const ownNames = new Set<string>();
     let processedCount = 0;
     let synonymCount = 0;
     
@@ -569,6 +572,7 @@ export async function loadIngredientSynonymDict(): Promise<{ [key: string]: stri
       if (keyword && category === '재료') {
         // keyword를 keyword로 매핑
         ingredientDict[keyword] = keyword;
+        ownNames.add(keyword);
         processedCount++;
         
         // synonyms 파싱 (쉼표로 구분, 빈 값 제거)
@@ -588,6 +592,7 @@ export async function loadIngredientSynonymDict(): Promise<{ [key: string]: stri
         }
       }
     });
+    ownNames.forEach(name => { ingredientDict[name] = name; });
     
     console.log(`[loadIngredientSynonymDict] 동의어 사전 로드 완료: ${processedCount}개 재료, ${synonymCount}개 동의어`);
     

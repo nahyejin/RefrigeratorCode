@@ -1,5 +1,4 @@
 import { getSharedSubstituteTable } from '../utils/substituteStore';
-import { expandSameIngredients } from '../utils/ownedEquivalents';
 import { readCachedSubstituteTable } from '../utils/substituteTableLoader';
 import React from 'react';
 import Sheet from './ui/Sheet';
@@ -7,7 +6,7 @@ import Dialog from './ui/Dialog';
 import PlanThisDay from './PlanThisDay';
 import CookCoach from './CookCoach';
 import { ChefHatIcon } from './ui/Icons';
-import IngredientPillGroup from './IngredientPillGroup';
+import IngredientPillGroup, { type IngredientItem } from './IngredientPillGroup';
 import Toast from './Toast';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -52,6 +51,8 @@ export interface CookData {
   thumbnail?: string;
   ingredients: string[];
   ingredients_detail: string[];
+  /** 위 목록의 줄과 짝지은 배지(서버). 옛 응답에는 없다 → `ingredients`(대표어)로 그린다 */
+  ingredient_items?: IngredientItem[];
   steps: string[];
   /** 미리 계산해 둔 「이 요리에서 바꿔 써도 되는 재료」 `{재료: [이름…]}`. 키 자체가 없으면 아직 계산 전(표 기반 후보로), `{}` 면 계산했는데 대체할 게 없음 */
   substitutes?: { [ingredient: string]: string[] };
@@ -521,8 +522,6 @@ const CookModeSheet: React.FC<Props> = ({
    */
   const thumbUrl = !thumbFailed && data?.thumbnail ? getProxiedImageUrl(data.thumbnail) : '';
 
-  // 같음 묶음까지만 「있음」 표시(들깨 → 들깨가루). 포함(코인육수 → 다시마육수)은 아래 칩에서 「대체」로 보인다
-  const have = new Set(expandSameIngredients(myIngredients));
   const detail = data?.ingredients_detail || [];
   const names = data?.ingredients || [];
 
@@ -697,25 +696,15 @@ const CookModeSheet: React.FC<Props> = ({
                     </li>
                   ))}
                 </ul>
-              ) : names.length > 0 ? (
-                /* 분량이 없는 옛 데이터. 이름만이라도 보여 준다. */
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {names.map(n => (
-                    <span key={n} style={{
-                      fontSize: 12, padding: '4px 9px', borderRadius: 9999,
-                      background: have.has(n) ? 'var(--line-200)' : 'var(--surface-sub)',
-                      color: 'var(--ink-700)',
-                    }}>{n}</span>
-                  ))}
-                </div>
               ) : null}
               </div>
               {/* 재료 칩 — **바깥 레시피 카드와 같은 부품**(IngredientPillGroup): 없는 재료 → 대체 가능 → 있는 재료 순서·모양이 똑같다.
                   대체 칩(검정 + ✦)을 누르면 쿡 코치가 「A 대신 B 써도 돼요?」를 채운 채로 열린다(보내기는 사용자가). */}
-              {detail.length > 0 && names.length > 0 && (
+              {(names.length > 0 || (data?.ingredient_items?.length ?? 0) > 0) && (
                 <IngredientPillGroup
-                  style={{ marginTop: 10 }}
+                  style={{ marginTop: detail.length > 0 ? 10 : 0 }}
                   needIngredients={names}
+                  items={data?.ingredient_items ?? null}
                   myIngredients={myIngredients}
                   substituteTable={readSubstituteTable() || {}}
                   storedSubstitutes={data?.substitutes ?? null}

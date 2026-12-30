@@ -4,8 +4,22 @@ import { convertSynonymToKeywordSync, preloadIngredientSynonymDict, loadIngredie
 import { pillStyle, type PillState } from '../styles/ingredientPill';
 import { expandSameIngredients, includedSubstitutes, loadOwnedEquivalents } from '../utils/ownedEquivalents';
 
+/**
+ * 서버가 「재료 목록」의 줄과 짝지어 준 배지 하나(backend/recipe_ingredient_items.py).
+ *  name 목록에 적힌 이름(미림) · key 사전 대표어(맛술, 냉장고 대조용) · same 둘이 누가 봐도 같은 말인가(진간장/간장)
+ *  alts 「설탕 또는 알룰로스」의 나머지 선택지
+ */
+export interface IngredientItem {
+  name: string;
+  key: string;
+  same?: boolean;
+  alts?: { name: string; key: string; same?: boolean }[];
+}
+
 interface IngredientPillGroupProps {
   needIngredients: string[];
+  /** 레시피 창에서만 — 있으면 `needIngredients` 대신 이것으로 그려, 위 목록과 아래 배지가 같은 이름을 말한다 */
+  items?: IngredientItem[] | null;
   myIngredients: string[];
   substituteTable: { [key: string]: { ingredient_b: string; similarity_score?: number }[] };
   /** 레시피 제목 — 주재료는 대체 칩으로 보이지 않게 한다 */
@@ -26,7 +40,7 @@ let globalSynonymDict: { [key: string]: string } | null = null;
 let globalSynonymDictLoading = false;
 let globalSynonymDictPromise: Promise<{ [key: string]: string }> | null = null;
 
-const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredients, myIngredients, substituteTable, title, storedSubstitutes, style, onMissingClick, onSubstituteClick, compact = false }) => {
+const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredients: needNames, items, myIngredients, substituteTable, title, storedSubstitutes, style, onMissingClick, onSubstituteClick, compact = false }) => {
   const [synonymDict, setSynonymDict] = useState<{ [key: string]: string } | null>(globalSynonymDict);
   const [isDictLoaded, setIsDictLoaded] = useState(!!globalSynonymDict);
   
@@ -76,87 +90,95 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
     });
   }, []);
   
-  // 동의어를 keyword로 변환 (레시피 재료) - 원본과 변환된 것 매핑
-  const { convertedNeedIngredients, originalToConverted } = React.useMemo(() => {
-    if (!isDictLoaded || !synonymDict) {
-      // 사전이 로드되지 않았으면 원본 반환 (나중에 다시 렌더링됨)
-      const mapping = new Map<string, string>();
-      needIngredients.forEach(ing => mapping.set(ing, ing));
-      return { convertedNeedIngredients: needIngredients, originalToConverted: mapping };
-    }
-    const converted = needIngredients.map(ing => {
-      const converted = convertSynonymToKeywordSync(ing, synonymDict);
-      if (converted !== ing) {
-        console.log(`[IngredientPillGroup] 레시피 재료 동의어 변환: "${ing}" → "${converted}"`);
-      }
-      return converted;
+  // 그릴 배지 — 같은 이름이 두 번 나오면 하나로
+  const entries = React.useMemo<IngredientItem[]>(() => {
+    const list = items && items.length > 0 ? items : needNames.map((n) => ({ name: n, key: n, same: true }));
+    const seen = new Set<string>();
+    return list.filter((it) => {
+      const k = (it?.name || '').replace(/\s+/g, '');
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
     });
-    const mapping = new Map<string, string>();
-    needIngredients.forEach((original, idx) => {
-      mapping.set(converted[idx], original); // 변환된 것 → 원본 매핑
-    });
-    return { convertedNeedIngredients: converted, originalToConverted: mapping };
-  }, [needIngredients, synonymDict, isDictLoaded]);
+  }, [items, needNames]);
+  const toKey = React.useCallback(
+    (ing: string) => (isDictLoaded && synonymDict ? convertSynonymToKeywordSync(ing, synonymDict) : ing),
+    [synonymDict, isDictLoaded],
+  );
+  // 냉장고 대조는 사전 대표어로 한다(「또는」 선택지까지)
+  const needKeys = React.useMemo(
+    () => [...new Set(entries.flatMap((it) => [it, ...(it.alts || [])]).map((x) => toKey(x.key)))],
+    [entries, toKey],
+  );
   
   // 동의어를 keyword로 변환 (내 냉장고 재료)
   // 「같이 인정」 표(ownedEquivalents.ts):
-  //  - 같음(들깨 ↔ 들깨가루)은 「있음」 칩
-  //  - 포함(청양고추 → 고추, 코인육수 → 다시마육수)은 「대체」 칩 `다시마육수 → 코인육수`.
+  //  - 부르는 말만 다른 한 물건(참치캔 ↔ 캔참치)은 「있음」 칩
+  //  - 이름이 다른 재료(식용유 → 현미유, 코인육수 → 다시마육수)는 「대체」 칩 `현미유 → 식용유`.
   //    매칭 %에는 있음으로 들어가지만, 레시피에 적힌 이름과 내 재료를 같이 보여 줘야 초보도 바꿔 쓸 수 있다는 걸 안다.
-  // 넓힌 이름도 한 번 더 대표어로 바꾸고 겹친 것을 뺀다 — 화면 사전은 「파」를 「대파」로 바꿔서,
-  // 그냥 두면 대파 칩이 두 번 나왔다(같은 key 경고).
-  const { convertedMyIngredients, includedMap } = React.useMemo(() => {
-    if (!isDictLoaded || !synonymDict) {
-      // 사전이 로드되지 않았으면 원본 반환 (나중에 다시 렌더링됨)
-      return { convertedMyIngredients: expandSameIngredients(myIngredients), includedMap: includedSubstitutes(myIngredients) };
-    }
-    const toKey = (ing: string) => convertSynonymToKeywordSync(ing, synonymDict);
+  // 넓힌 이름도 한 번 더 대표어로 바꾸고 겹친 것을 뺀다.
+  const { convertedMyIngredients, includedMap, myNameOf } = React.useMemo(() => {
     const mine = myIngredients.map(toKey);
+    const names = new Map<string, string>();
+    mine.forEach((k, i) => { if (!names.has(k)) names.set(k, myIngredients[i]); });
     return {
       convertedMyIngredients: [...new Set(expandSameIngredients(mine).map(toKey))],
       includedMap: includedSubstitutes(mine, toKey),
+      myNameOf: names,
     };
-  }, [myIngredients, synonymDict, isDictLoaded]);
+  }, [myIngredients, toKey]);
   
   // 저장된 후보의 키는 레시피 재료 원래 이름 — 칩 계산은 동의어 변환된 이름으로 하므로 변환된 이름 키로도 찾을 수 있게 맞춘다
   const storedForPills = React.useMemo(() => {
     if (!storedSubstitutes) return null;
     const out: { [k: string]: string[] } = { ...storedSubstitutes };
-    needIngredients.forEach((orig, i) => {
-      const list = storedSubstitutes[orig];
-      if (list && convertedNeedIngredients[i]) out[convertedNeedIngredients[i]] = list;
-    });
+    Object.keys(storedSubstitutes).forEach((orig) => { out[toKey(orig)] = storedSubstitutes[orig]; });
     return out;
-  }, [storedSubstitutes, needIngredients, convertedNeedIngredients]);
+  }, [storedSubstitutes, toKey]);
 
   const basePillInfo = getUniversalIngredientPillInfo({ 
-    needIngredients: convertedNeedIngredients, 
+    needIngredients: needKeys,
     myIngredients: convertedMyIngredients,
     substituteTable,
     title,
     storedSubstitutes: storedForPills,
   });
-  // 포함 관계로 인정되는 재료는 유사도 대체 후보보다 앞선다(표에 사람이 적은 관계라서) — 주재료라도 대체 칩으로.
-  const pillInfo = (() => {
-    const viaTable = (ing: string) => includedMap.get(ing.trim());
-    const moved = [...basePillInfo.notMineNotSub, ...basePillInfo.notMineSub].filter((ing) => viaTable(ing));
-    if (moved.length === 0) return basePillInfo;
-    const movedSet = new Set(moved);
-    const notMineNotSub = basePillInfo.notMineNotSub.filter((ing) => !movedSet.has(ing));
-    const notMineSub = [...basePillInfo.notMineSub.filter((ing) => !movedSet.has(ing)), ...moved];
-    const substitutes = [
-      ...basePillInfo.substitutes.filter((sub: string) => !movedSet.has(String(sub).split('→')[0].trim())),
-      ...moved.map((ing) => `${ing}→${viaTable(ing)}`),
-    ];
-    return { ...basePillInfo, notMineNotSub, notMineSub, substitutes, pills: [...notMineNotSub, ...notMineSub, ...basePillInfo.mine] };
-  })();
-  
-  // 디버깅: 대체제 정보 확인
-  if (pillInfo.substitutes.length > 0) {
-    console.log('[IngredientPillGroup] 대체제 발견:', pillInfo.substitutes);
-  }
   const normalize = (s: string) => (s || '').trim().toLowerCase();
   const mySet = new Set(convertedMyIngredients.map(normalize));
+  const substituteTarget = new Map<string, string>();
+  basePillInfo.substitutes.forEach((sub: string) => {
+    const [from, to] = String(sub).split('→').map((x) => x.trim());
+    if (from && to) substituteTarget.set(normalize(from), to);
+  });
+
+  /**
+   * 배지 하나의 모양.
+   *  회색 「있음」은 **적힌 이름이 내 냉장고 이름과 같을 때만**(진간장 ↔ 간장처럼 꾸밈말만 붙은 것 포함).
+   *  이름이 다르면 대신할 수 있는 내 재료를 화살표로 같이 보여 준다 — 「현미유 → 식용유」「미림 → 맛술」.
+   *  냉장고에 없는 이름을 그냥 「있음」이라고 하면 틀린 것으로 보인다(2026-12-30 사용자).
+   * 사람이 적은 표(includedMap)가 유사도 후보보다 앞선다 — 주재료라도 대체 칩으로.
+   */
+  const pills = entries.map((it): { name: string; state: PillState; target?: string } => {
+    const options = [it, ...(it.alts || [])];
+    const owned = options.find((o) => mySet.has(normalize(toKey(o.key))));
+    if (owned) {
+      if (owned === it && it.same !== false) return { name: it.name, state: 'owned' };
+      const mineName = myNameOf.get(toKey(owned.key)) || owned.key;
+      if (mineName.replace(/\s+/g, '') === it.name.replace(/\s+/g, '')) return { name: it.name, state: 'owned' };
+      return { name: it.name, state: 'substitutable', target: mineName };
+    }
+    for (const o of options) {
+      const via = includedMap.get(toKey(o.key));
+      if (via) return { name: it.name, state: 'substitutable', target: myNameOf.get(via) || via };
+    }
+    for (const o of options) {
+      const sub = substituteTarget.get(normalize(toKey(o.key)));
+      if (sub) return { name: it.name, state: 'substitutable', target: sub };
+    }
+    return { name: it.name, state: 'missing' };
+  });
+  const ORDER: Record<string, number> = { missing: 0, substitutable: 1, owned: 2 };
+  pills.sort((x, y) => ORDER[x.state] - ORDER[y.state]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showScrollIndicator, setShowScrollIndicator] = useState(false);
 
@@ -184,7 +206,7 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
         window.removeEventListener('resize', checkScrollable);
       }
     };
-  }, [pillInfo.pills]);
+  }, [pills.length]);
 
   // 접힘 상태에서 보여줄 pill 개수. pills 는 [부족 → 대체가능 → 보유] 순이라
   // 잘리더라도 "무엇이 부족한지"가 먼저 보인다.
@@ -198,24 +220,11 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
    * 레시피에서 칩이 네 줄로 늘어나는 것은 또 다른 문제다.
    */
   const COLLAPSED_COUNT = 10;
-  const [expanded, setExpanded] = useState(false);
-  const overflowCount = pillInfo.pills.length - COLLAPSED_COUNT;
-  const visiblePills = expanded ? pillInfo.pills : pillInfo.pills.slice(0, COLLAPSED_COUNT);
-
-  // 대체 매핑(`들기름→참기름`) — 검정 `대체` 칩 안에 바로 `들기름 → 참기름` 으로 보여 준다(2026-10-10 요청:
-  // 아래에 `대체 가능` 배지 + 노란 칩을 또 두는 건 같은 말을 두 번 하는 것).
-  const substituteTarget = new Map<string, string>();
-  pillInfo.substitutes.forEach((sub: string) => {
-    const [from, to] = String(sub).split('→').map((x) => x.trim());
-    if (from && to) substituteTarget.set(normalize(from), to);
-  });
-
-  const stateOf = (ing: string): PillState =>
-    mySet.has(normalize(ing))
-      ? 'owned'
-      : pillInfo.notMineSub.map(normalize).includes(normalize(ing))
-        ? 'substitutable'
-        : 'missing';
+  // 레시피 창(items)에서는 접지 않는다 — 바로 위 목록과 개수가 달라 보인다
+  const [opened, setExpanded] = useState(false);
+  const expanded = opened || !!(items && items.length > 0);
+  const overflowCount = pills.length - COLLAPSED_COUNT;
+  const visiblePills = expanded ? pills : pills.slice(0, COLLAPSED_COUNT);
 
   return (
     <div style={style}>
@@ -224,18 +233,16 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
           카드마다 잘려 있었고, 몇 개가 부족한지 보려면 카드마다 옆으로 밀어야 했음.
           → 줄바꿈으로 한눈에 보이게 하고, 너무 많으면 "+N" 으로 접는다. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 4, alignItems: 'center' }}>
-        {visiblePills.map((ing) => {
-          const displayName = originalToConverted.get(ing) || ing;
-          const state = stateOf(ing);
+        {/* 대체 칩은 검정 칩 안에 바로 `들기름 → 참기름` 으로 보여 준다(2026-10-10 요청: 아래에 배지를 또 두는 건 같은 말을 두 번 하는 것) */}
+        {visiblePills.map(({ name: displayName, state, target }) => {
           // 부족 재료는 "채워야 할 빈 칸" → 눌러서 바로 채울(구매할) 수 있게 한다.
           const clickable = state === 'missing' && !!onMissingClick;
           if (!clickable) {
-            const target = state === 'substitutable' ? substituteTarget.get(normalize(displayName)) ?? substituteTarget.get(normalize(ing)) : undefined;
             // 눌러서 쿡 코치에게 묻는다 — 표는 후보만 내고 「이 요리에서 정말 되나」는 이 요리를 읽는 AI 가 답한다
             if (target && onSubstituteClick) {
               return (
                 <button
-                  key={ing}
+                  key={displayName}
                   type="button"
                   title={`${displayName} 대신 ${target} 써도 되는지 쿡 코치에게 물어보기`}
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); onSubstituteClick(displayName, target); }}
@@ -250,7 +257,7 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
               );
             }
             return (
-              <span key={ing} style={pillStyle(state)}>
+              <span key={displayName} style={pillStyle(state)}>
                 {displayName}
                 {target && (<><span aria-hidden style={{ margin: '0 5px', opacity: 0.7 }}>→</span>{target}</>)}
               </span>
@@ -258,7 +265,7 @@ const IngredientPillGroup: React.FC<IngredientPillGroupProps> = ({ needIngredien
           }
           return (
             <button
-              key={ing}
+              key={displayName}
               type="button"
               title={`${displayName} 구매하러 가기`}
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMissingClick!(displayName); }}
