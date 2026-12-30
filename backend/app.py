@@ -1,5 +1,6 @@
 import functools
 import threading
+import db_pool
 from flask import Flask, jsonify, request, redirect, session
 from flask_cors import CORS
 import pymysql
@@ -109,7 +110,7 @@ CORS(app,
      allow_headers=['Content-Type', 'Authorization', 'X-Device-Id'],
      methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 
-def get_db():
+def _connect_db():
     host = (
         os.getenv('DB_HOST')
         or os.getenv('MYSQLHOST')
@@ -160,6 +161,14 @@ def get_db():
         # (요리 캘린더 등)에서도 자정~오전9시 기록이 하루 전으로 새는 문제가 있었다.
         init_command="SET time_zone = '+09:00'"
     )
+
+
+_db_pool = db_pool.Pool(_connect_db)
+
+
+def get_db():
+    """DB 접속을 빌린다 — 새로 맺는 데 가끔 3~5초 걸려 한 번 맺은 것을 돌려쓴다(`db_pool.py`). 다 쓰면 `close()`."""
+    return _db_pool.get()
 
 def _once_per_process(fn):
     """「표가 없으면 만든다」는 준비 함수를 **서버가 켜진 뒤 한 번만** 돌린다(2026-12-30).
