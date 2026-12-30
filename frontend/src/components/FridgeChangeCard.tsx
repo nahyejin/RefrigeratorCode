@@ -7,6 +7,7 @@
  * 모양은 시안(store/chat_tab/helper_3.png)을 따른다: 제목 → 한 줄 설명 → 「＋ 넣기 N」 → 「－ 빼기 N」 → [취소][N개 바꾸기].
  */
 import React from 'react';
+import { CC, Check, DoneCard, ROW_BTN_H, cardBtn, cardShell, cardSub, cardTitle, checkBtn } from './ui/ChatCard';
 import { applyFridgeChanges, estimateFor, type AddProposal, type FridgeProposal, type RemoveProposal } from '../utils/fridgeTool';
 import type { StorageKind } from '../utils/shelfLife';
 
@@ -24,10 +25,7 @@ export type FridgeCardState = {
 
 const BOX_LABEL: Record<StorageKind, string> = { frozen: '냉동', fridge: '냉장', room: '실온' };
 
-const C = {
-  g900: '#17181C', g700: '#45474F', g500: '#868B94', g300: '#D1D3D8', g100: '#F2F3F6',
-  brand: '#1A1A1E', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F', delbg: '#FDECEA',
-};
+const C = CC;
 
 function dateLabel(dot: string | null): string {
   if (!dot) return '소비기한 모름';
@@ -42,24 +40,6 @@ function leftLabel(days: number | null): string {
   return `${days}일 남음`;
 }
 
-const Check: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, disabled }) => (
-  <span
-    aria-hidden
-    style={{
-      width: 24, height: 24, borderRadius: '50%', flex: 'none',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: on ? C.brand : 'transparent',
-      border: on ? 'none' : `2px solid ${disabled ? C.g100 : C.g300}`,
-    }}
-  >
-    {on && (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 12.5l4.5 4.5L19 7.5" />
-      </svg>
-    )}
-  </span>
-);
-
 const Label: React.FC<{ kind: 'add' | 'del'; n: number }> = ({ kind, n }) => (
   <span
     style={{
@@ -68,7 +48,7 @@ const Label: React.FC<{ kind: 'add' | 'del'; n: number }> = ({ kind, n }) => (
       color: kind === 'add' ? C.add : C.del, background: kind === 'add' ? C.addbg : C.delbg,
     }}
   >
-    {kind === 'add' ? '＋ 넣기' : '－ 빼기'} {n}
+    {kind === 'add' ? '넣기' : '빼기'} {n}
   </span>
 );
 
@@ -86,21 +66,7 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
   const [error, setError] = React.useState('');
 
   if (state.phase === 'done') {
-    return (
-      <div style={{ marginTop: 8, background: '#fff', borderRadius: 18, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, border: `1px solid ${C.g100}` }}>
-        <span style={{ width: 34, height: 34, borderRadius: '50%', background: C.addbg, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={C.add} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 700, color: C.g900 }}>냉장고를 바꿨어요</div>
-          <div style={{ fontSize: 12.5, color: C.g500, marginTop: 2 }}>{state.summary}</div>
-          {state.warn && <div style={{ fontSize: 12, color: C.del, marginTop: 2 }}>{state.warn}</div>}
-        </div>
-        <button type="button" onClick={onOpenFridge} style={{ marginLeft: 'auto', border: 'none', background: 'none', fontSize: 13, fontWeight: 600, color: C.g500, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-          보기 ›
-        </button>
-      </div>
-    );
+    return <DoneCard title="냉장고를 바꿨어요" lines={state.summary ? [state.summary] : []} warn={state.warn} onView={onOpenFridge} />;
   }
   if (state.phase === 'cancelled' || state.phase === 'expired') {
     return (
@@ -144,11 +110,11 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
   };
 
   return (
-    <div style={{ marginTop: 8, background: '#fff', borderRadius: 22, padding: '20px 18px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.08)', border: `1px solid ${C.g100}` }}>
-      <div style={{ fontSize: state.suggest ? 16 : 18, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-.4px', color: C.g900 }}>
+    <div style={cardShell}>
+      <div style={cardTitle}>
         {nothing ? '바꿀 재료를 찾지 못했어요' : state.suggest ? '찾으신 재료를 냉장고에 넣어 둘까요?' : '냉장고를 이렇게 바꿀까요?'}
       </div>
-      <div style={{ fontSize: 13, color: C.g500, marginTop: 4 }}>
+      <div style={cardSub}>
         {nothing ? '재료 이름을 다시 말해 주세요.' : '누르기 전에는 바뀌지 않아요'}
       </div>
 
@@ -158,14 +124,14 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
           {adds.map((a, i) => {
             const disabled = a.status !== 'ok';
             return (
-              <div key={`a-${a.name}`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 58, borderBottom: i < adds.length - 1 ? `1px solid ${C.g100}` : 'none', opacity: disabled ? 0.6 : 1 }}>
+              <div key={`a-${a.name}`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, borderBottom: i < adds.length - 1 ? `1px solid ${C.g100}` : 'none', opacity: disabled ? 0.6 : 1 }}>
                 <button
                   type="button"
                   disabled={disabled}
                   aria-pressed={a.on}
                   aria-label={`${a.name} 넣기`}
                   onClick={() => setAdds(prev => prev.map((x, k) => (k === i ? { ...x, on: !x.on } : x)))}
-                  style={{ border: 'none', background: 'none', padding: 0, cursor: disabled ? 'default' : 'pointer', display: 'flex' }}
+                  style={checkBtn(disabled)}
                 >
                   <Check on={a.on} disabled={disabled} />
                 </button>
@@ -180,7 +146,7 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
                     aria-label={`${a.name} 보관 위치`}
                     value={a.storage}
                     onChange={e => void changeStorage(i, e.target.value as StorageKind)}
-                    style={{ flex: 'none', border: 'none', background: C.g100, borderRadius: 9, padding: '7px 8px', fontSize: 13, fontWeight: 600, color: C.g700 }}
+                    style={{ flex: 'none', border: 'none', background: C.g100, borderRadius: 9, height: ROW_BTN_H, padding: '0 8px', fontSize: 13, fontWeight: 600, color: C.g700 }}
                   >
                     {(['fridge', 'frozen', 'room'] as StorageKind[]).map(b => <option key={b} value={b}>{BOX_LABEL[b]}</option>)}
                   </select>
@@ -197,14 +163,14 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
           {removes.map((r, i) => {
             const disabled = r.status !== 'ok';
             return (
-              <div key={`r-${r.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 58, borderBottom: i < removes.length - 1 ? `1px solid ${C.g100}` : 'none', opacity: disabled ? 0.6 : 1 }}>
+              <div key={`r-${r.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, borderBottom: i < removes.length - 1 ? `1px solid ${C.g100}` : 'none', opacity: disabled ? 0.6 : 1 }}>
                 <button
                   type="button"
                   disabled={disabled}
                   aria-pressed={r.on}
                   aria-label={`${r.name} 빼기`}
                   onClick={() => setRemoves(prev => prev.map((x, k) => (k === i ? { ...x, on: !x.on } : x)))}
-                  style={{ border: 'none', background: 'none', padding: 0, cursor: disabled ? 'default' : 'pointer', display: 'flex' }}
+                  style={checkBtn(disabled)}
                 >
                   <Check on={r.on} disabled={disabled} />
                 </button>
@@ -226,7 +192,7 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
         <button
           type="button"
           onClick={() => onChange({ ...state, phase: 'cancelled' })}
-          style={{ flex: 1, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: C.g100, color: C.g700, fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+          style={cardBtn(false, 1)}
         >
           취소
         </button>
@@ -235,7 +201,7 @@ const FridgeChangeCard: React.FC<Props> = ({ state, onChange, onOpenFridge }) =>
             type="button"
             disabled={busy || count === 0}
             onClick={() => void confirm()}
-            style={{ flex: 2, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : '#FFFFFF', fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
+            style={cardBtn(true, 2, busy || count === 0)}
           >
             {busy ? '바꾸는 중…' : count === 0 ? '고른 게 없어요' : `${count}개 ${state.suggest ? '넣기' : '바꾸기'}`}
           </button>

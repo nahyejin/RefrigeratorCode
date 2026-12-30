@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯 4×1 「쿡 AI」(2026-12-30) — 검색창 두께. 위는 물어보는 줄, 아래는 바로 묻는 말 셋.
+     카드 높이는 **내용만큼**이다. 처음엔 4×2 를 꽉 채웠더니 너무 컸다(사용자 지적) — 칸이 커도 카드는 안 커지고 가운데 놓인다.
+     한 칸이 낮은 폰에서는 Provider 가 아랫줄을 숨겨 물어보는 줄만 남긴다.
+     위젯 안에서는 글자를 입력할 수 없어(RemoteViews) 누르면 앱의 쿡 AI 입력칸이 열린다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="vertical"
+        android:background="@drawable/widget_card_bg"
+        android:padding="8dp">
+
+        <LinearLayout
+            android:id="@+id/widget_ai_ask"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="2dp"
+            android:contentDescription="@string/widget_ai_ask">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="8dp"
+                android:src="@drawable/ic_widget_chat"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/widget_ai_ask"
+                android:textSize="15sp"
+                android:textColor="@color/widget_label"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:padding="8dp"
+                android:background="@drawable/widget_ai_send"
+                android:src="@drawable/ic_widget_arrow_up"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_ai_chips"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_ai_chip_0"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:background="@drawable/widget_ai_chip"
+                android:text="@string/widget_ai_fridge"
+                android:textSize="12sp"
+                android:textColor="@color/widget_icon"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/widget_ai_chip_1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:gravity="center"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:background="@drawable/widget_ai_chip"
+                android:text="@string/widget_ai_expiry"
+                android:textSize="12sp"
+                android:textColor="@color/widget_icon"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/widget_ai_chip_2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:gravity="center"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:background="@drawable/widget_ai_chip"
+                android:text="@string/widget_ai_plan"
+                android:textSize="12sp"
+                android:textColor="@color/widget_icon"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

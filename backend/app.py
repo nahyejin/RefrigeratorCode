@@ -797,6 +797,12 @@ def get_filtered_recipes():
     keyword = request.args.get('keyword', '').strip()
     my_ingredients_raw = request.args.get('my_ingredients', '').strip()
     my_ingredients = [i.strip() for i in my_ingredients_raw.split(',') if i.strip()]
+    # 「계란」·「국수」처럼 적힌 이름을 레시피 쪽 대표어(「달걀」·「면」)로 맞춘다. 앱도 바꿔서 보내지만 앱을 막 켠 때는
+    # 사전을 다 읽기 전이라 적힌 그대로 와서, 같은 냉장고인데 첫 화면과 다음 화면의 결과가 달랐다(2026-12-30).
+    if my_ingredients:
+        _search_term_groups('')  # 사전(동의어) 캐시를 채운다
+        _a2c = _SEARCH_ALIAS.get('a2c', {})
+        my_ingredients = [_a2c.get(re.sub(r'\s+', '', i), i) for i in my_ingredients]
     # 들깨가 있으면 들깨가루도, 청양고추가 있으면 그냥 「고추」도 있는 것으로 친다(ingredient_equivalents.py).
     # 지금 깔린 앱이 보내는 목록에도 서버에서 넓혀 줘서, 앱 업데이트 전에도 정렬·필터가 맞는다.
     my_ingredients = expand_owned(my_ingredients)

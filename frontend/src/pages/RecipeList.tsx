@@ -358,6 +358,8 @@ async function loadRecipesPaged(
     excludeIngredients?: string[];
     categoryKeywords?: Record<string, string[]>;
     appliedExpiryIngredients?: string[];
+    maxLack?: number;
+    expiryFirst?: boolean;
   } = {},
   categoryKeywordTree?: FilterKeywordTree | null
 ): Promise<{recipes: any[], total: number}> {
@@ -433,11 +435,20 @@ async function loadRecipesPaged(
     // 임박재료 필터 추가
     if (filters.appliedExpiryIngredients && filters.appliedExpiryIngredients.length > 0) {
       params.append('applied_expiry_ingredients', filters.appliedExpiryIngredients.join(','));
+      if (filters.expiryFirst) params.append('expiry_first', '1');
     }
+    // 부족해도 되는 재료 — 서버가 전체에서 거른다. 예전엔 받아 온 200건 안에서만 걸러 뒤에 있는 게 안 나왔다(2026-12-30).
+    if (filters.maxLack !== undefined) params.append('max_lack', String(filters.maxLack));
 
     // 서버가 매칭률을 계산할 수 있도록 내 보유 재료 전달.
     // 서버는 재료 사전을 모르고 문자열을 그대로 비교하므로, 여기서 대표어로
     // 맞춰서 보낸다 (안 그러면 동의어·옛 대표어가 서버 매칭에서 통째로 빠진다).
+    // 사전을 다 읽을 때까지 기다린다(최대 2.5초 — 못 읽어도 서버가 이름을 맞춰 준다). 안 기다리면 앱을 막 켠 때
+    // 「계란」이 그대로 나가 결과가 다르고, 미리 받아 둔 첫 화면과 조건이 어긋나 같은 요청을 두 번 했다(2026-12-30).
+    await Promise.race([
+      preloadIngredientSynonymDict().catch(() => {}),
+      new Promise<void>(resolve => setTimeout(resolve, 2500)),
+    ]);
     try {
       const my = getMyIngredientsAsKeywords();
       if (my && my.length > 0) {
@@ -468,6 +479,8 @@ async function loadRecipesPaged(
       && !filters?.keyword && !(filters?.includeIngredients?.length)
       && !(filters?.excludeIngredients?.length) && !filters?.platform
       && !(filters?.appliedExpiryIngredients?.length)
+      // 테마·부족 재료를 안 보면 필터를 걸어도 미리 받아 둔 「조건 없는 목록」이 그대로 나온다(2026-12-30)
+      && !Object.values(filters?.categoryKeywords || {}).some(v => v?.length) && filters?.maxLack === undefined
       && (filters?.matchRateMin ?? defaultMatchRateMin()) === defaultMatchRateMin()
       && (filters?.matchRateMax ?? 100) === 100;
     if (canUsePrefetch) {
@@ -511,7 +524,7 @@ async function loadRecipesPaged(
     });
     console.log('[RecipeList] API 응답 플랫폼별 분포:', platformCounts);
     
-    const total = response.data?.total || recipes.length;
+    const total = response.data?.total ?? recipes.length;
     console.log('[RecipeList] 최종 반환값:', { recipesCount: recipes.length, total });
     
     return {
@@ -614,8 +627,11 @@ const RecipeList: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   /** 요청 순번 — 늦게 온 옛 응답이 새 응답을 덮지 못하게 한다 */
   const requestSeqRef = useRef(0);
-  /** effect 가 자기 자신을 다시 부르지 않도록, 길이는 ref 로 본다 */
-  const cachedCountRef = useRef(0);
+  /** 서버에서 몇 쪽까지 받았나(20건씩). 겹친 글을 빼면 개수로는 쪽을 셀 수 없다. */
+  const loadedPagesRef = useRef(0);
+  const backgroundBusyRef = useRef(false);
+  /** 「다시 시도」 — 조건이 그대로여도 다시 받게 하는 신호 */
+  const [retryNonce, setRetryNonce] = useState(0);
   /** 마지막으로 서버에 보낸 필터 — 뒷페이지를 이어 받을 때 같은 조건이어야 한다 */
   const lastFilterParamsRef = useRef<any>({});
   const [lastFilterHash, setLastFilterHash] = useState<string>(''); // 마지막 필터 조건의 해시값 (필터 변경 감지용)
@@ -777,6 +793,9 @@ const RecipeList: React.FC = () => {
     event?.preventDefault();
     setPage(1);
     setIncludeKeyword(keywordSearchInput.trim());
+    setFavoriteOnly(false);
+    // 폰 자판을 내려 결과가 바로 보이게
+    (document.activeElement as HTMLElement | null)?.blur?.();
   }, [keywordSearchInput]);
 
   // 지금 고른 조건 전체(검색어·정렬·매칭률·부족 재료·임박 재료·포함/제외·채널·필터)
@@ -851,7 +870,16 @@ const RecipeList: React.FC = () => {
     setExcludeIngredients([]);
     setSelectedCategoryKeywords(initialFilterState);
     setAppliedExpiryIngredients([]);
+    setFavoriteOnly(false);
   }, []);
+
+  /** 검색어는 두고 나머지 조건만 푼다 — 「검색은 맞는데 필터 때문에 안 나오는」 때 한 번에 */
+  const clearFiltersKeepKeyword = useCallback(() => {
+    const keyword = includeKeyword;
+    resetConditions();
+    setKeywordSearchInput(keyword);
+    setIncludeKeyword(keyword);
+  }, [includeKeyword, resetConditions]);
 
   /** 최근 검색조건을 눌렀을 때 — 그 당시 조건을 통째로 되살린다 */
   const applyRecentSearch = useCallback((c: SearchCondition) => {
@@ -1710,11 +1738,16 @@ const RecipeList: React.FC = () => {
 
   // 필터 조건 및 정렬 기준 변경 감지
   // 초기 로드 시에도 기본값 [DEFAULT_MATCH_MIN, 100]을 사용하도록 보장
+  /**
+   * 실제로 거는 매칭률 구간. **검색어가 있고 구간이 기본값이면 하한을 두지 않는다**(2026-12-30) — 이름을 대고 찾는 사람은
+   * 냉장고와 덜 맞아도 그 요리를 보고 싶다. 하한 10% 때문에 「두쫀쿠」 65건 중 14건만 나왔다. 직접 고른 구간은 그대로 지킨다.
+   */
+  const effectiveMatchRange = useMemo<[number, number]>(
+    () => (includeKeyword.trim() && matchRange[0] === DEFAULT_MATCH_MIN && matchRange[1] === 100
+      ? [0, 100] : [matchRange[0], matchRange[1]]),
+    [includeKeyword, matchRange]);
+
   const filterHash = useMemo(() => {
-    // 초기 로드 시 기본값 강제 적용 (sessionStorage에 저장된 값이 있어도 초기 로드 시에는 기본값 사용)
-    // 초기 로드 기본값은 냉장고 상태에 따라 갈린다 (getInitialSortBarState 참고).
-    const effectiveMatchRange = initialLoadDone.current ? matchRange : initialSortBarState.matchRange;
-    
     return JSON.stringify({
       selectedChannel,
       includeKeyword,
@@ -1723,9 +1756,10 @@ const RecipeList: React.FC = () => {
       selectedCategoryKeywords,
       matchRange: effectiveMatchRange,
       appliedExpiryIngredients,
+      maxLack,
       sortType // 정렬 기준도 필터 해시에 포함
     });
-  }, [selectedChannel, includeKeyword, includeIngredients, excludeIngredients, selectedCategoryKeywords, matchRange, appliedExpiryIngredients, sortType]);
+  }, [selectedChannel, includeKeyword, includeIngredients, excludeIngredients, selectedCategoryKeywords, effectiveMatchRange, appliedExpiryIngredients, maxLack, sortType]);
 
   /*
    * 점은 여기서 켜고 끄지 않는다.
@@ -1736,13 +1770,6 @@ const RecipeList: React.FC = () => {
    * 묶었다 — 화면이 사라져도 요청이 살아 있으면 점도 살아 있다.
    */
 
-  // `cachedFilteredRecipes` 의 길이를 ref 로도 들고 있는다.
-  // 아래 필터 effect 가 이 길이를 보는데, **상태로 보면 자기가 캐시를 비우는
-  // 순간 자신을 다시 불러** 같은 조건을 두 번 받아 온다.
-  useEffect(() => {
-    cachedCountRef.current = cachedFilteredRecipes.length;
-  }, [cachedFilteredRecipes]);
-
   // 필터 조건이 변경되면 전체 필터링된 결과를 한 번에 받아서 캐싱
   useEffect(() => {
     // 상태 복원 중이면 스킵
@@ -1752,16 +1779,14 @@ const RecipeList: React.FC = () => {
     }
     
     // 필터 조건이 변경되지 않았으면 스킵 (단, 초기 로드 시에는 실행)
-    //
-    // 길이는 **ref 로 본다.** 상태로 보면 이 effect 가 아래에서 캐시를 `[]` 로
-    // 비우는 순간 의존성이 바뀌어 **자기 자신을 다시 부른다** — 같은 조건을
-    // 두 번 받아 오게 된다.
-    if (filterHash === lastFilterHash && cachedCountRef.current > 0 && initialLoadDone.current) {
+    // (결과가 0건인 조건도 「받은 것」이다 — 예전엔 0건이면 같은 조건을 한 번 더 받아 화면이 두 번 깜빡였다.)
+    if (filterHash === lastFilterHash && initialLoadDone.current) {
       return;
     }
 
     // 이번 요청의 순번. 늦게 온 옛 응답이 새 응답을 덮지 못하게 한다.
     const mySeq = ++requestSeqRef.current;
+    backgroundBusyRef.current = false;
 
     setLoading(true);
     setLoadError(null);
@@ -1779,14 +1804,8 @@ const RecipeList: React.FC = () => {
     setFilteredRecipes([]);
     setCachedFilteredRecipes([]);
     
-    // 필터 조건과 재료 매칭도 필터를 서버에 전달 (사용자가 선택한 정렬 기준 사용)
-    // 초기 로드 시에는 기본값을 강제 적용한다.
-    // 냉장고가 비어 있으면 그 기본값이 [0, 100] 이라 아무것도 안 걸러진다
-    // (getInitialSortBarState 설명 참고).
-    const effectiveMatchRange = initialLoadDone.current
-      ? matchRange
-      : initialSortBarState.matchRange;
-    
+    // 필터 조건과 재료 매칭도 필터를 서버에 전달 (사용자가 선택한 정렬 기준 사용).
+    // 냉장고가 비어 있으면 구간이 [0, 100] 이라 아무것도 안 걸러진다(getInitialSortBarState 설명 참고).
     // sortType을 서버 API의 sort_by 형식으로 변환
     const getSortByForAPI = (sortType: string): string => {
       switch (sortType) {
@@ -1802,12 +1821,15 @@ const RecipeList: React.FC = () => {
       matchRateMin: effectiveMatchRange[0],
       matchRateMax: effectiveMatchRange[1],
       sortBy: getSortByForAPI(sortType), // 사용자가 선택한 정렬 기준 사용
-      platform: selectedChannel.length > 0 ? selectedChannel[0] : undefined,
+      // 둘 다 고르면 전체다 — 예전엔 먼저 고른 채널만 나왔다(2026-12-30)
+      platform: selectedChannel.length === 1 ? selectedChannel[0] : undefined,
       keyword: includeKeyword || undefined,
       includeIngredients: includeIngredients.length > 0 ? includeIngredients : undefined,
       excludeIngredients: excludeIngredients.length > 0 ? excludeIngredients : undefined,
       categoryKeywords: selectedCategoryKeywords && Object.keys(selectedCategoryKeywords).length > 0 ? selectedCategoryKeywords : undefined,
-      appliedExpiryIngredients: appliedExpiryIngredients.length > 0 ? appliedExpiryIngredients : undefined
+      appliedExpiryIngredients: appliedExpiryIngredients.length > 0 ? appliedExpiryIngredients : undefined,
+      expiryFirst: sortType === 'expiry',
+      maxLack: maxLack === 'unlimited' ? undefined : maxLack
     };
     
     // 프로그레스 바를 부드럽게 증가시키는 헬퍼 함수
@@ -1879,6 +1901,7 @@ const RecipeList: React.FC = () => {
       
       // 1페이지를 즉시 캐시에 저장하고 표시
       setCachedFilteredRecipes(firstPageRecipes);
+      loadedPagesRef.current = 1;
       setTotal(initialTotal);
       setServerTotal(initialTotal);
       setPage(1); // 필터 변경 시 항상 1페이지로 리셋
@@ -1948,6 +1971,7 @@ const RecipeList: React.FC = () => {
 
               // 각 페이지가 로드될 때마다 캐시 업데이트 (점진적 로딩)
               setCachedFilteredRecipes([...allRecipes]);
+              loadedPagesRef.current = page;
               
               console.log(`[RecipeList] 페이지 ${page}/${totalPages} 로드 완료 (백그라운드)`);
             } catch (error) {
@@ -1965,7 +1989,8 @@ const RecipeList: React.FC = () => {
         };
         
         // 백그라운드 로딩 시작 (비동기로 실행, 사용자 경험에 영향 없음)
-        loadRemainingPages();
+        backgroundBusyRef.current = true;
+        void loadRemainingPages().finally(() => { if (mySeq === requestSeqRef.current) backgroundBusyRef.current = false; });
       }
     }).catch(error => {
       console.error('Error loading recipes:', error);
@@ -1982,7 +2007,7 @@ const RecipeList: React.FC = () => {
         progressAnimationRef.current = null;
       }
     });
-  }, [filterHash, lastFilterHash, restoreDone, selectedChannel, includeKeyword, includeIngredients, excludeIngredients, selectedCategoryKeywords, matchRange, appliedExpiryIngredients, categoryKeywordTree, loadRecipesPaged]);
+  }, [filterHash, lastFilterHash, restoreDone, retryNonce, selectedChannel, includeKeyword, includeIngredients, excludeIngredients, selectedCategoryKeywords, effectiveMatchRange, appliedExpiryIngredients, maxLack, categoryKeywordTree, loadRecipesPaged]);
   
   // 상태가 변경될 때마다 sessionStorage에 저장
   useEffect(() => {
@@ -2105,6 +2130,7 @@ const RecipeList: React.FC = () => {
         setFilteredRecipes([]);
         setLastFilterHash('');
         initialLoadDone.current = false;
+        dropInflightRecipeList();   // 재료가 바뀌면 받아 둔 것은 못 쓴다
         
         sessionStorage.removeItem(STORAGE_KEY_RECIPE_LIST);
         sessionStorage.setItem(STORAGE_KEY_INGREDIENTS_HASH, currentIngredientsHash);
@@ -2125,6 +2151,9 @@ const RecipeList: React.FC = () => {
   // 페이지 변경 시에도 캐시된 데이터에서 페이지네이션
   useEffect(() => {
     if (cachedFilteredRecipes.length === 0) {
+      // 그려 둔 목록도 비운다. 조건이 바뀌는 순간에는 이 계산이 **옛 목록으로 한 번 더** 돌아, 새 조건이 0건이면
+      // 「총 0건」 아래에 앞 검색의 요리가 그대로 남았다(2026-12-30).
+      setRecipes(prev => (prev.length ? [] : prev));
       return;
     }
 
@@ -2177,9 +2206,7 @@ const RecipeList: React.FC = () => {
     }
 
     // 서버에서 정렬된 데이터이지만, 동의어 처리를 고려하여 프론트엔드에서 다시 정렬해야 함
-    const effectiveSortType = initialLoadDone.current ? sortType : 'match';
-    // 초기 로드 기본값은 냉장고 상태에 따라 갈린다 (getInitialSortBarState 참고).
-    const effectiveMatchRange = initialLoadDone.current ? matchRange : initialSortBarState.matchRange;
+    const effectiveSortType = sortType;
     const [matchMin, matchMax] = effectiveMatchRange;
 
     // 동의어 반영 후 매칭률이 바뀌므로, 사용자가 고른 구간(예: 60~90%)을 클라이언트에서 다시 적용
@@ -2215,14 +2242,9 @@ const RecipeList: React.FC = () => {
     const paginatedRecipes = sortedRecipes.slice(startIndex, endIndex);
 
     setRecipes(paginatedRecipes);
-  }, [sortType, cachedFilteredRecipes, page, size, myIngredients, appliedExpiryIngredients, maxLack, initialLoadDone, matchRange, lastFilterHash]);
+  }, [sortType, cachedFilteredRecipes, page, size, myIngredients, appliedExpiryIngredients, maxLack, initialLoadDone, effectiveMatchRange, lastFilterHash]);
   
-  // 필터가 변경되면 초기 로드 플래그 리셋 (필터 적용 시 다시 로드)
-  useEffect(() => {
-    if (selectedCategoryKeywords && Object.keys(selectedCategoryKeywords).length > 0) {
-      initialLoadDone.current = false;
-    }
-  }, [selectedCategoryKeywords]);
+  // (예전엔 테마를 고르면 여기서 「첫 로드」 표시를 되돌렸다. 그동안 바꾼 매칭도·정렬이 무시되고 기본값으로 받아 왔다 — 2026-12-30 뺌)
   
   // RecipeSortBar에서 임박 재료와 maxLack 필터를 적용하여 filteredRecipes를 업데이트함
   // 재료 매칭도 필터는 서버에서 적용됨
@@ -2265,18 +2287,22 @@ const RecipeList: React.FC = () => {
     if (extendingRef.current) return;
 
     const PAGE_SIZE = 20;
+    // 처음 10쪽을 배경에서 받는 중이면 기다린다 — 같은 쪽을 두 번 받았다(2026-12-30)
+    if (backgroundBusyRef.current) return;
     // 받은 개수가 20의 배수가 아니면 서버의 마지막 페이지까지 이미 받은 것이다. 예전엔 여기서도
     // `floor(loaded/20)+1` 페이지를 다시 받아 **1페이지를 한 번 더 붙였다** — 이전 조건의 큰 total 이
     // 잠깐 남아 있는 동안 1건짜리 결과가 같은 레시피 2장으로 보였다(2026-10-08 보리새우+어묵 「총 2건」).
-    if (loaded % PAGE_SIZE !== 0) return;
+    // (겹친 글을 뺀 뒤의 개수로 세면 한 건만 겹쳐도 영영 멈춘다 — 받은 쪽수로 센다, 2026-12-30)
+    if (loadedPagesRef.current * PAGE_SIZE >= serverTotal) return;
     extendingRef.current = true;
     const mySeq = requestSeqRef.current;
-    const from = loaded / PAGE_SIZE + 1;
+    const from = loadedPagesRef.current + 1;
     const AHEAD = 5;
 
     (async () => {
       try {
         const grown: any[] = [];
+        let reached = from - 1;
         for (let p = from; p < from + AHEAD; p++) {
           if (mySeq !== requestSeqRef.current) return;   // 조건이 바뀌었으면 그만
           if ((p - 1) * PAGE_SIZE >= serverTotal) break;
@@ -2285,8 +2311,10 @@ const RecipeList: React.FC = () => {
           );
           if (!more || more.length === 0) break;
           grown.push(...more);
+          reached = p;
         }
         if (grown.length && mySeq === requestSeqRef.current) {
+          loadedPagesRef.current = reached;
           // 같은 레시피가 두 번 붙지 않게 id 로 거른다
           setCachedFilteredRecipes(prev => {
             const seen = new Set(prev.map((r: any) => r.id));
@@ -2408,15 +2436,19 @@ const RecipeList: React.FC = () => {
           }}
         >
           <input
-            type="text"
+            type="search"
+            enterKeyHint="search"
+            // 폰 자판의 「완료」는 검색을 보내지 않고 자판만 내린다 — 다 적고 칸을 벗어나면 그 말로 찾는다(2026-12-30).
+            onBlur={() => { if (keywordSearchInput.trim() !== includeKeyword) { setPage(1); setIncludeKeyword(keywordSearchInput.trim()); } }}
             value={keywordSearchInput}
             onChange={e => setKeywordSearchInput(e.target.value)}
             // 무엇을 찾는 칸인지부터 적는다 — `꼭 포함할 키워드` 만으로는
             // 어디서 무엇을 찾는지 알 수 없다(2026-10-08 지적).
             placeholder="레시피 제목·재료로 찾기 (예: 김치찌개)"
             aria-label="꼭 포함할 키워드 검색"
-            className="w-full border border-gray-300 rounded-full text-sm placeholder-[#9A9AA2] focus:outline-none"
+            className="recipe-search-input w-full border border-gray-300 rounded-full text-sm placeholder-[#9A9AA2] focus:outline-none"
             style={{
+              WebkitAppearance: 'none',
               minHeight: 42,
               padding: '0 46px 0 18px',
               backgroundColor: '#FFFFFF',
@@ -2564,6 +2596,7 @@ const RecipeList: React.FC = () => {
           setSortType={setSortType}
           matchRange={matchRange}
           setMatchRange={setMatchRange}
+          shownMatchRange={effectiveMatchRange}
           maxLack={maxLack}
           setMaxLack={setMaxLack}
           appliedExpiryIngredients={appliedExpiryIngredients}
@@ -2734,7 +2767,7 @@ const RecipeList: React.FC = () => {
                     }}>
                       <div>{loadError}</div>
                       <button
-                        onClick={() => { setLastFilterHash(''); setLoadError(null); }}
+                        onClick={() => { setLastFilterHash(''); setLoadError(null); setRetryNonce(n => n + 1); }}
                         style={{
                           padding: '10px 20px', borderRadius: 10, cursor: 'pointer',
                           border: '1px solid var(--line-200, #E5E5EA)',
@@ -2750,11 +2783,10 @@ const RecipeList: React.FC = () => {
 
                 // 로딩이 완료되었고 캐시된 데이터가 있을 때만 "노데이터" 화면 표시
                 // (로딩 중이거나 데이터가 로드 중일 때는 표시하지 않음)
-                if (cachedFilteredRecipes.length === 0 && !loading) {
-                  // 데이터 로드가 완료되었지만 캐시가 비어있으면 빈 화면 표시하지 않음
-                  // (로딩 화면이 계속 표시됨)
-                  return null;
-                }
+                //
+                // **「0건」과 「아직 안 받음」을 가른다**(2026-12-30). 예전엔 둘 다 `null` 이라, 검색 결과가 0건이면
+                // 안내도 없이 흰 화면만 남았다 — 「검색하면 막 안 나온다」의 하나.
+                if (cachedFilteredRecipes.length === 0 && lastFilterHash !== filterHash && !favoriteOnly) return null;
                 
                 if (shouldShowNoIngredientsMessage) {
                   return (
@@ -2780,26 +2812,42 @@ const RecipeList: React.FC = () => {
                     </div>
                   );
                 } else if (hasIngredientsButNoRecipes) {
+                  const keyword = includeKeyword.trim();
+                  const filters = describeCondition({ ...currentCondition, keyword: '', sortType: buildBaseCondition().sortType }, buildBaseCondition());
+                  const hasFilters = filters !== '기본 조건';
+                  // 「필터 3」만으로는 뭘 풀어야 할지 모른다 — 고른 이름을 적는다
+                  const themes = Object.values(selectedCategoryKeywords || {}).flat() as string[];
+                  const filtersText = themes.length ? filters.replace(/필터 \d+$/, themes.join(', ')) : filters;
                   return (
                     <div style={{
                       textAlign: 'center',
-                      padding: '180px 20px',
+                      padding: '72px 20px',
                       color: '#6A6A73',
                       fontSize: '15px',
                       lineHeight: '1.6',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      justifyContent: 'center',
                       gap: '20px',
-                      minHeight: '50vh'
+                      wordBreak: 'keep-all',
                     }}>
                       {/* 맞는 게 없는 화면 — 「딱 맞지 않음」은 예외로 재료가 받침 옆으로 굴러 나간 모양(로고 가이드) */}
                       <BrandMark ingredient="tomato" rolledOut size={92} title="맞는 레시피 없음" />
                       <div>
-                        조건에 맞는 레시피가 없어요.<br />
-                        재료를 추가하거나 조건을 넓혀 보세요.
+                        <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--ink-900)' }}>
+                          {keyword ? `「${keyword}」 요리를 못 찾았어요` : '조건에 맞는 요리가 없어요'}
+                        </div>
+                        {hasFilters ? `지금 걸린 조건: ${filtersText}` : keyword ? '다른 이름으로 찾거나 쿡 AI에게 물어보세요' : '재료를 더 넣어 보세요'}
                       </div>
+                      {(hasFilters || keyword) && (
+                        <button
+                          type="button"
+                          onClick={() => (hasFilters ? clearFiltersKeepKeyword() : navigate('/cook-ai', { state: { ask: `${keyword} 만드는 법 알려 줘` } }))}
+                          style={{ height: 48, padding: '0 20px', borderRadius: 12, border: 'none', background: 'var(--action)', color: 'var(--action-fg)', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          {hasFilters ? '조건 지우고 다시 찾기' : '쿡 AI에게 물어보기'}
+                        </button>
+                      )}
                     </div>
                   );
                 } else {

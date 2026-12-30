@@ -16,6 +16,7 @@ import { openCookMode } from '../utils/cookMode';
 import RecipeActCard, { type RecipeActState } from './RecipeActCard';
 import SortChoiceCard, { type SortChoiceState, type SortOption } from './SortChoiceCard';
 import { proposeRecipeActs, type ServerAct } from '../utils/recipeTool';
+import { Chevron } from './ui/ChatCard';
 import MealPlanCard, { type MealPlanState } from './MealPlanCard';
 import { planDates, planInputs } from '../utils/planTool';
 import { toDateKey } from '../utils/mealPlan';
@@ -509,6 +510,13 @@ const RecipeChatWidget: React.FC = () => {
     return () => clearTimeout(timer);
   }, [messages]);
 
+  // 쿡 AI 위젯에서 고른 말은 **입력칸에 채워만** 둔다(보내기는 직접 — 한 번 물을 때마다 횟수가 줄어서, 2026-12-30).
+  useEffect(() => {
+    const ask = (location.state as { ask?: string } | null)?.ask;
+    if (open && ask) setInput(ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key, open]);
+
   useEffect(() => {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 50);
@@ -807,7 +815,7 @@ const RecipeChatWidget: React.FC = () => {
                         onClick={() => void sendMessage(q)}
                         disabled={loading}
                         style={{
-                          minHeight: 44, padding: '0 18px', borderRadius: 22, border: '1px solid var(--line-200)', background: 'var(--surface)',
+                          minHeight: 40, padding: '0 16px', borderRadius: 20, border: '1px solid var(--line-200)', background: 'var(--surface)',
                           fontFamily: 'inherit', cursor: 'pointer', fontSize: 15, fontWeight: 500, lineHeight: 1.4, color: 'var(--ink-700)', wordBreak: 'keep-all',
                         }}
                       >
@@ -856,7 +864,7 @@ const RecipeChatWidget: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => navigate(msg.action!.path)}
-                        className="mt-2 h-9 px-3 rounded-lg text-[13px] font-bold"
+                        className="mt-2 h-10 px-4 rounded-[10px] text-[14px] font-semibold"
                         style={{ background: 'var(--action)', color: '#FFFFFF', border: 'none', cursor: 'pointer' }}
                       >
                         {msg.action.label} ›
@@ -887,7 +895,7 @@ const RecipeChatWidget: React.FC = () => {
                           track('recipe_open', String(msg.askRecipe!.id));
                           openCookMode({ id: msg.askRecipe!.id, title: msg.askRecipe!.title, link: msg.askRecipe!.link, myIngredients: getFridgeItems().map(i => i.name) });
                         }}
-                        className="mt-2 h-9 px-3 rounded-lg text-[13px] font-bold"
+                        className="mt-2 h-10 px-4 rounded-[10px] text-[14px] font-semibold"
                         style={{ background: '#F2F3F6', color: '#17181C', border: 'none', cursor: 'pointer', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                       >
                         {msg.askRecipe.title} 열기 ›
@@ -930,12 +938,12 @@ const RecipeChatWidget: React.FC = () => {
                     {!msg.typing && msg.basis && msg.basis.picked > 0 && (
                       <details
                         className="mt-2"
-                        style={{ background: 'var(--surface)', border: '1px solid var(--line-200)', borderRadius: 12, padding: '8px 12px' }}
                       >
-                        <summary style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-700)', cursor: 'pointer', listStyle: 'none' }}>
-                          근거 · 후보 {msg.basis.considered}개를 살펴보고 {msg.basis.picked}개를 골랐어요 ▾
+                        {/* 카드가 아니라 덧붙이는 말이라 테두리 없이 작은 글씨로 */}
+                        <summary style={{ minHeight: 36, display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 500, color: 'var(--ink-500)', cursor: 'pointer', listStyle: 'none' }}>
+                          후보 {msg.basis.considered}개 중 {msg.basis.picked}개를 골랐어요<Chevron />
                         </summary>
-                        <ul style={{ margin: '8px 0 0', paddingLeft: 16, fontSize: 12, lineHeight: 1.6, color: 'var(--ink-500)' }}>
+                        <ul style={{ margin: '2px 0 0', paddingLeft: 16, listStyle: 'disc', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>
                           {msg.basis.lines.map((line, i) => (<li key={i}>{line}</li>))}
                         </ul>
                       </details>
@@ -1005,7 +1013,7 @@ const RecipeChatWidget: React.FC = () => {
                     type="button"
                     onClick={() => void sendMessage(q)}
                     style={{
-                      flex: 'none', height: 36, padding: '0 14px', borderRadius: 18, whiteSpace: 'nowrap',
+                      flex: 'none', height: 34, padding: '0 13px', borderRadius: 17, whiteSpace: 'nowrap',
                       background: 'var(--surface-sub)', border: 0, color: 'var(--ink-700)',
                       fontSize: 13, fontWeight: 500, cursor: 'pointer',
                     }}

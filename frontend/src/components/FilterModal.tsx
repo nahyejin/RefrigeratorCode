@@ -546,7 +546,8 @@ const FilterModal: React.FC<FilterModalProps> = ({
   const handleKeywordToggle = (main: string, keyword: string) => {
     setTempFilterState({
       ...tempFilterState,
-      [main]: [keyword] // Allow only single selection
+      // 한 분류에서 하나만. 고른 것을 다시 누르면 풀린다.
+      [main]: (tempFilterState[main] || []).includes(keyword) ? [] : [keyword]
     });
   };
 
@@ -824,7 +825,7 @@ const FilterModal: React.FC<FilterModalProps> = ({
 
           <AndDivider />
 
-          <FilterGroup index={3} title="테마" hint="여러 개 선택 가능">
+          <FilterGroup index={3} title="테마" hint="분류마다 하나씩">
             <div>
             {/* 고정: 선택된 키워드 pill (sticky) */}
             <div

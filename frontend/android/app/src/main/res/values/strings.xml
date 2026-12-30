@@ -7,15 +7,27 @@
          백엔드 NATIVE_APP_SCHEME·iOS 와 같은 값이라 그대로 둔다. -->
     <string name="custom_url_scheme">com.cookmatch.app</string>
     <string name="widget_camera_label">재료 찍기</string>
-    <string name="widget_chat_label">쿡 픽</string>
+    <string name="widget_chat_label">쿡 AI</string>
     <string name="widget_plan_label">식단 짜기</string>
     <!-- 위젯 이름·설명은 홈 화면 「위젯 추가」 목록에 그대로 보인다 — 한 줄에 들어가게 짧게, 앱 화면 이름(마이캘린더)과 같게 -->
     <string name="widget_quick_label">쿡매치 (가로)</string>
     <string name="widget_quick_square_label">쿡매치 (정사각형)</string>
-    <string name="widget_quick_square_description">쿡 픽을 크게, 재료 찍기·식단 짜기도</string>
-    <string name="widget_quick_description">재료 찍기·쿡 픽·식단 짜기 바로 열기</string>
+    <string name="widget_quick_square_description">쿡 AI를 크게, 재료 찍기·식단 짜기도</string>
+    <string name="widget_quick_description">재료 찍기·쿡 AI·식단 짜기 바로 열기</string>
     <string name="widget_camera_widget_label">쿡매치 (재료 찍기)</string>
     <string name="widget_camera_description">누르면 바로 재료 사진 찍기</string>
+    <string name="widget_ai_label">쿡 AI</string>
+    <string name="widget_ai_description">냉장고 재료로 뭐 해 먹을지 바로 물어보기</string>
+    <string name="widget_ai_ask">오늘 뭐 해 먹을까요?</string>
+    <string name="widget_ai_fridge">냉장고 재료로</string>
+    <string name="widget_ai_expiry">임박 재료로</string>
+    <string name="widget_ai_plan">일주일 식단</string>
+    <string name="widget_season_label">제철 밥상</string>
+    <string name="widget_season_description">지금 싼 제철 재료와 그 재료로 만든 요리</string>
+    <string name="widget_season_title">지금 싼 제철 재료</string>
+    <string name="widget_season_loading">시세를 불러오고 있어요</string>
+    <string name="widget_season_none">오늘은 크게 내린 재료가 없어요</string>
+    <string name="widget_season_source">예년 대비 · KAMIS %1$s</string>
     <string name="widget_calendar_label">마이캘린더</string>
     <string name="widget_calendar_description">이번 달 달력·목표·오늘 요리</string>
     <string name="widget_calendar_big_label">마이캘린더 (크게)</string>

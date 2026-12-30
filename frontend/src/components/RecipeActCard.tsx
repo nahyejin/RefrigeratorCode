@@ -6,6 +6,8 @@
  * 냉장고 카드(`FridgeChangeCard`)와 같은 모양(제목 → 한 줄 설명 → 줄들 → [취소][N개 하기]).
  */
 import React from 'react';
+import { CC, Check, DoneCard, ROW_BTN_H, cardBtn, cardShell, cardSub, cardTitle, checkBtn } from './ui/ChatCard';
+import { shortRecipeTitle } from '../utils/recipeTitle';
 import { actLabel, applyRecipeActs, isAddAction, rowStatus, type ActRow } from '../utils/recipeTool';
 
 export type RecipeActPhase = 'pending' | 'done' | 'cancelled' | 'expired';
@@ -20,28 +22,7 @@ export type RecipeActState = {
   viewPath?: string;
 };
 
-const C = {
-  g900: '#17181C', g700: '#45474F', g500: '#868B94', g300: '#D1D3D8', g100: '#F2F3F6',
-  brand: '#1A1A1E', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F', delbg: '#FDECEA',
-};
-
-const Check: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, disabled }) => (
-  <span
-    aria-hidden
-    style={{
-      width: 24, height: 24, borderRadius: '50%', flex: 'none',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: on ? C.brand : 'transparent',
-      border: on ? 'none' : `2px solid ${disabled ? C.g100 : C.g300}`,
-    }}
-  >
-    {on && (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 12.5l4.5 4.5L19 7.5" />
-      </svg>
-    )}
-  </span>
-);
+const C = CC;
 
 const STATUS_TEXT: Record<string, (row: ActRow) => string> = {
   exists: row => (row.action === 'plan' ? '이미 그 날에 있어요' : '이미 되어 있어요'),
@@ -62,25 +43,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
   const [error, setError] = React.useState('');
 
   if (state.phase === 'done') {
-    return (
-      <div style={{ marginTop: 8, background: '#fff', borderRadius: 18, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, border: `1px solid ${C.g100}` }}>
-        <span style={{ width: 34, height: 34, borderRadius: '50%', background: C.addbg, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={C.add} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 700, color: C.g900 }}>했어요</div>
-          {(state.summary || []).map((line, i) => (
-            <div key={i} style={{ fontSize: 12.5, color: C.g500, marginTop: 2 }}>{line}</div>
-          ))}
-          {state.warn && <div style={{ fontSize: 12, color: C.del, marginTop: 2 }}>{state.warn}</div>}
-        </div>
-        {state.viewPath && (
-          <button type="button" onClick={() => onOpen(state.viewPath!)} style={{ marginLeft: 'auto', border: 'none', background: 'none', fontSize: 13, fontWeight: 600, color: C.g500, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-            보기 ›
-          </button>
-        )}
-      </div>
-    );
+    return <DoneCard title="반영했어요" lines={state.summary} warn={state.warn} onView={state.viewPath ? () => onOpen(state.viewPath!) : undefined} />;
   }
   if (state.phase === 'cancelled' || state.phase === 'expired') {
     return (
@@ -104,7 +67,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
         return; // guest-limit 은 로그인 안내가 이미 떴다
       }
       const done = res.done;
-      const lines = done.map(r => `${r.candidates[r.pick].title} · ${actLabel(r).replace(/ 담기$/, ' 담음').replace(/ 빼기$/, ' 뺌')}`);
+      const lines = done.map(r => `${shortRecipeTitle(r.candidates[r.pick].title, 24)} · ${actLabel(r).replace(/ 담기$/, ' 담음').replace(/ 빼기$/, ' 뺌')}`);
       const hasPlan = done.some(r => r.action === 'plan' || r.action === 'unplan');
       const first = done[0];
       const viewPath = hasPlan ? '/cooking-calendar'
@@ -122,11 +85,11 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
   };
 
   return (
-    <div style={{ marginTop: 8, background: '#fff', borderRadius: 22, padding: '20px 18px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.08)', border: `1px solid ${C.g100}` }}>
-      <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-.4px', color: C.g900 }}>
+    <div style={cardShell}>
+      <div style={cardTitle}>
         {nothing ? '할 일을 찾지 못했어요' : '이렇게 할까요?'}
       </div>
-      <div style={{ fontSize: 13, color: C.g500, marginTop: 4 }}>
+      <div style={cardSub}>
         {nothing ? '요리 이름을 다시 말해 주세요.' : '누르기 전에는 바뀌지 않아요'}
       </div>
 
@@ -137,14 +100,14 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
           const c = row.candidates[row.pick];
           const add = isAddAction(row.action);
           return (
-            <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 62, borderBottom: i < rows.length - 1 ? `1px solid ${C.g100}` : 'none', opacity: disabled ? 0.6 : 1 }}>
+            <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 54, padding: '10px 0', boxSizing: 'border-box', borderBottom: i < rows.length - 1 ? `1px solid ${C.g100}` : 'none', opacity: disabled ? 0.6 : 1 }}>
               <button
                 type="button"
                 disabled={disabled}
                 aria-pressed={row.on}
                 aria-label={`${c?.title || row.asked} ${actLabel(row)}`}
                 onClick={() => setRows(prev => prev.map((x, k) => (k === i ? { ...x, on: !x.on } : x)))}
-                style={{ border: 'none', background: 'none', padding: 0, cursor: disabled ? 'default' : 'pointer', display: 'flex' }}
+                style={checkBtn(disabled)}
               >
                 <Check on={row.on && !disabled} disabled={disabled} />
               </button>
@@ -152,14 +115,8 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
                 <span style={{ display: 'inline-block', fontSize: 11.5, fontWeight: 700, borderRadius: 6, padding: '2px 7px', color: add ? C.add : C.del, background: add ? C.addbg : C.delbg }}>
                   {actLabel(row)}
                 </span>
-                <div style={{ fontSize: 15, fontWeight: 700, color: C.g900, marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {c?.title || row.asked}
-                </div>
-                {status !== 'ok' && (
-                  <div style={{ fontSize: 12.5, color: C.g500, marginTop: 1 }}>{STATUS_TEXT[status](row)}</div>
-                )}
-              </div>
-              {row.candidates.length > 1 && (
+                {/* 같은 이름이 여럿이면 제목 자리에서 바로 고른다 — 옆에 또 두면 같은 제목이 두 번 나오고 둘 다 잘렸다 */}
+                {row.candidates.length > 1 ? (
                 <select
                   aria-label={`${row.asked} 고르기`}
                   value={row.pick}
@@ -171,11 +128,19 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
                       return { ...next, on: rowStatus(next) === 'ok' };
                     }));
                   }}
-                  style={{ flex: 'none', maxWidth: 120, border: 'none', background: C.g100, borderRadius: 9, padding: '7px 6px', fontSize: 12.5, fontWeight: 600, color: C.g700 }}
+                  style={{ display: 'block', width: '100%', height: ROW_BTN_H, marginTop: 6, border: 'none', background: C.g100, borderRadius: 10, padding: '0 10px', fontSize: 14, fontWeight: 600, color: C.g900, textOverflow: 'ellipsis' }}
                 >
-                  {row.candidates.map((cand, k) => <option key={cand.id} value={k}>{k + 1}. {cand.title}</option>)}
+                  {row.candidates.map((cand, k) => <option key={cand.id} value={k}>{shortRecipeTitle(cand.title, 30)}</option>)}
                 </select>
-              )}
+              ) : (
+                <div style={{ fontSize: 15, fontWeight: 700, color: C.g900, lineHeight: 1.35, marginTop: 3, wordBreak: 'keep-all', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                  {shortRecipeTitle(c?.title, 34) || row.asked}
+                </div>
+                )}
+                {status !== 'ok' && (
+                  <div style={{ fontSize: 12.5, color: C.g500, marginTop: 1 }}>{STATUS_TEXT[status](row)}</div>
+                )}
+              </div>
             </div>
           );
         })}
@@ -187,7 +152,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
         <button
           type="button"
           onClick={() => onChange({ ...state, rows, phase: 'cancelled' })}
-          style={{ flex: 1, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: C.g100, color: C.g700, fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+          style={cardBtn(false, 1)}
         >
           취소
         </button>
@@ -196,7 +161,7 @@ const RecipeActCard: React.FC<Props> = ({ state, onChange, onOpen }) => {
             type="button"
             disabled={busy || count === 0}
             onClick={() => void confirm()}
-            style={{ flex: 2, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', background: count === 0 ? C.g100 : C.brand, color: count === 0 ? C.g500 : '#FFFFFF', fontSize: 16, fontWeight: 800, cursor: busy || count === 0 ? 'default' : 'pointer' }}
+            style={cardBtn(true, 2, busy || count === 0)}
           >
             {busy ? '하는 중…' : count === 0 ? '고른 게 없어요' : `${count}개 하기`}
           </button>

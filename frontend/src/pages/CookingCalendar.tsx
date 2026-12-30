@@ -2368,7 +2368,7 @@ const CookingCalendar: React.FC = () => {
         <div style={{ display: mode === 'calendar' ? 'flex' : 'none',
                       alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 14px 0' }}>
           <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-          <button type="button" onClick={() => shiftAnchor(-1)} aria-label="이전" style={{ width: 32, height: 32, border: 'none', background: 'transparent', cursor: 'pointer' }}>
+          <button type="button" onClick={() => shiftAnchor(-1)} aria-label="이전" style={{ width: 44, height: 44, margin: '-6px 0', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
           <span style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1E', whiteSpace: 'nowrap' }}>
@@ -2376,7 +2376,7 @@ const CookingCalendar: React.FC = () => {
             {viewMode === 'week' && `${visibleRange.start} ~ ${visibleRange.end}`}
             {viewMode === 'day' && selectedDay}
           </span>
-          <button type="button" onClick={() => shiftAnchor(1)} aria-label="다음" style={{ width: 32, height: 32, border: 'none', background: 'transparent', cursor: 'pointer' }}>
+          <button type="button" onClick={() => shiftAnchor(1)} aria-label="다음" style={{ width: 44, height: 44, margin: '-6px 0', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
           </button>
           </span>

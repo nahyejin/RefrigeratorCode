@@ -96,7 +96,10 @@ const ChatRecipeList: React.FC<{
             style={{ padding: '9px 0', cursor: 'pointer' }}
           >
             {r.thumbnail ? (
-              <img src={getProxiedImageUrl(r.thumbnail)} alt="" className="flex-shrink-0 object-cover" style={{ width: 76, height: 76, borderRadius: 16 }} />
+              <span className="flex-shrink-0" style={{ width: 76, height: 76, borderRadius: 16, overflow: 'hidden', background: '#ECECEF' }}>
+                {/* 사진이 안 오면 깨진 그림 대신 회색 칸만 */}
+                <img src={getProxiedImageUrl(r.thumbnail)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              </span>
             ) : (
               <div className="flex-shrink-0" style={{ width: 76, height: 76, borderRadius: 16, background: '#ECECEF' }} />
             )}
@@ -109,7 +112,7 @@ const ChatRecipeList: React.FC<{
                   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}
               >
-                {shortRecipeTitle(r.title)}
+                {shortRecipeTitle(r.title, 34)}
               </p>
               {r.reason && <p className="truncate" style={{ fontSize: 13, color: 'var(--ink-500)', marginTop: 2 }}>{r.reason}</p>}
               <div className="flex flex-wrap items-center" style={{ marginTop: 4, gap: 4 }}>
@@ -128,7 +131,7 @@ const ChatRecipeList: React.FC<{
                 void toggleFavoriteNow({ id: r.id, title: r.title, thumbnail: r.thumbnail, platform: r.platform, link: r.link }).then(() => bump(n => n + 1));
               }}
               className="flex-shrink-0"
-              style={{ width: 36, height: 36, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ width: 44, height: 44, marginRight: -10, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden fill={fav ? '#FFD600' : 'none'} stroke={fav ? '#E0B800' : '#9A9AA2'} strokeWidth="1.6" strokeLinejoin="round">
                 <path d="M12 3.2l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.6 6.8 19.4l1-5.9L3.5 9.4l5.9-.8L12 3.2Z" />
@@ -144,14 +147,14 @@ const ChatRecipeList: React.FC<{
       )}
       {failed && <p style={{ fontSize: 12.5, color: '#D93025', margin: 0 }}>더 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</p>}
       {!canMore && all.length > FIRST && (
-        <p style={{ fontSize: 12.5, color: 'var(--ink-400)', margin: 0, textAlign: 'center' }}>조건에 맞는 요리를 다 보여 드렸어요</p>
+        <p style={{ fontSize: 12.5, color: 'var(--ink-400)', margin: '8px 0 0', textAlign: 'center' }}>조건에 맞는 요리를 다 보여 드렸어요</p>
       )}
     </div>
   );
 };
 
 const moreBtn: React.CSSProperties = {
-  flex: 1, minHeight: 44, borderRadius: 14, border: '1px solid var(--line-200)', background: '#FFFFFF',
+  flex: 1, minHeight: 40, marginTop: 4, borderRadius: 10, border: '1px solid var(--line-200)', background: '#FFFFFF',
   fontSize: 14, fontWeight: 700, color: 'var(--ink-800, #26272B)', cursor: 'pointer', padding: '0 8px',
 };
 

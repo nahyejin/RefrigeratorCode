@@ -26,14 +26,13 @@ const SortChoiceCard: React.FC<{
           aria-pressed={chosen}
           onClick={() => onPick(option)}
           style={{
-            textAlign: 'left', padding: '12px 14px', borderRadius: 14, cursor: locked ? 'default' : 'pointer',
+            textAlign: 'left', padding: '9px 14px', borderRadius: 12, cursor: locked ? 'default' : 'pointer',
             background: chosen ? '#1A1A1E' : '#FFFFFF', color: chosen ? '#FFFFFF' : 'var(--ink-900)',
             border: chosen ? '1px solid #1A1A1E' : '1px solid var(--line-200)',
             opacity: state.picked && !chosen ? 0.45 : 1,
-            boxShadow: chosen ? 'none' : 'inset 0 0 0 1px var(--line-200)',
           }}
         >
-          <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3 }}>{option.label}</div>
+          <div style={{ fontSize: 14.5, fontWeight: 700, lineHeight: 1.3 }}>{option.label}</div>
           <div style={{ fontSize: 12.5, marginTop: 2, color: chosen ? 'rgba(255,255,255,0.75)' : 'var(--ink-500)' }}>{option.hint}</div>
         </button>
       );

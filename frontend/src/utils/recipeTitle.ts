@@ -6,13 +6,13 @@
  *  1. 앞의 이모지·괄호 머리말을 걷는다.
  *  2. 「레시피 / 만드는법 / 만들기 / 끓이는법 / 조리법…」 같은 **꼬리 신호 낱말 앞에서 자른다**(앞이 2글자 이상일 때).
  *  3. 그래도 길면 구분자( | ｜ - , ! ? ~ ) 앞에서 자른다.
- *  4. 마지막으로 18자를 넘으면 … 로 줄인다.
+ *  4. 마지막으로 18자를 넘으면 … 로 줄인다(두 줄까지 보이는 자리는 `maxLen` 을 늘려 준다 — 두 줄 칸인데 한 줄에서 잘렸다, 2026-12-30).
  */
 const TAIL_WORDS = /\s*(황금\s*레시피|초간단\s*레시피|레시피|만드는\s*법|만드는법|만들기|만들어\s*먹|끓이는\s*법|끓이는법|삶는\s*법|삶는법|조리법|요리법|비법|꿀팁)/;
 const SEPARATORS = /\s*[|｜\-–—,，!?~·:：]\s*/;
 const MAX_LEN = 18;
 
-export function shortRecipeTitle(raw: string | null | undefined): string {
+export function shortRecipeTitle(raw: string | null | undefined, maxLen = MAX_LEN): string {
   let t = String(raw || '').trim();
   if (!t) return '';
   // 앞머리 이모지·기호·괄호 머리말( 【…】 [..] (..) )
@@ -23,10 +23,10 @@ export function shortRecipeTitle(raw: string | null | undefined): string {
   const tail = t.match(TAIL_WORDS);
   if (tail && tail.index !== undefined && tail.index >= 2) t = t.slice(0, tail.index).trim();
 
-  if (t.length > MAX_LEN) {
+  if (t.length > maxLen) {
     const sep = t.match(SEPARATORS);
     if (sep && sep.index !== undefined && sep.index >= 3) t = t.slice(0, sep.index).trim();
   }
-  if (t.length > MAX_LEN) t = t.slice(0, MAX_LEN - 1).trim() + '…';
+  if (t.length > maxLen) t = t.slice(0, maxLen - 1).trim() + '…';
   return t || String(raw || '').trim();
 }

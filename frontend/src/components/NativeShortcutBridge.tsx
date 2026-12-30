@@ -19,6 +19,13 @@ const CAMERA_URL_HOST = 'camera';
 const CHAT_URL_HOST = 'chat';
 const PLAN_URL_HOST = 'plan';
 const CALENDAR_URL_HOST = 'calendar';
+const SEASON_URL_HOST = 'season';
+/** 쿡 AI 위젯의 바로 묻는 말. 주소에는 이름표만 온다 — 밖에서 만든 링크가 아무 말이나 채우지 못하게. */
+const CHAT_ASKS: Record<string, string> = {
+  fridge: '냉장고에 있는 걸로 뭐 해 먹지?',
+  expiry: '유통기한 임박한 재료로 뭐 해 먹지?',
+  plan: '일주일 식단 짜 줘',
+};
 
 /**
  * 앱을 켤 때 받은 주소(`getLaunchUrl`)는 **앱이 떠 있는 동안 계속 같은 값**을 돌려준다.
@@ -42,14 +49,17 @@ const NativeShortcutBridge: React.FC = () => {
 
   React.useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    const navigate = (to: string) => navigateRef.current(to);
+    const navigate = (to: string, opts?: { state: unknown }) => navigateRef.current(to, opts);
 
     const handle = (url: string | undefined) => {
       if (!url) return;
       // com.cookmatch.app://camera — 스킴은 로그인과 같고 host 만 다르다
       let host = '';
+      let ask = '';
       try {
-        host = new URL(url).host;
+        const parsed = new URL(url);
+        host = parsed.host;
+        ask = CHAT_ASKS[parsed.searchParams.get('ask') || ''] || '';
       } catch {
         return;
       }
@@ -67,7 +77,12 @@ const NativeShortcutBridge: React.FC = () => {
       }
       if (host === CHAT_URL_HOST) {
         // 쿡 AI 는 하단 탭이다(2026-12-18) — 어디서 열리든 그 탭으로 간다.
-        navigate('/cook-ai');
+        navigate('/cook-ai', ask ? { state: { ask } } : undefined);
+        return;
+      }
+      if (host === SEASON_URL_HOST) {
+        // 제철 밥상 위젯(2026-12-30)
+        navigate('/popular', { state: { view: 'cheap' } });
       }
     };
 

@@ -8,6 +8,7 @@
  * 날이 있으면 묻는다(그대로 두고 빈 날만 / 덮어쓰기 / 하나 더). 마이캘린더의 식단 짜기 화면은 그대로 있고, 카드의 「식단 화면에서 보기」로 간다.
  */
 import React from 'react';
+import { CC, Chevron, DoneCard, MoreDots, ROW_BTN_H, cardBtn as btn, cardShell as shell, cardSub as sub, cardTitle as title, iconBtn } from './ui/ChatCard';
 import { InlineBold } from './ui/ChatText';
 import { getProxiedImageUrl } from '../utils/imageUtils';
 import { shortRecipeTitle } from '../utils/recipeTitle';
@@ -38,27 +39,13 @@ export type MealPlanState = {
   clash?: string[];
 };
 
-const C = {
-  g900: '#17181C', g700: '#45474F', g500: '#868B94', g300: '#D1D3D8', g100: '#F2F3F6',
-  brand: '#1A1A1E', add: '#12855A', addbg: '#E6F5EE', del: '#D33B2F',
-};
+const C = CC;
 const DAY = ['일', '월', '화', '수', '목', '금', '토'];
 const dayLabel = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
   return `${m}/${d} (${DAY[new Date(y, m - 1, d).getDay()]})`;
 };
 
-const shell: React.CSSProperties = {
-  marginTop: 8, background: '#fff', borderRadius: 22, padding: '20px 18px 14px',
-  boxShadow: '0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.08)', border: `1px solid ${C.g100}`,
-};
-const title: React.CSSProperties = { fontSize: 18, fontWeight: 800, lineHeight: 1.35, letterSpacing: '-.4px', color: C.g900 };
-const sub: React.CSSProperties = { fontSize: 13, color: C.g500, marginTop: 4 };
-const btn = (primary: boolean, flex: number, disabled = false): React.CSSProperties => ({
-  flex, height: 52, padding: '0 6px', whiteSpace: 'nowrap', borderRadius: 14, border: 'none', cursor: disabled ? 'default' : 'pointer',
-  background: disabled ? C.g100 : primary ? C.brand : C.g100,
-  color: disabled ? C.g500 : primary ? '#FFFFFF' : C.g700, fontSize: 16, fontWeight: primary ? 800 : 700,
-});
 
 type Props = {
   state: MealPlanState;
@@ -68,14 +55,21 @@ type Props = {
   onOpen: (path: string) => void;
 };
 
+/**
+ * 서버 요약에서 첫머리(무엇을 주로 썼나·곧 상하는 것)만 쓴다. 「새로 살 건…」은 아래 「장 볼 재료」 칸과 같은 말이고,
+ * 「조합으로 골랐어요」는 다시 읽을 일이 없다 — 카드 맨 위가 세 줄짜리 문단이 돼서 정작 식단이 아래로 밀렸다(2026-12-30).
+ */
+const leadOf = (summary?: string): string =>
+  (summary?.match(/[^.]+\.?/g) || []).map(t => t.trim()).filter(t => t && !/^\**(새로 살 건|그중|장은 안 봐도)|조합/.test(t)).slice(0, 2).join(' ');
+
 /** 한 끼의 ⋯ 메뉴 버튼들(다른 요리로 · 날짜 바꾸기 · 빼기) 공통 모양. 줄바꿈 금지. */
 const actStyle: React.CSSProperties = {
-  height: 42, minWidth: 0, padding: '0 2px', borderRadius: 10, border: 'none', cursor: 'pointer',
+  height: ROW_BTN_H, minWidth: 0, padding: '0 2px', borderRadius: 8, border: 'none', cursor: 'pointer',
   fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
 };
 
 const chipStyle = (on: boolean): React.CSSProperties => ({
-  height: 38, padding: '0 10px', borderRadius: 10, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+  height: ROW_BTN_H, padding: '0 10px', borderRadius: 8, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
   background: on ? C.g900 : '#fff', color: on ? '#fff' : C.g900, fontSize: 13, fontWeight: 700,
 });
 
@@ -90,13 +84,13 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
   const closePanels = () => { setOpenRow(null); setPickDate(false); setPickStart(false); };
 
   /** 고친 결과를 반영한다. 날짜순으로 다시 세우고, 겹침 확인은 다시 하게 한다. */
-  const edit = (plan: PlanDayRecipe[], dates: string[], basket: PlanBasket | undefined) => {
+  const edit = (plan: PlanDayRecipe[], dates: string[], basket: PlanBasket | undefined | null) => {
     const order = plan.map((_, k) => k).sort((a, b) => (dates[a] < dates[b] ? -1 : dates[a] > dates[b] ? 1 : a - b));
     track('recipe_action', 'plan_edit');
     setNote('');
     closePanels();
     if (plan.length === 0) { onChange({ ...state, phase: 'discarded', plan: [], dates: [], clash: undefined }); return; }
-    onChange({ ...state, plan: order.map(k => plan[k]), dates: order.map(k => dates[k]), basket, clash: undefined });
+    onChange({ ...state, plan: order.map(k => plan[k]), dates: order.map(k => dates[k]), basket: basket ?? undefined, summary: basket ? state.summary : undefined, clash: undefined });
   };
 
   const removeAt = (i: number) => {
@@ -181,20 +175,7 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
   }
 
   if (state.phase === 'saved') {
-    return (
-      <div style={{ marginTop: 8, background: '#fff', borderRadius: 18, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, border: `1px solid ${C.g100}` }}>
-        <span style={{ width: 34, height: 34, borderRadius: '50%', background: C.addbg, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={C.add} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 700, color: C.g900 }}>캘린더에 담았어요</div>
-          <div style={{ fontSize: 12.5, color: C.g500, marginTop: 2 }}>{state.savedCount}끼</div>
-        </div>
-        <button type="button" onClick={() => onOpen('/cooking-calendar')} style={{ marginLeft: 'auto', border: 'none', background: 'none', fontSize: 13, fontWeight: 600, color: C.g500, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-          보기 ›
-        </button>
-      </div>
-    );
+    return <DoneCard title="캘린더에 담았어요" lines={[`${state.savedCount}끼`]} onView={() => onOpen('/cooking-calendar')} />;
   }
 
   if (state.phase === 'loading') {
@@ -227,12 +208,21 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
   if (state.phase === 'result' && state.plan) {
     const plan = state.plan;
     const basket = state.basket;
+    const lead = leadOf(state.summary);
     return (
       <div style={shell}>
         <div style={title}>{plan.length}일 식단이에요</div>
-        {state.summary && (
-          <div style={{ fontSize: 13, color: C.g700, marginTop: 6, lineHeight: 1.5 }}>
-            <InlineBold text={state.summary} />
+        {lead && (
+          <div style={{ ...sub, color: C.g700 }}>
+            <InlineBold text={lead} />
+          </div>
+        )}
+        {/* 장 볼 것은 문장 속에 묻지 않고 한 칸으로. 요리를 바꾸면 숫자가 안 맞으므로 이 칸이 사라진다. */}
+        {basket && (
+          <div style={{ marginTop: 12, padding: '11px 12px', borderRadius: 12, background: C.g100, fontSize: 13, lineHeight: 1.5, color: C.g700, wordBreak: 'keep-all' }}>
+            {basket.buy_count > 0 ? (
+              <><b style={{ color: C.g900 }}>장 볼 재료 {basket.buy_count}개</b><br />{basket.basket.slice(0, 8).join(' · ')}{basket.basket.length > 8 ? ` 외 ${basket.basket.length - 8}개` : ''}</>
+            ) : '장 볼 것 없이 가진 재료로 돼요'}
           </div>
         )}
         {/* 시작일 바꾸기 — 모든 끼니를 같은 만큼 옮긴다. */}
@@ -240,10 +230,11 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
           <div style={{ marginTop: 10 }}>
             <button
               type="button"
+              aria-label={`시작일 바꾸기, 지금 ${dayLabel(state.dates[0])}`}
               onClick={() => { setPickStart(v => !v); setOpenRow(null); setPickDate(false); }}
-              style={{ border: 'none', background: C.g100, borderRadius: 10, height: 34, padding: '0 12px', fontSize: 13, fontWeight: 700, color: C.g700, cursor: 'pointer' }}
+              style={{ border: 'none', background: C.g100, borderRadius: 10, height: ROW_BTN_H, padding: '0 10px 0 12px', fontSize: 13, fontWeight: 600, color: C.g900, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
-              {dayLabel(state.dates[0])}부터 · 날짜 바꾸기 {pickStart ? '▴' : '▾'}
+              {dayLabel(state.dates[0])}부터<Chevron up={pickStart} />
             </button>
             {pickStart && (
               <div style={{ marginTop: 8, background: C.g100, borderRadius: 14, padding: 10 }}>
@@ -270,7 +261,7 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
                 >
                   {/* 사진이 먼저 보여야 무슨 요리인지 바로 안다 — 식단 짜기 화면과 같은 사진을 쓴다. 안 불러와져도 자리는 남긴다. */}
                   <span style={{ flex: 'none', width: 64, height: 64, borderRadius: 12, overflow: 'hidden', background: C.g100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {r.thumbnail ? (
+                    {r.thumbnail && (
                       <img
                         src={getProxiedImageUrl(r.thumbnail)}
                         alt=""
@@ -278,13 +269,11 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
                         onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
                         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                       />
-                    ) : (
-                      <span aria-hidden style={{ fontSize: 22 }}>&#127869;</span>
                     )}
                   </span>
                   <span style={{ minWidth: 0, flex: 1 }}>
-                    <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
-                    <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 14, fontWeight: 700, color: C.g900, lineHeight: 1.3, marginTop: 1, wordBreak: 'keep-all' }}>{shortRecipeTitle(r.title)}</span>
+                    <span style={{ display: 'block', fontSize: 13, fontWeight: 500, color: C.g500 }}>{state.dates[i] ? dayLabel(state.dates[i]) : ''}</span>
+                    <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 15, fontWeight: 600, color: C.g900, lineHeight: 1.35, marginTop: 1, wordBreak: 'keep-all' }}>{shortRecipeTitle(r.title, 32)}</span>
                     {r.why && <span style={{ display: 'block', fontSize: 12.5, color: C.g500, marginTop: 2, lineHeight: 1.4, wordBreak: 'keep-all' }}><InlineBold text={r.why} /></span>}
                   </span>
                 </div>
@@ -293,13 +282,13 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
                   aria-label="이 끼니 바꾸기"
                   aria-expanded={openRow === i}
                   onClick={() => { setOpenRow(openRow === i ? null : i); setPickDate(false); setPickStart(false); setNote(''); }}
-                  style={{ flex: 'none', width: 40, height: 40, borderRadius: 12, border: 'none', background: openRow === i ? C.g900 : C.g100, color: openRow === i ? '#fff' : C.g700, fontSize: 18, fontWeight: 800, cursor: 'pointer', lineHeight: 1 }}
+                  style={{ ...iconBtn, color: openRow === i ? C.g900 : C.g500 }}
                 >
-                  &#8943;
+                  <MoreDots />
                 </button>
               </div>
               {openRow === i && (
-                <div style={{ marginBottom: 10, background: C.g100, borderRadius: 14, padding: 6 }}>
+                <div style={{ marginBottom: 10, background: C.g100, borderRadius: 11, padding: 4 }}>
                   {/* 글자가 두 줄로 꺾이면 안 된다 — 글자 길이에 맞춰 폭을 나누고(빼기는 짧다) 줄바꿈을 막는다. */}
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button type="button" disabled={busy} onClick={() => void swapAt(i)}
@@ -328,15 +317,6 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
             </div>
           ))}
         </div>
-        {basket && basket.buy_count > 0 && (
-          <div style={{ fontSize: 12.5, color: C.g700, marginTop: 10, lineHeight: 1.5 }}>
-            <b>사야 할 재료 {basket.buy_count}개</b>
-            <span style={{ color: C.g500 }}> · {basket.basket.slice(0, 8).join(', ')}{basket.basket.length > 8 ? ' …' : ''}</span>
-          </div>
-        )}
-        {basket && basket.buy_count === 0 && (
-          <div style={{ fontSize: 12.5, color: C.add, marginTop: 10, fontWeight: 600 }}>장 볼 것 없이 가진 재료로 돼요</div>
-        )}
 
         {state.clash ? (
           <div style={{ marginTop: 12, background: C.g100, borderRadius: 14, padding: 12 }}>
@@ -348,7 +328,7 @@ const MealPlanCard: React.FC<Props> = ({ state, cost, onChange, onOpen }) => {
                 ['overwrite', '새 식단으로 덮어쓰기'],
               ] as [PlanMode, string][]).map(([mode, label]) => (
                 <button key={mode} type="button" disabled={busy} onClick={() => void save(mode)}
-                  style={{ height: 44, borderRadius: 12, border: 'none', background: '#fff', fontSize: 14, fontWeight: 700, color: C.g900, cursor: 'pointer' }}>
+                  style={{ height: 38, padding: '0 8px', borderRadius: 9, border: 'none', background: '#fff', fontSize: 14, fontWeight: 700, color: C.g900, cursor: 'pointer' }}>
                   {label}
                 </button>
               ))}

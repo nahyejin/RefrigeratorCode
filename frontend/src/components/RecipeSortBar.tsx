@@ -65,6 +65,8 @@ interface RecipeSortBarProps {
   setSortType: (v: string) => void;
   matchRange: [number, number];
   setMatchRange: (v: [number, number]) => void;
+  /** 실제로 서버에 보낸 구간. 요리 이름으로 찾을 때는 기본 하한(10%)을 풀기 때문에 고른 값과 다를 수 있다 — 버튼에는 이 값을 적는다. */
+  shownMatchRange?: [number, number];
   maxLack: number | 'unlimited';
   setMaxLack: (v: number | 'unlimited') => void;
   appliedExpiryIngredients: string[];
@@ -597,6 +599,7 @@ const RecipeSortBar = ({
   setSortType, 
   matchRange, 
   setMatchRange, 
+  shownMatchRange,
   maxLack, 
   setMaxLack, 
   appliedExpiryIngredients,
@@ -634,6 +637,8 @@ const RecipeSortBar = ({
   // 줄이 아래로 접히는 게 아니라 **정렬 칸이 말줄임(`재료매…`)으로 줄어든다.** 한때 큰 글자 폰 대응으로 넘칠 때만
   // 접게 했었는데 평소 화면에서도 접혀 버려 되돌렸다.
   const [tempMatchRange, setTempMatchRange] = useState<[number, number]>(matchRange); // 임시 매칭도 범위
+  // 부족 재료도 [적용]을 눌러야 걸린다 — 고르는 즉시 걸려서 창 뒤에서 목록을 두 번 받았다(2026-12-30)
+  const [tempMaxLack, setTempMaxLack] = useState<number | 'unlimited'>(maxLack);
   const [expiryIngredientMode, setExpiryIngredientMode] = useState<'and'|'or'>(() => {
     const saved = persist ? localStorage.getItem('recipe_sortbar_state_fridge') : null;
     if (saved) {
@@ -669,11 +674,14 @@ const RecipeSortBar = ({
    */
   const matchSummaryParts = useMemo(() => {
     const parts: string[] = [];
-    const [lo, hi] = matchRange || [0, 100];
+    const [lo, hi] = shownMatchRange || matchRange || [0, 100];
     if (lo > 0 || hi < 100) parts.push(hi >= 100 ? `${lo}%↑` : `${lo}~${hi}%`);
     if (maxLack !== 'unlimited') parts.push(`부족 ${maxLack}개`);
     return parts;
-  }, [matchRange, maxLack]);
+  }, [shownMatchRange, matchRange, maxLack]);
+
+  /** 배지가 양쪽에 다 붙으면 줄이 모자라 정렬 칸이 「임.」까지 잘렸다 — 그때는 장식 아이콘(%·시계)을 뺀다(2026-12-30). */
+  const crowded = matchSummaryParts.length > 0 && appliedExpiryIngredients.length > 0;
 
   /** 읽어 주는 기계용(aria) — 화면에는 위 배열을 배지로 그린다. */
   const matchSummary = useMemo(() => matchSummaryParts.join(' · '), [matchSummaryParts]);
@@ -827,7 +835,8 @@ const RecipeSortBar = ({
             // 이 버튼도 끝이 잘리는 한이 있어도 **줄바꿈은 하지 않는다**(2026-10-10 지적).
             style={{ ...STYLES.button, flexShrink: 0.3, minWidth: 0, overflow: 'hidden' }}
             onClick={() => {
-              setTempMatchRange(matchRange); // 모달 열 때 현재 값을 임시 상태로 복사
+              setTempMaxLack(maxLack);
+              setTempMatchRange(shownMatchRange || matchRange); // 모달 열 때 **실제 걸려 있는** 값을 임시 상태로 복사
               setMatchRateModalOpen(true);
             }}
             aria-label={`재료 매칭도 설정 모달 열기${matchSummary ? ` (지금: ${matchSummary})` : ''}`}
@@ -837,7 +846,7 @@ const RecipeSortBar = ({
                 옆으로 옮겨 한 줄(32px)로 만든다(2026-10-09). */}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, lineHeight: 1.1 }}>
               <span style={{ whiteSpace: 'nowrap' }}>
-                <span aria-hidden="true" style={{ marginRight: 3 }}>%</span>
+                {!crowded && <span aria-hidden="true" style={{ marginRight: 3 }}>%</span>}
                 매칭도
               </span>
               {matchSummaryParts.map(part => (
@@ -865,7 +874,7 @@ const RecipeSortBar = ({
                   아이콘들 사이에서 혼자 튀어 보여 같은 톤의 선 아이콘(시계)으로
                   교체했던 것. */}
               <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-                <svg
+                {!crowded && <svg
                   aria-hidden="true"
                   width={14}
                   height={14}
@@ -876,7 +885,7 @@ const RecipeSortBar = ({
                   <circle cx="12" cy="13" r="8" stroke="#1A1A1E" strokeWidth="1.8" />
                   <path d="M12 9v4l3 2" stroke="#1A1A1E" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                   <path d="M9 2h6" stroke="#1A1A1E" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
+                </svg>}
                 임박 재료
               </span>
               {appliedExpiryIngredients.length > 0 && (
@@ -1150,13 +1159,13 @@ const RecipeSortBar = ({
             <div style={STYLES.fieldLabel}>부족해도 되는 재료</div>
             <div style={STYLES.chipGroup}>
               {([1, 2, 3, 4, 5, 'unlimited'] as const).map(n => {
-                const on = maxLack === n;
+                const on = tempMaxLack === n;
                 return (
                   <button
                     key={String(n)}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setMaxLack(n as any)}
+                    onClick={() => setTempMaxLack(n)}
                     style={{
                       minHeight: 38,
                       padding: '9px 14px',
@@ -1185,7 +1194,10 @@ const RecipeSortBar = ({
                   return;
                 }
                 // '적용' 버튼을 눌렀을 때만 실제 matchRange 상태 업데이트
-                setMatchRange(tempMatchRange);
+                // 구간은 손대지 않고 부족 재료만 골랐으면 구간은 그대로 둔다 — 검색 중에 풀려 있던 0%를 「고른 값」으로 굳히지 않게.
+                const shown = shownMatchRange || matchRange;
+                if (tempMatchRange[0] !== shown[0] || tempMatchRange[1] !== shown[1]) setMatchRange(tempMatchRange);
+                setMaxLack(tempMaxLack);
                 setMatchRateModalOpen(false);
                 setTempMatchRangeMin(null);
                 setTempMatchRangeMax(null);

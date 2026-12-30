@@ -1489,3 +1489,14 @@ select:focus-visible {
 .fridge-add-box { border: 1px solid var(--line-300); }
 .fridge-add-box:focus-within { border-color: var(--ink-400); }
 .fridge-add-input, .fridge-add-input:focus, .fridge-add-input:focus-visible { outline: none !important; border: 0 !important; box-shadow: none !important; }
+
+/* 냉장고요리 검색칸의 지우기 — 브라우저 기본은 파란 ✕(크롬)라 앱 색으로 */
+.recipe-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='9' fill='%23C4C4CC'/%3E%3Cpath d='M6 6l6 6M12 6l-6 6' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
+}

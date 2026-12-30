@@ -42,6 +42,10 @@ export function compareByMatchRateThenLatest(a: Recipe, b: Recipe): number {
   const aKey = (a as any).day_key;
   const bKey = (b as any).day_key;
   if (aKey != null && bKey != null) {
+    // 검색했을 때 서버가 붙여 주는 「제목에 그 말이 있나」 — 있는 것 먼저(2026-12-30)
+    const aHit = Number((a as any).title_hit) || 0;
+    const bHit = Number((b as any).title_hit) || 0;
+    if (aHit !== bHit) return bHit - aHit;
     if (aMatchRate !== bMatchRate) return bMatchRate - aMatchRate;
     if (Number(aKey) !== Number(bKey)) return Number(aKey) - Number(bKey);
     return (Number(b.id) || 0) - (Number(a.id) || 0);
@@ -330,6 +334,11 @@ export function sortRecipes(
       break;
     case 'expiry':
       sorted.sort((a, b) => {
+        // 냉장고요리는 서버가 전체에서 센 개수를 붙여 준다(동의어까지) — 그대로 쓴다(2026-12-30)
+        const aServer = (a as any).expiry_hit, bServer = (b as any).expiry_hit;
+        if (appliedExpiryIngredients.length > 0 && aServer != null && bServer != null) {
+          return Number(bServer) - Number(aServer) || compareByMatchRateThenLatest(a, b);
+        }
         // 임박재료가 선택되지 않은 경우 매칭률 내림차순으로 정렬 (높은 매칭률이 먼저)
         if (appliedExpiryIngredients.length === 0) {
           return compareByMatchRateThenLatest(a, b);
@@ -604,7 +613,17 @@ export async function loadIngredientSynonymDict(): Promise<{ [key: string]: stri
 
 // 동의어 사전을 메모이제이션
 export let ingredientSynonymDictCache: { [key: string]: string } | null = null;
-let loadingSynonymDict = false;
+/** 읽는 중인 사전. 같이 기다린다 — 예전엔 「읽는 중」이면 **안 기다리고** 넘어가 재료 이름이 대표어로 안 바뀐 채 나갔다(2026-12-30). */
+let synonymDictPromise: Promise<void> | null = null;
+function ensureSynonymDict(): Promise<void> {
+  if (ingredientSynonymDictCache) return Promise.resolve();
+  if (!synonymDictPromise) {
+    synonymDictPromise = loadIngredientSynonymDict()
+      .then(dict => { ingredientSynonymDictCache = dict; })
+      .finally(() => { synonymDictPromise = null; });
+  }
+  return synonymDictPromise;
+}
 
 /**
  * 동의어를 keyword로 변환한다
@@ -615,11 +634,7 @@ export async function convertSynonymToKeyword(ingredientName: string): Promise<s
   if (!ingredientName) return ingredientName;
   
   // 캐시가 없으면 로드
-  if (!ingredientSynonymDictCache && !loadingSynonymDict) {
-    loadingSynonymDict = true;
-    ingredientSynonymDictCache = await loadIngredientSynonymDict();
-    loadingSynonymDict = false;
-  }
+  await ensureSynonymDict();
   
   // 동기적으로 사용할 수 있도록 즉시 반환 (캐시가 있으면)
   if (ingredientSynonymDictCache) {
@@ -686,11 +701,7 @@ export function getMyIngredientsAsKeywords(): string[] {
 export async function preloadIngredientSynonymDict(): Promise<void> {
   // 「같이 인정」 표도 함께 — 사전을 기다리는 화면은 표도 받은 뒤에 매칭한다
   const eq = loadOwnedEquivalents().catch(() => {});
-  if (!ingredientSynonymDictCache && !loadingSynonymDict) {
-    loadingSynonymDict = true;
-    ingredientSynonymDictCache = await loadIngredientSynonymDict();
-    loadingSynonymDict = false;
-  }
+  await ensureSynonymDict();
   await eq;
 }
 

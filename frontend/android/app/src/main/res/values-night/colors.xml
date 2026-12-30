@@ -8,4 +8,5 @@
     <!-- 마이캘린더 위젯 구획 칸 바탕 -->
     <color name="widget_panel">#27272C</color>
     <color name="widget_track">#34343A</color>
+    <color name="widget_down">#6FA8FF</color>
 </resources>
