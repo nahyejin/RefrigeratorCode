@@ -1,6 +1,6 @@
 # 데이터 릴스 매일 만들기 (2026-12-30 사용자: 「매일매일 스레드 → 인스타 영상, 너가 매번 만들어 줘. 쿡매치 데이터를 분석한 값이 기반」)
 
-형식·금지는 `REEL_FORMATS.md` ④ 를 먼저 읽는다. **인스타에 올리지 않는다. 영상과 본문을 한 벌로 만들어 사용자에게 준다.**
+형식·금지는 `REEL_FORMATS.md` ④ 를 먼저 읽는다. **영상과 본문을 한 벌로 만든다. 올리기는 9번(처음 3편은 허락, 그 뒤 자동).**
 
 1. **글 고르기** — `threads_queue.json` 에서 가장 최근 posted 중 데이터 글(숫자가 있는 글)이고 `store/data_reels/` 에 아직 없는 것. 질문 글뿐이면 다음 데이터 글이 올라갈 때까지 쉰다(억지로 만들지 않는다).
 2. **깊이 더하기** — 사실 하나로 끝내지 않는다. `scripts/threads_tips.py ask` 로 저장할 공식·비율·순위를 하나 더 뽑는다. n 50 밑이면 안 쓴다. 숫자는 글과 똑같이.
@@ -11,4 +11,4 @@
    - 도구(PC·클라우드 공통): 영상 자르기 `python scripts/shock_build.py clips shock_<편>`(`public/shock_<편>/clips.json`), 목소리 `python scripts/gen_tts_shock.py shock_<편>`, 그리기 `python scripts/shock_build.py render <컴포지션 id> out/<편>.mp4` — 모두 `my-video/` 에서. 클라우드는 `npm ci` 와 `pip install faster-whisper` 를 먼저.
 7. **확인** — 첫 프레임, 글자 잘림, 숫자, 자막 시각. 렌더는 앞·뒤 둘로 나눠 동시에 돌리고 이어 붙이면 빠르다.
 8. **한 벌로 전달** — 영상 + `store/data_reels/<날짜>_<주제>.md`(근거·인스타 본문·첫 댓글). 본문에 URL 을 넣지 않고 끝 두 줄은 공통 문구. 첫 예: `store/data_reels/20261230_김치찌개_설탕.md`.
-9. **인스타 올리기** — `python scripts/instagram_bot.py upload 영상 글.md` 로 비공개로 올려 두고(24시간 유효), 사용자가 허락하면 `publish <id>`. 처음 며칠은 편마다 허락받는다(2026-12-30 약속). 첫 댓글은 권한이 없어 사용자가 단다.
+9. **인스타 올리기** — `python scripts/instagram_bot.py upload 영상 글.md` 로 비공개로 올려 둔다(24시간 유효). `store/data_reels/POSTED.md` 의 사용자 허락이 3편 미만이면 영상·본문을 보여 주고 허락을 받은 뒤 `publish <id>`. 3편이 되면 7번 확인을 통과한 영상은 바로 `publish`. 하루 1편, 같은 편을 두 번 올리지 않는다. 올리면 POSTED.md 에 한 줄 적는다. 첫 댓글은 권한이 없어 사용자가 단다.
