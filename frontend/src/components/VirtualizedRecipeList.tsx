@@ -22,7 +22,7 @@ interface VirtualizedRecipeListProps {
   bleed?: boolean;
   /** 목록 사이에 쿠팡 광고 카드를 끼울지. 기본 true. */
   showAds?: boolean;
-  /** 이번 주 시세가 내린 주재료 표시(`굴 ▼10%`)를 붙일지. 냉장고요리에서만 켠다. */
+  /** 예년 이맘때보다 싼 주재료 표시(`굴 ▼27%`)를 붙일지. 냉장고요리에서만 켠다. */
   showPriceDrops?: boolean;
 }
 

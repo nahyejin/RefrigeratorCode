@@ -30,7 +30,7 @@ interface RecipeRowProps {
   substituteTable?: { [key: string]: { ingredient_b: string; similarity_score?: number }[] };
   onThumbnailError?: (recipeId: number) => void;
   /**
-   * 「싸게 해 먹기」 구역에서만 넘긴다 — 이 레시피의 **주재료** 중 이번 주 시세가 내린 것(많이 내린 순).
+   * 「싸게 해 먹기」 구역에서만 넘긴다 — 이 레시피의 **주재료** 중 예년 이맘때보다 싼 것(많이 싼 순).
    * 정보 줄 맨 앞에 `▼무 33%` 로 하나만 보인다. 둘 이상이면 `외 N` 을 붙인다(줄이 넘치지 않게).
    * 하락은 파랑(국내 시세 관례: 오름 빨강 · 내림 파랑).
    */
@@ -167,7 +167,7 @@ const RecipeRow: React.FC<RecipeRowProps> = ({
           {priceDrops && priceDrops.length > 0 && (<>
             <b style={{ fontWeight: 700, color: '#2C6BD6' }}>
               <span aria-hidden style={{ fontSize: 9, marginRight: 2, verticalAlign: 1 }}>▼</span>
-              <span className="sr-only">시세 하락 </span>
+              <span className="sr-only">예년 이맘때보다 싼 재료 </span>
               {priceDrops[0].name} {priceDrops[0].pct}%
               {priceDrops.length > 1 && <span style={{ fontWeight: 500, color: 'var(--ink-500)' }}> 외 {priceDrops.length - 1}</span>}
             </b>

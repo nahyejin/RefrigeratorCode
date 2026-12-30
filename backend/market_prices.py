@@ -12,8 +12,11 @@
 전혀 건드리지 않는다.
 
 정책(화면정의서 「요즘 싸게 해 먹기」와 같은 숫자):
-    - 하락 기준: 1주일 전보다 10% 이상 내렸고, 평년보다 비싸지 않을 것.
-      (배추 파동 직후처럼 '조금 내렸지만 여전히 비싼' 재료에 배지를 달지 않는다)
+    - 싼 재료 기준(2026-12-30): 평년(최근 5년 같은 시기 평균)보다 15% 이상 싸고,
+      1주일 전보다 3% 넘게 오르지 않았을 것. 지난주와 견주면 제철이 되어 해마다
+      내리는 것까지 '싸졌다'가 되고, 몇 주째 싼 재료는 빠진다.
+    - 이미 깔린 앱(iOS 1.0.15 · Android 1.0.18 이하)은 「지난주보다 N% 내렸어요」라고 적으므로
+      옛 기준(1주일 전보다 10% 이상 하락 · 평년 이하)을 그대로 준다(`summarize_drops`).
     - 주재료: 레시피 제목에 들어간 재료. 대파 한 줌 들어가는 요리를 '대파가 싸서'
       추천하면 의미가 없다. (재료 목록은 가나다순이라 앞에 있다고 주재료가 아니다)
     - 점수: 0.7 × 인기 + 0.3 × 하락폭. 가격 비중은 30%를 넘기지 않는다.
@@ -82,7 +85,9 @@ MARKET_ITEMS: list[dict] = [
     {'item': '굴', 'kind': None, 'name': '굴', 'names': ['굴', '생굴']},
 ]
 
-DROP_MIN_PCT = 10          # 1주일 전보다 이만큼(%) 이상 내려야 '하락'
+NORMAL_MIN_PCT = 15        # 평년보다 이만큼(%) 이상 싸야 '싼 재료'
+RISE_MAX_PCT = 3           # 1주일 전보다 이만큼(%) 넘게 올랐으면 뺀다
+DROP_MIN_PCT = 10          # (옛 앱) 1주일 전보다 이만큼(%) 이상 내려야 '하락'
 PRICE_WEIGHT = 0.3         # 최종 점수에서 가격이 차지하는 최대 비중
 DROP_CAP_PCT = 50          # 하락폭 점수는 50% 에서 꽉 찬다(100% 하락 같은 이상값 방지)
 
@@ -183,7 +188,7 @@ def parse_kamis_rows(items: Iterable[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# 이번 주 내린 재료
+# 이번 주 싼 재료
 # ---------------------------------------------------------------------------
 
 def _pct(now, base) -> float | None:
@@ -192,8 +197,41 @@ def _pct(now, base) -> float | None:
     return round((now - base) / base * 100, 1)
 
 
+def summarize_cheap(rows: Iterable[dict]) -> list[dict]:
+    """하루치 행 → 평년보다 싼 재료 [{name, pct, …}] (많이 싼 순). `pct` 는 **평년 대비**.
+
+    품종이 여럿이면 싼지는 평균으로 정하고, 화면에 적을 금액·퍼센트는 기준을 넘긴 품종 중
+    평균에 가장 가까운 **하나의 값**을 쓴다 — 금액과 퍼센트가 서로 다른 품종이면 계산이 안 맞아 보인다.
+    """
+    by_name: dict[str, list] = {}
+    for r in rows:
+        wow = _pct(r.get('price_now'), r.get('price_week_ago'))
+        vs_normal = _pct(r.get('price_now'), r.get('price_normal'))
+        if wow is not None and vs_normal is not None:
+            by_name.setdefault(r['ingredient'], []).append((wow, vs_normal, r))
+
+    cheap = []
+    for name, kinds in by_name.items():
+        wow = sum(k[0] for k in kinds) / len(kinds)
+        avg = sum(k[1] for k in kinds) / len(kinds)
+        if avg > -NORMAL_MIN_PCT or wow > RISE_MAX_PCT:
+            continue
+        _, vs_normal, rep = min((k for k in kinds if k[1] <= -NORMAL_MIN_PCT), key=lambda k: abs(k[1] - avg))
+        cheap.append({
+            'name': name,
+            'pct': round(-vs_normal),
+            'vs_normal': round(vs_normal),
+            'unit': rep.get('unit') or '',
+            'price_now': rep.get('price_now'),
+            'price_week_ago': rep.get('price_week_ago'),
+            'price_normal': rep.get('price_normal'),
+        })
+    cheap.sort(key=lambda d: -d['pct'])
+    return cheap
+
+
 def summarize_drops(rows: Iterable[dict]) -> list[dict]:
-    """하루치 행 → 재료별 [{name, pct, vs_normal}] (내린 것만, 많이 내린 순).
+    """(옛 앱용) 하루치 행 → 재료별 [{name, pct, vs_normal}] (내린 것만, 많이 내린 순).
 
     한 재료에 품종이 여럿이면(소고기 부위 등) 변동률을 평균한다.
     화면에 적을 **원 단위 가격**은 그 재료의 첫 행(대표 품종) 값을 쓴다 —
@@ -247,8 +285,8 @@ def is_stale(as_of: str | None) -> bool:
     return (_dt.date.today() - day).days > STALE_DAYS
 
 
-def latest_drops(cursor) -> tuple[str | None, list[dict]]:
-    """가장 최근 수집일과 그날의 하락 재료. 표가 없거나 비었으면 (None, []).
+def latest_drops(cursor, vs_normal: bool = True) -> tuple[str | None, list[dict]]:
+    """가장 최근 수집일과 그날의 싼 재료(`vs_normal=False` 면 옛 앱용 하락 재료). 표가 없거나 비었으면 (None, []).
 
     배치가 도는 PC 가 며칠 꺼져 있으면 마지막 값이 오래된다. 열흘 전 시세에
     '이번 주 내렸어요'를 붙이면 거짓말이 되므로, `STALE_DAYS` 보다 오래됐으면
@@ -268,7 +306,7 @@ def latest_drops(cursor) -> tuple[str | None, list[dict]]:
         "SELECT ingredient, unit, price_now, price_week_ago, price_normal "
         "FROM market_prices WHERE as_of = %s ORDER BY id", [as_of]
     )
-    return str(as_of), summarize_drops(cursor.fetchall())
+    return str(as_of), (summarize_cheap if vs_normal else summarize_drops)(cursor.fetchall())
 
 
 # ---------------------------------------------------------------------------

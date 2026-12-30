@@ -39,7 +39,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'backend'))
 
 from db_env import connect, _load_env  # noqa: E402
-from market_prices import ensure_table, parse_kamis_rows, summarize_drops  # noqa: E402
+from market_prices import ensure_table, parse_kamis_rows, summarize_cheap  # noqa: E402
 
 API = 'http://www.kamis.or.kr/service/price/xml.do'
 # 100 식량작물 · 200 채소류 · 400 과일류 · 500 축산물 · 600 수산물
@@ -155,8 +155,8 @@ def main() -> int:
     for r in rows:
         print(f"  {r['ingredient']:<8} {r['item_name']}/{r['kind_name']:<12} "
               f"{r['price_now']:>8,}원  1주전 {r['price_week_ago'] or '-'}  평년 {r['price_normal'] or '-'}  ({r['unit']})")
-    drops = summarize_drops(rows)
-    print('이번 주 내린 재료: ' + (', '.join(f"{d['name']} -{d['pct']}%" for d in drops) or '없음'))
+    drops = summarize_cheap(rows)
+    print('평년보다 싼 재료: ' + (', '.join(f"{d['name']} -{d['pct']}%" for d in drops) or '없음'))
 
     if args.write:
         n = save(rows, day)

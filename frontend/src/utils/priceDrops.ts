@@ -3,7 +3,7 @@ import type { FallingIngredient } from '../components/CheapHeader';
 import { parseUsedIngredientsForPills } from './ingredientPillNoise';
 
 /**
- * 이번 주 시세가 내린 재료(2026-12-30). 내린 재료는 한 주에 0~4개뿐이라 따로 찾아가는 화면 대신,
+ * 이번 주 싼 재료(2026-12-30) — 예년 이맘때(평년)보다 15% 이상 싸고 오르는 중이 아닌 것. 몇 개뿐이라 따로 찾아가는 화면 대신,
  * 냉장고요리·쿡 AI 카드의 `▼` 표시와 내 냉장고의 한 줄로 **이미 보는 자리에** 보여 준다.
  * 시세는 하루 한 번 바뀌므로 앱을 켜 둔 동안 한 시간에 한 번만 받는다. 못 받으면 조용히 아무것도 안 보인다.
  */
@@ -21,7 +21,7 @@ function loadFalling(): Promise<FallingIngredient[]> {
   const hit = fresh();
   if (hit) return Promise.resolve(hit);
   if (!inflight) {
-    inflight = fetch(`${API_BASE_URL}/api/recipes/cheap?period_type=all&size=1`)
+    inflight = fetch(`${API_BASE_URL}/api/recipes/cheap?basis=normal&period_type=all&size=1`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then(data => {
         const falling: FallingIngredient[] = !data?.stale && Array.isArray(data?.falling) ? data.falling : NONE;
@@ -49,7 +49,7 @@ export function useFallingIngredients(enabled = true): FallingIngredient[] {
 const TITLE_FALSE_STARTS = ['무침', '무조건', '무한', '무료', '무지개', '굴림'];
 const norm = (s: string) => (s || '').replace(/ /g, '').toLowerCase();
 
-/** 이 레시피의 **주재료**(제목에 들어간 재료) 중 이번 주 값이 내린 것, 많이 내린 순. 재료 목록은 가나다순이라 순서로는 주재료를 알 수 없다. */
+/** 이 레시피의 **주재료**(제목에 들어간 재료) 중 이번 주 싼 것, 많이 싼 순. 재료 목록은 가나다순이라 순서로는 주재료를 알 수 없다. */
 export function mainPriceDrops(
   recipe: { title?: string; used_ingredients?: string | string[] },
   falling: FallingIngredient[],

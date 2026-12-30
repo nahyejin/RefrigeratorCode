@@ -457,7 +457,7 @@ _CHEAP_CACHE_TTL = 600
 
 @app.route('/api/recipes/cheap')
 def get_cheap_recipes():
-    """「싸게 해 먹기」 — 이번 주 시세가 내린 재료가 **주재료**인 레시피.
+    """「싸게 해 먹기」 — 이번 주 싼 재료(`basis=normal`: 평년 대비)가 **주재료**인 레시피.
 
     시세는 매일 배치(`scripts/fetch_market_prices.py`)가 KAMIS 에서 받아
     `market_prices` 표에 둔다. 표가 없거나 비었으면 빈 목록과 `as_of: null`
@@ -487,6 +487,8 @@ def get_cheap_recipes():
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
     only = (request.args.get('ingredient') or '').strip()
+    # 이 값을 안 보내는 옛 앱은 `pct` 를 「지난주보다 N% 내렸어요」로 읽는다 → 옛 기준으로 준다.
+    vs_normal = request.args.get('basis') == 'normal'
 
     if period_type == 'all':
         where_clause, params = f"{WHERE_READY}", []
@@ -505,11 +507,11 @@ def get_cheap_recipes():
     db = get_db()
     cursor = db.cursor()
     try:
-        as_of, drops = market.latest_drops(cursor)
+        as_of, drops = market.latest_drops(cursor, vs_normal)
         targets = [d for d in drops if not only or d['name'] == only]
         # 같은 시세·같은 조건이면 10분 동안 다시 훑지 않는다 — 재료 칩을 누를 때마다
         # 카탈로그 4만여 건을 다시 거르지 않게. (시세는 하루 한 번 바뀐다)
-        cache_key = (as_of, only, period_type, start_date, end_date)
+        cache_key = (as_of, only, period_type, start_date, end_date, vs_normal)
         hit = _CHEAP_CACHE.get(cache_key)
         if hit and time.time() - hit[0] < _CHEAP_CACHE_TTL:
             scored = hit[1]

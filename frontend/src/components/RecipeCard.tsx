@@ -273,7 +273,7 @@ export interface RecipeCardProps {
    * 지적(2026-10-10)으로 냉장고요리에서 쓴다. 부모가 좌우 여백을 음수 마진으로 걷어 둬야 한다.
    */
   bleed?: boolean;
-  /** 이번 주 시세가 내린 주재료(utils/priceDrops). 없으면 표시 줄을 그리지 않는다. */
+  /** 예년 이맘때보다 싼 주재료(utils/priceDrops). 없으면 표시 줄을 그리지 않는다. */
   priceDrops?: { name: string; pct: number }[];
 }
 

@@ -11,12 +11,12 @@ import { track } from '../utils/track';
  *
  * 한 화면이 하는 말은 하나다: **"이번 주엔 ○○가 싸요. 그걸로 이런 걸 해 먹어요."**
  *
- *   전체  → [순위판]  이번 주 싸진 재료 TOP 5(+ 더 보기): 순위 · 재료 · 단위 가격 · ▼%.
+ *   전체  → [순위판]  이번 주 싼 재료 TOP 5(+ 더 보기): 순위 · 재료 · 단위 가격 · ▼%.
  *                     줄을 누르면 그 재료 요리로 좁힌다. 한눈에 '뭐가 싸졌나'를 본다.
  *   재료  → [재료 칩]  전체 · 무 ▼28% · …  (다른 재료로 바로 옮기기 / '전체'로 순위판 복귀)
  *           [시세 카드] 금액 + 평년·지난주·이번 주 막대(골라서 들어온 사람에게만 자세히)
  *   둘 다 맨 아래 "12.18 · KAMIS 전국 평균 소매가 ⓘ" — 숫자 바로 옆에 출처
- *   [목록 제목]  싸진 재료로 만드는 요리 5 / 애호박 요리 1
+ *   [목록 제목]  싼 재료로 만드는 요리 5 / 애호박 요리 1
  *
  * 다듬은 기록(v1 → v3):
  * - v1: 칩 + 회색 안내문 3줄. 안내문이 본문보다 먼저 읽혀 '약관 화면'처럼 보였다.
@@ -27,12 +27,13 @@ import { track } from '../utils/track';
  * - v5: 전체의 가로 칩 + 1위 요약 → **순위판**. 칩은 4개째부터 화면 밖이라 '이번 주 뭐가 싸졌나'를
  *       한눈에 못 봤다. 순위판 → 재료 선택 → 칩 + 상세 카드 의 두 단계로 나눈다.
  *
- * 규칙: 퍼센트보다 **금액**을 먼저 쓴다("800원 내렸어요"가 "28%"보다 바로 와닿는다).
+ * 기준(2026-12-30): 지난주가 아니라 **예년 이맘때(평년)** 와 견준다 — 제철이라 해마다 내리는 것을 '싸졌다'고 하지 않는다.
  * 하락은 파랑(국내 시세 관례). '최저가'라는 말은 쓰지 않는다 — 시장 시세이지 판매가가 아니다.
  */
 
 export interface FallingIngredient {
   name: string;
+  /** 예년 이맘때(평년)보다 몇 % 싼가. */
   pct: number;
   vs_normal: number | null;
   unit?: string;
@@ -68,7 +69,7 @@ export const shortDate = (iso: string) => {
 /** 평년·지난주·이번 주 세 값을 가로 막대로. 가장 비싼 값이 꽉 찬 폭이다. */
 const PriceBars: React.FC<{ f: FallingIngredient }> = ({ f }) => {
   const rows = [
-    { label: '평년', v: f.price_normal },
+    { label: '예년', v: f.price_normal },
     { label: '지난주', v: f.price_week_ago },
     { label: '이번 주', v: f.price_now, now: true },
   ].filter(r => r.v != null) as { label: string; v: number; now?: boolean }[];
@@ -101,20 +102,9 @@ const InfoIcon = () => (
   </svg>
 );
 
-/** "지난주보다 800원(28%) 내렸어요 · 평년보다 19% 싸요" */
-const DropSentence: React.FC<{ f: FallingIngredient }> = ({ f }) => {
-  const diff = f.price_now != null && f.price_week_ago != null ? f.price_week_ago - f.price_now : null;
-  const belowNormal = f.vs_normal != null && f.vs_normal <= -5;
-  return (
-    <>
-      지난주보다{' '}
-      <b style={{ color: DOWN, fontWeight: 700 }}>
-        {diff != null && diff > 0 ? `${won(diff)}(${f.pct}%)` : `${f.pct}%`} 내렸어요
-      </b>
-      {belowNormal && <> · 평년보다 {Math.abs(f.vs_normal!)}% 싸요</>}
-    </>
-  );
-};
+const DropSentence: React.FC<{ f: FallingIngredient }> = ({ f }) => (
+  <>예년 이맘때보다 <b style={{ color: DOWN, fontWeight: 700 }}>{f.pct}% 싸요</b></>
+);
 
 interface CheapHeaderProps {
   falling: FallingIngredient[];
@@ -166,13 +156,13 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
 
   /** 재료를 고른 뒤 다른 재료로 바로 옮겨 가는 칩 줄(파랑 면 — 구역 칩과 층을 나눈다). */
   const chipRow = (
-    <div role="group" aria-label="시세가 내린 재료" style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
+    <div role="group" aria-label="이번 주 싼 재료" style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '0 0 2px', scrollbarWidth: 'none' }}>
       {[{ name: '', pct: 0 } as FallingIngredient, ...falling].map(f => {
         const on = selected === f.name;
         return (
           <Chip
             key={f.name || '__all'} size="sm" interactive selected={on} role="button" aria-pressed={on}
-            aria-label={f.name ? `${f.name}, 지난주보다 ${f.pct}% 내림` : '전체 재료 순위 보기'}
+            aria-label={f.name ? `${f.name}, 예년 이맘때보다 ${f.pct}% 쌈` : '전체 재료 순위 보기'}
             onClick={() => onSelect(on && f.name ? '' : f.name)}
             style={{
               flexShrink: 0, padding: '0 10px', fontSize: 12.5,
@@ -254,13 +244,13 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
           </div>
         </>
       ) : (
-        // 전체: **이번 주 싸진 재료 순위.** 한눈에 "뭐가 싸졌나"를 읽고, 줄을 누르면 그 재료 요리로 좁힌다.
+        // 전체: **이번 주 싼 재료 순위.** 한눈에 "뭐가 싼가"를 읽고, 줄을 누르면 그 재료 요리로 좁힌다.
         // 가로 칩은 4개째부터 화면 밖으로 밀려 '무엇이 싸졌는지'를 한눈에 못 봤다(2026-12-21 피드백).
         // 모양은 급상승 순위 행과 같은 문법(순위 · 이름 · 오른쪽 고정 칸 변화)이다.
-        <section aria-label="이번 주 싸진 재료" style={{ padding: '13px 16px 4px', borderRadius: 14, background: 'var(--surface-sub)' }}>
+        <section aria-label="이번 주 싼 재료" style={{ padding: '13px 16px 4px', borderRadius: 14, background: 'var(--surface-sub)' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>이번 주 싸진 재료</span>
-            <span style={{ fontSize: 11, color: 'var(--ink-400)' }}>지난주 대비</span>
+            <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-900)' }}>이번 주 싼 재료</span>
+            <span style={{ fontSize: 11, color: 'var(--ink-400)' }}>예년 이맘때 대비</span>
           </div>
           <ol style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
             {visible.map((f, i) => (
@@ -268,7 +258,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
                 <button
                   type="button"
                   onClick={() => onSelect(f.name)}
-                  aria-label={`${i + 1}위 ${f.name}, 지난주보다 ${f.pct}% 내림${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
+                  aria-label={`${i + 1}위 ${f.name}, 예년 이맘때보다 ${f.pct}% 쌈${owns(f) ? ', 냉장고에 있음' : ''}. ${f.name} 요리 보기`}
                   style={{
                     display: 'grid', gridTemplateColumns: '22px 1fr auto', alignItems: 'center', columnGap: 10,
                     width: '100%', minHeight: 44, padding: '0', textAlign: 'left',
@@ -319,7 +309,7 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
 
       {count > 0 && (
         <div style={{ margin: '20px 0 0', fontSize: 14, fontWeight: 700, color: 'var(--ink-900)' }}>
-          {picked ? `${picked.name} 요리` : '싸진 재료로 만드는 요리'}
+          {picked ? `${picked.name} 요리` : '싼 재료로 만드는 요리'}
           <span style={{ marginLeft: 5, color: 'var(--ink-400)', fontWeight: 600 }}>{count}</span>
         </div>
       )}
@@ -327,13 +317,14 @@ const CheapHeader: React.FC<CheapHeaderProps> = ({ falling, selected, onSelect, 
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title="이렇게 골랐어요">
         <div style={{ padding: '4px 22px 8px', fontSize: 14, lineHeight: 1.65, color: 'var(--ink-700)', wordBreak: 'keep-all' }}>
           <p style={{ margin: '0 0 14px' }}>
-            이번 주 시세가 내린 재료가 <b>주재료</b>로 들어간 요리를 모았어요.
+            이번 주 유난히 싼 재료가 <b>주재료</b>로 들어간 요리를 모았어요.
             양념처럼 조금 들어가는 재료는 세지 않아요.
           </p>
           <ul style={{ margin: 0, paddingLeft: 18, listStyle: 'disc', display: 'grid', gap: 8 }}>
-            <li>지난주보다 <b>10% 넘게</b> 내렸고, <b>평년보다 비싸지 않은</b> 재료만 골라요.</li>
+            <li><b>예년 이맘때보다 15% 이상</b> 싸고, 지난주보다 <b>3% 넘게 오르지 않은</b> 재료만 골라요.</li>
+            <li>예년 값은 <b>최근 5년 같은 시기</b>의 평균(평년)이에요.</li>
             <li>시세는 aT 농산물유통정보(KAMIS)의 <b>전국 평균 소매가</b>예요. 쇼핑몰·마트 판매가와 다를 수 있어요.</li>
-            <li>매일 아침 새로 모아요. 주말·공휴일엔 직전 평일 값을 보여 드려요.</li>
+            <li>매일 새로 모아요. 아직 값이 안 나온 날과 주말·공휴일엔 직전 평일 값을 보여 드려요.</li>
             <li>두부·어묵·양념 같은 가공식품은 시세가 없어 여기엔 안 나와요.</li>
           </ul>
           <p style={{ margin: '16px 0 0', fontSize: 12.5, color: 'var(--ink-500)' }}>{shortDate(asOf)} 시세 기준</p>

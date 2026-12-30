@@ -737,7 +737,7 @@ const Popular = () => {
     setView(v => (askedCheap ? 'cheap' : v === 'cheap' ? 'popular' : v));
   }, [entryKey, askedCheap]);
   /**
-   * 「싸게 해 먹기」(2026-12-21) — 이번 주 시세(KAMIS 소매가)가 내린 재료가 **주재료**인 레시피.
+   * 「싸게 해 먹기」(2026-12-21) — 이번 주 시세(KAMIS 소매가)가 예년 이맘때보다 싼 재료가 **주재료**인 레시피.
    * 고르는 규칙은 서버(`backend/market_prices.py`) 한 곳에만 둔다. 화면은 받은 그대로 그린다.
    * `cheapAsOf` 가 null 이면 시세를 아직 못 모은 것(배치 전) — '준비 중'을 보여 준다.
    */
@@ -770,7 +770,7 @@ const Popular = () => {
     const lines = [`보고 있는 구역: ${label}`];
     if (view === 'rising') lines.push(`급상승 기준: ${risingTab === 'dish' ? '요리' : '테마'}`);
     if (view === 'cheap' && cheapFalling.length > 0) {
-      lines.push(`이번 주 시세가 내린 재료: ${cheapFalling.map(f => `${f.name} -${f.pct}%`).join(', ')}`);
+      lines.push(`예년 이맘때보다 싼 재료: ${cheapFalling.map(f => `${f.name} -${f.pct}%`).join(', ')}`);
     }
     setPageContext({ page: 'popular', lines });
   }, [view, risingTab, cheapFalling]);
@@ -1262,7 +1262,7 @@ const Popular = () => {
     setCheapLoading(true);
     (async () => {
       const apiUrl = (import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'https://refrigeratorcode-production.up.railway.app';
-      let params = `period_type=all&size=40`;
+      let params = `basis=normal&period_type=all&size=40`;
       if (cheapIngredient) params += `&ingredient=${encodeURIComponent(cheapIngredient)}`;
       try {
         // 재료를 고른 채로 **되살아난** 화면(뒤로 오기)은 재료 순위를 한 번도 안 받았다 — 그대로 두면
@@ -1270,7 +1270,7 @@ const Popular = () => {
         const needFalling = !!cheapIngredient && cheapFallingRef.current.length === 0;
         const [res, all] = await Promise.all([
           axios.get(`${apiUrl}/api/recipes/cheap?${params}`),
-          needFalling ? axios.get(`${apiUrl}/api/recipes/cheap?period_type=all&size=1`).catch(() => null) : Promise.resolve(null),
+          needFalling ? axios.get(`${apiUrl}/api/recipes/cheap?basis=normal&period_type=all&size=1`).catch(() => null) : Promise.resolve(null),
         ]);
         if (cancelled) return;
         const list = Array.isArray(res.data?.recipes) ? res.data.recipes : [];
@@ -1841,7 +1841,7 @@ const Popular = () => {
         {view === 'cheap' && !cheapLoading && !cheapError && (!cheapAsOf || cheapStale) && (
           <div style={{ margin: '56px 0', textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>이번 주 시세를 모으고 있어요</p>
-            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>매일 아침 새로 모아서<br />싸진 재료로 해 먹을 요리를 골라 드릴게요.</p>
+            <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>매일 아침 새로 모아서<br />싼 재료로 해 먹을 요리를 골라 드릴게요.</p>
             <button type="button" onClick={() => setView('popular')} style={{
               height: 36, padding: '0 14px', borderRadius: 18, border: '1px solid var(--line-300)', background: 'var(--surface)',
               fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ink-700)', cursor: 'pointer',
@@ -1851,10 +1851,10 @@ const Popular = () => {
         {view === 'cheap' && !cheapLoading && cheapAsOf && !cheapStale && viewRecipes.length === 0 && (
           <div style={{ margin: '56px 0', textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink-900)' }}>
-              {cheapFalling.length === 0 ? '이번 주는 크게 내린 재료가 없어요' : '이 재료로 고를 레시피가 아직 없어요'}
+              {cheapFalling.length === 0 ? '이번 주는 유난히 싼 재료가 없어요' : '이 재료로 고를 레시피가 아직 없어요'}
             </p>
             <p style={{ margin: '6px 0 16px', fontSize: 13, lineHeight: 1.6, color: 'var(--ink-500)' }}>
-              {cheapFalling.length === 0 ? <>값이 크게 내리면<br />내 냉장고에서 알려 드릴게요.</> : '다른 재료를 골라 보세요.'}
+              {cheapFalling.length === 0 ? <>싼 재료가 나오면<br />내 냉장고에서 알려 드릴게요.</> : '다른 재료를 골라 보세요.'}
             </p>
             {cheapFalling.length === 0 && (
               <button type="button" onClick={() => setView('popular')} style={{
