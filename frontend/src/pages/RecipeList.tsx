@@ -362,7 +362,7 @@ async function loadRecipesPaged(
     expiryFirst?: boolean;
   } = {},
   categoryKeywordTree?: FilterKeywordTree | null
-): Promise<{recipes: any[], total: number}> {
+): Promise<{recipes: any[], total: number, corrected?: string}> {
   try {
     // 환경변수가 없거나 빈 문자열이면 프로덕션 URL 사용
     // 로컬 개발 시 백엔드가 실행 중이면 localhost:5000 사용, 아니면 프로덕션 URL 사용
@@ -529,7 +529,9 @@ async function loadRecipesPaged(
     
     return {
       recipes,
-      total
+      total,
+      // 검색어가 어디에도 없어 서버가 비슷한 이름으로 고쳐 찾았을 때만(댄장찌개 → 된장찌개)
+      corrected: response.data?.corrected_keyword || undefined
     };
   } catch (error) {
     // **더미로 바꿔치기하지 않는다.**
@@ -562,14 +564,14 @@ async function loadRecipesPaged(
  */
 const INFLIGHT_FRESH_MS = 90 * 1000;
 let inflightFirstPage:
-  | { key: string; at: number; promise: Promise<{ recipes: any[]; total: number }> }
+  | { key: string; at: number; promise: Promise<{ recipes: any[]; total: number; corrected?: string }> }
   | null = null;
 
 /** 같은 조건으로 받는 중이거나 방금 받아 둔 것이 있으면 그 약속을 준다. */
 function shareFirstPage(
   key: string,
-  start: () => Promise<{ recipes: any[]; total: number }>
-): Promise<{ recipes: any[]; total: number }> {
+  start: () => Promise<{ recipes: any[]; total: number; corrected?: string }>
+): Promise<{ recipes: any[]; total: number; corrected?: string }> {
   if (inflightFirstPage && inflightFirstPage.key === key
       && Date.now() - inflightFirstPage.at < INFLIGHT_FRESH_MS) {
     return inflightFirstPage.promise;
@@ -679,6 +681,7 @@ const RecipeList: React.FC = () => {
   // 페이징 관련 상태
   const [page, setPage] = useState(1);
   const [size] = useState(30); // 서버 사이드 페이지네이션용 크기
+  const [correctedKeyword, setCorrectedKeyword] = useState<{ from: string; to: string } | null>(null);
   const [total, setTotal] = useState(0); // 받아 온 것 중 지금 조건(매칭 구간·부족 재료)에 맞는 개수 — 화면 페이지 나눔용
   // 서버가 알려 준 **전체** 개수. `total` 은 받아 온 개수(최대 200)로 덮여서 「총 N건」이 받아 온 만큼만 보였고,
   // 뒤쪽 이어 받기도 그 숫자를 보고 「다 받았다」고 멈췄다(2026-10-08 「총 20건에서 안 늘어난다」).
@@ -1889,7 +1892,7 @@ const RecipeList: React.FC = () => {
     shareFirstPage(
       filterHash,
       () => loadRecipesPaged(1, PAGE_SIZE, filterParams, categoryKeywordTree)
-    ).then(({recipes: firstPageRecipes, total: initialTotal}) => {
+    ).then(({recipes: firstPageRecipes, total: initialTotal, corrected}) => {
       // **늦게 온 옛 응답은 버린다.** 조건을 빠르게 두 번 바꾸면 먼저 보낸 것이
       // 나중에 도착해 화면을 되돌려 놓는다.
       if (mySeq !== requestSeqRef.current) return;
@@ -1904,6 +1907,7 @@ const RecipeList: React.FC = () => {
       loadedPagesRef.current = 1;
       setTotal(initialTotal);
       setServerTotal(initialTotal);
+      setCorrectedKeyword(corrected && filterParams.keyword ? { from: filterParams.keyword, to: corrected } : null);
       setPage(1); // 필터 변경 시 항상 1페이지로 리셋
       setLastFilterHash(filterHash);
       
@@ -2643,6 +2647,11 @@ const RecipeList: React.FC = () => {
             <IngredientLegend compact />
           </div>
         </div>
+        {correctedKeyword && correctedKeyword.from === includeKeyword && (
+          <p style={{ margin: '0 2px 8px', fontSize: 13, lineHeight: 1.45, color: 'var(--ink-500)' }}>
+            「{correctedKeyword.from}」 대신 <b style={{ color: 'var(--ink-900)' }}>{correctedKeyword.to}</b>(으)로 찾았어요
+          </p>
+        )}
         </div>
 
           {/* 로딩 중에는 실제 카드와 같은 모양의 뼈대를 목록 자리에 보여준다.

@@ -710,32 +710,75 @@ _SIMILAR_MIN_SCORE = 0.85  # 0.8 에서 올림(2026-12-19): 「보리새우」�
 _INCLUDE_MAX_VARIANTS = 12
 
 
-_BROAD_KEYWORDS = {}      # 검색어 → 넓혀 찾을지(쪽마다 같은 답이어야 해서 기억해 둔다)
+_KEYWORD_PLANS = {}       # 검색어 → (찾을 말, 넓혀 찾을지, 고친 말). 쪽마다 같은 답이어야 해서 기억해 둔다
 _BROAD_IF_FEWER = 10
+_SPELLER = {}
+_SPELLER_LOCK = threading.Lock()
+
+
+def _search_speller(cursor):
+    """우리 글의 제목·요리 이름으로 만든 오타 고치기 사전. 처음 필요할 때 읽고 하루 쓴다."""
+    with _SPELLER_LOCK:
+        if not _SPELLER or time.time() - _SPELLER['at'] > 86400:
+            cursor.execute(f"SELECT title, recipe_name FROM recipes WHERE {RECIPE_READY}")
+            rows = cursor.fetchall()
+            _SPELLER['it'] = search_terms.Speller([r['title'] or '' for r in rows], [r['recipe_name'] or '' for r in rows])
+            _SPELLER['at'] = time.time()
+        return _SPELLER['it']
 
 
 def _keyword_conditions(cursor, keyword):
-    """검색어 → (조건, 값, 「제목에 다 들어 있나」 식, 그 값). 결과가 몇 건 안 되는 말만 낱말을 갈라 넓게 찾는다."""
+    """검색어 → (조건, 값, 「얼마나 그 요리인가」 식, 그 값, 고친 검색어).
+
+    결과가 몇 건 안 되는 말만 넓게 찾고(재료 사전·낱말 가르기), 한 건도 없으면 비슷한 이름으로 고쳐 본다.
+    식의 값: 요리 이름에 다 있으면 2, 제목까지 봐서 다 있으면 1, 재료 칸에만 있으면 0(넓혀 찾은 것은 그 아래)."""
     _search_term_groups('')  # 재료 사전 캐시를 채운다
     a2c, groups = _SEARCH_ALIAS['a2c'], _SEARCH_ALIAS['groups']
-    column = "CONCAT(title, ' ', IFNULL(used_ingredients, ''))"
-    clauses, params = search_terms.build(keyword, a2c, groups, column)
-    if not clauses:
-        return [], [], None, []
-    broad = False
-    if search_terms.broad_differs(keyword, a2c):
-        broad = _BROAD_KEYWORDS.get(keyword)
-        if broad is None:
-            cursor.execute(
-                f"SELECT id FROM recipes WHERE {RECIPE_READY} AND {' AND '.join(clauses)} LIMIT {_BROAD_IF_FEWER}", params)
-            broad = len(cursor.fetchall()) < _BROAD_IF_FEWER
-            if len(_BROAD_KEYWORDS) >= 500:
-                _BROAD_KEYWORDS.clear()
-            _BROAD_KEYWORDS[keyword] = broad
-        if broad:
-            clauses, params = search_terms.build(keyword, a2c, groups, column, broad=True)
-    t_clauses, t_params = search_terms.build(keyword, a2c, groups, 'title', broad=broad)
-    return clauses, params, '(' + ' AND '.join(t_clauses) + ')', t_params
+
+    def found(planned):
+        clauses, params = search_terms.to_sql(planned)
+        cursor.execute(f"SELECT id FROM recipes WHERE {RECIPE_READY} AND {' AND '.join(clauses)} LIMIT {_BROAD_IF_FEWER}", params)
+        return len(cursor.fetchall())
+
+    def decide(word):
+        """(넓혀 찾을지, 몇 건이나 있나)"""
+        n = found(search_terms.plan(word, a2c, groups))
+        if n >= _BROAD_IF_FEWER:
+            return False, n
+        wide = search_terms.plan(word, a2c, groups, broad=True)
+        return True, found(wide)
+
+    if not search_terms.words_of(keyword):
+        return [], [], None, [], None
+    known = _KEYWORD_PLANS.get(keyword)
+    if known is None:
+        word, fixed = keyword, None
+        broad, n = decide(word)
+        if n == 0:
+            better = _search_speller(cursor).correct(keyword)
+            if better:
+                b2, n2 = decide(better)
+                if n2:
+                    word, fixed, broad = better, better, b2
+        if len(_KEYWORD_PLANS) >= 1000:
+            _KEYWORD_PLANS.clear()
+        known = _KEYWORD_PLANS[keyword] = (word, broad, fixed)
+    word, broad, fixed = known
+    narrow = search_terms.plan(word, a2c, groups)
+    clauses, params = search_terms.to_sql(search_terms.plan(word, a2c, groups, broad=True) if broad else narrow)
+    rank, rank_params = [], []
+    for scope in ('name', 'title'):
+        c, p = search_terms.to_sql(narrow, scope)
+        rank.append('(' + ' AND '.join(c) + ')')
+        rank_params += p
+    return clauses, params, '(' + ' + '.join(rank) + ')', rank_params, fixed
+
+
+def _group_variants(cursor, word):
+    """쿡 AI 가 준 낱말 하나 → 찾을 이름들. 흔한 요리 이름이면 사전으로 넓히지 않는다(「냉면」 → 「면」 전부)."""
+    if _search_speller(cursor).count(word) >= _BROAD_IF_FEWER:
+        return [word]
+    return [word] + _ingredient_variants(word, with_similar=False)
 
 
 def _ingredient_variants(ing, with_similar):
@@ -885,9 +928,9 @@ def get_filtered_recipes():
     #   단어 하나 = 정규식 한 번(동의어를 | 로 묶음). DB 의 FULLTEXT 색인은 기본 파서(띄어쓰기 단위)라
     #   「어묵볶음」 처럼 붙여 쓰는 한글을 못 찾아 못 쓴다.
     # 2026-12-30: 맞춤법·표기 차이(된장찌게·돈까스)·붙여쓰기(소고기미역국)까지 찾는다 — 규칙은 search_terms.py 한 곳에.
-    title_hit_sql, title_hit_params = None, []
+    title_hit_sql, title_hit_params, corrected_keyword = None, [], None
     if keyword:
-        clauses, vals, title_hit_sql, title_hit_params = _keyword_conditions(cursor, keyword)
+        clauses, vals, title_hit_sql, title_hit_params, corrected_keyword = _keyword_conditions(cursor, keyword)
         where_clauses += clauses
         base_params += vals
 
@@ -912,12 +955,12 @@ def get_filtered_recipes():
                     t = str(t).strip()
                     if not t:
                         continue
-                    for v in [t] + _ingredient_variants(t, with_similar=False):
+                    for v in _group_variants(cursor, t):
                         if v and v not in variants:
                             variants.append(v)
                 variants = variants[:16]
                 if variants:
-                    where_clauses.append("CONCAT(title, ' ', IFNULL(used_ingredients, '')) REGEXP %s")
+                    where_clauses.append("CONCAT(title, ' ', IFNULL(recipe_name, ''), ' ', IFNULL(used_ingredients, '')) REGEXP %s")
                     # 표기 차이·띄어쓰기도 검색창과 같은 규칙으로(김치찌개 = 「김치 찌개」)
                     base_params.append(search_terms.pattern_of(variants))
     
@@ -1280,7 +1323,7 @@ def get_filtered_recipes():
             f", CRC32(CONCAT(recipes.id, ':', {abs(shuffle_seed)})) AS day_key"
         )
         order_by = "match_rate DESC, day_key, recipes.id DESC"
-        # 검색했을 때는 **제목에 그 말이 있는 요리 먼저**. 「파스타」를 찾는데 재료 칸에 파스타가 든 감바스가 맨 위였다(2026-12-30).
+        # 검색했을 때는 **그 요리 먼저** — 요리 이름 > 제목 > 재료 칸. 「파스타」를 찾는데 재료 칸에 파스타가 든 감바스가 맨 위였다(2026-12-30).
         if title_hit_sql:
             extra_select += f", {title_hit_sql} AS title_hit"
             select_params += title_hit_params
@@ -1422,7 +1465,8 @@ def get_filtered_recipes():
     print(f"[필터링] 메인 쿼리 실행 시간: {query_time:.3f}초, 결과 개수: {len(rows)}")
 
     db.close()
-    return jsonify({"recipes": rows, "total": total, "page": page, "size": size})
+    # corrected_keyword: 검색어가 어디에도 없어 비슷한 이름으로 고쳐 찾았을 때만(댄장찌개 → 된장찌개)
+    return jsonify({"recipes": rows, "total": total, "page": page, "size": size, "corrected_keyword": corrected_keyword})
 
 
 def search_via_filter_route(params):
