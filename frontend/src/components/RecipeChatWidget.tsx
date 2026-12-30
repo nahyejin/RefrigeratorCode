@@ -1040,7 +1040,7 @@ const RecipeChatWidget: React.FC = () => {
                   <button
                     type="button"
                     onClick={startNewThread}
-                    style={{ flex: 1, height: 44, borderRadius: 12, border: 'none', background: '#FFD600', color: '#1A1A1E', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                    style={{ flex: 1, height: 44, borderRadius: 12, border: 'none', background: 'var(--surface-sub)', color: 'var(--ink-900)', fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                   >
                     <PlusIcon size={19} strokeWidth={2.2} />새 대화
                   </button>
