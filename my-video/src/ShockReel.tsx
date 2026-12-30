@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Audio, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { loadFont } from "@remotion/google-fonts/BlackHanSans";
 import { AppIcon, WHITE } from "./shared";
 
@@ -18,42 +18,50 @@ export type ShockSpec = {
   shots: { src: string; at: number; from: number; zoom?: [number, number]; x?: number; y?: number }[]; // at = 화면 시작 초, from = 원본 시작 초
   caps: { at: number; to: number; lines: Line[]; big?: boolean }[];
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
-  end: { at: number; lines: Line[] };
+  card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; save: { at: number; t: string } }; // 저장용 공식
+  ad: { at: number; fridge: number; match: number }; // 끝의 앱 소개: 로고 → 내 냉장고 화면 → 찾은 요리 화면(public/<편>/app1·app2.jpg)
 };
 
+// 원래 녹음 시각(words.json) → 1.08배 빠르게 한 화면 시각
+const k = (t: number) => t / 1.08;
 export const SUGAR: ShockSpec = {
-  id: "ShockSugar", dir: "shock_sugar", total: 17.4, // 스레드 t01
-  hook: { lines: [{ t: "다들 말 안 하고" }, { t: "김치찌개에", c: Y }, { t: "이거 넣고 있었음", c: R }], until: 2.8 },
+  id: "ShockSugar", dir: "shock_sugar", total: 24.9, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
+  hook: { lines: [{ t: "다들 말 안 하고" }, { t: "김치찌개에", c: Y }, { t: "이거 넣고 있었음", c: R }], until: k(3.38) },
   shots: [
     { src: "stew", at: 0, from: 0, zoom: [1, 1.12] },
-    { src: "kimchi", at: 1.5, from: 0.5, zoom: [1.15, 1.25] },
-    { src: "sugar", at: 2.8, from: 0.2, zoom: [1.1, 1.25] },
-    { src: "kimchi", at: 3.9, from: 2.4, zoom: [1.25, 1.35], y: -6 },
-    { src: "stew", at: 5.3, from: 2, zoom: [1.35, 1.5], x: -8 },
-    { src: "stew", at: 6.36, from: 3.4, zoom: [1, 1.08] },
-    { src: "fall", at: 8.3, from: 0.1, zoom: [1, 1.1] },
-    { src: "sugar", at: 9.36, from: 0.4, zoom: [1.25, 1.35] },
-    { src: "tofu", at: 10.34, from: 0, zoom: [1, 1.08] },
-    { src: "tofu", at: 11.9, from: 2.2, zoom: [1.3, 1.4], x: -6 },
-    { src: "stew", at: 13.12, from: 0.5, zoom: [1.25, 1.35], x: 8 },
+    { src: "kimchi", at: k(1.8), from: 0.5, zoom: [1.15, 1.25] },
+    { src: "sugar", at: k(3.38), from: 0.2, zoom: [1.1, 1.25] },
+    { src: "kimchi", at: k(5.0), from: 2.4, zoom: [1.25, 1.35], y: -6 },
+    { src: "stew", at: k(6.4), from: 2, zoom: [1.35, 1.5], x: -8 },
+    { src: "stew", at: k(7.42), from: 3.4, zoom: [1, 1.08] },
+    { src: "kimchi", at: k(9.5), from: 0, zoom: [1.3, 1.45], y: -8 },
+    { src: "stew", at: k(12.4), from: 0.2, zoom: [1.1, 1.2] },
+    { src: "sugar", at: k(16.0), from: 0.2, zoom: [1.15, 1.25] },
+    { src: "stew", at: k(17.98), from: 3.5, zoom: [1.2, 1.3] },
   ],
   caps: [
-    { at: 2.8, to: 3.72, lines: [{ t: "설탕", c: Y }], big: true },
-    { at: 3.72, to: 4.84, lines: [{ t: "김치찌개 레시피" }] },
-    { at: 4.84, to: 6.36, lines: [{ t: "452개", c: Y }, { t: "다 봤더니" }] },
-    { at: 6.36, to: 8.3, lines: [{ t: "절반 넘게", c: Y }, { t: "설탕을 넣음" }] },
-    { at: 8.3, to: 9.08, lines: [{ t: "양은" }] },
-    { at: 9.08, to: 10.34, lines: [{ t: "반 스푼", c: Y }, { t: "이 제일 많음" }] },
-    { at: 10.34, to: 11.54, lines: [{ t: "된장찌개에는" }] },
-    { at: 11.54, to: 13.12, lines: [{ t: "열에 셋이" }, { t: "고추장", c: R }] },
-    { at: 13.12, to: 15.2, lines: [{ t: "너네 집은" }, { t: "넣어 안 넣어", c: Y }] },
+    { at: k(3.38), to: k(5.0), lines: [{ t: "설탕", c: Y }], big: true },
+    { at: k(5.0), to: k(6.0), lines: [{ t: "김치찌개 레시피" }] },
+    { at: k(6.0), to: k(7.42), lines: [{ t: "450개", c: Y }, { t: "다 봤더니" }] },
+    { at: k(7.42), to: k(9.5), lines: [{ t: "절반 넘게", c: Y }, { t: "설탕을 넣음" }] },
+    { at: k(9.5), to: k(10.9), lines: [{ t: "제일 많이 쓰는" }] },
+    { at: k(10.9), to: k(12.4), lines: [{ t: "양념 비율", c: Y }] },
   ],
+  card: {
+    title: "김치찌개 양념 공식", from: k(12.4), to: k(19.6),
+    rows: [
+      { at: k(12.5), a: "물", b: "500ml" }, { at: k(13.44), a: "고춧가루", b: "1스푼" }, { at: k(14.54), a: "다진마늘", b: "1스푼" },
+      { at: k(15.4), a: "국간장", b: "1스푼" }, { at: k(16.46), a: "설탕", b: "반 스푼", hot: true },
+    ],
+    save: { at: k(17.98), t: "저장해두세요" },
+  },
+  ad: { at: k(19.6), fridge: k(22.7), match: k(24.1) },
   sfx: [
-    { at: 0, src: "boom", vol: 0.5 }, { at: 1.42, src: "whoosh", vol: 0.25 }, { at: 2.8, src: "boom", vol: 0.8 }, { at: 3.84, src: "whoosh", vol: 0.22 },
-    { at: 4.84, src: "pop", vol: 0.3 }, { at: 6.36, src: "boom", vol: 0.6 }, { at: 9.08, src: "pop", vol: 0.35 }, { at: 10.28, src: "whoosh", vol: 0.25 },
-    { at: 12.28, src: "pop", vol: 0.35 }, { at: 13.12, src: "whoosh", vol: 0.25 },
+    { at: 0, src: "boom", vol: 0.5 }, { at: k(1.72), src: "whoosh", vol: 0.25 }, { at: k(3.38), src: "boom", vol: 0.8 }, { at: k(4.92), src: "whoosh", vol: 0.22 },
+    { at: k(6.0), src: "pop", vol: 0.3 }, { at: k(7.42), src: "boom", vol: 0.6 }, { at: k(9.42), src: "whoosh", vol: 0.25 },
+    { at: k(12.5), src: "pop", vol: 0.35 }, { at: k(13.44), src: "pop", vol: 0.35 }, { at: k(14.54), src: "pop", vol: 0.35 }, { at: k(15.4), src: "pop", vol: 0.35 },
+    { at: k(16.46), src: "boom", vol: 0.55 }, { at: k(19.52), src: "whoosh", vol: 0.3 }, { at: k(22.7), src: "pop", vol: 0.3 }, { at: k(24.1), src: "pop", vol: 0.3 },
   ],
-  end: { at: 15.2, lines: [{ t: "쿡매치" }, { t: "레시피 5만 개로 찾았어요" }] },
 };
 
 const Txt: React.FC<{ lines: Line[]; size: number; from: number }> = ({ lines, size, from }) => {
@@ -66,6 +74,58 @@ const Txt: React.FC<{ lines: Line[]; size: number; from: number }> = ({ lines, s
         <div key={l.t} style={{ fontSize: size, color: l.c ?? WHITE, WebkitTextStroke: `${size * 0.17}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 8px 10px rgba(0,0,0,.5))", whiteSpace: "nowrap" }}>{l.t}</div>
       ))}
     </div>
+  );
+};
+
+const Card: React.FC<{ c: NonNullable<ShockSpec["card"]> }> = ({ c }) => {
+  const f = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const pop = (at: number) => spring({ frame: f - Math.round(at * FPS), fps, config: { damping: 13, mass: 0.35, stiffness: 220 } });
+  return (
+    <AbsoluteFill style={{ background: "rgba(0,0,0,.35)", fontFamily }}>
+      <div style={{ position: "absolute", top: 330, left: 0, right: 0 }}><Txt lines={[{ t: c.title, c: Y }]} size={112} from={c.from} /></div>
+      <div style={{ position: "absolute", top: 510, left: 80, right: 80, display: "flex", flexDirection: "column", gap: 18 }}>
+        {c.rows.map((r) => (
+          <div key={r.a} style={{ height: 146, borderRadius: 28, padding: "0 48px", display: "flex", alignItems: "center", justifyContent: "space-between", background: r.hot ? Y : "rgba(255,255,255,.95)", color: "#111", fontSize: 88, opacity: f >= Math.round(r.at * FPS) ? 1 : 0, transform: `scale(${0.8 + 0.2 * pop(r.at)})` }}>
+            <span>{r.a}</span><span style={{ color: r.hot ? "#111" : R }}>{r.b}</span>
+          </div>
+        ))}
+      </div>
+      {f >= c.save.at * FPS && <div style={{ position: "absolute", top: 1360, left: 0, right: 0 }}><Txt lines={[{ t: c.save.t }]} size={104} from={c.save.at} /></div>}
+    </AbsoluteFill>
+  );
+};
+
+const Ad: React.FC<{ s: ShockSpec }> = ({ s }) => {
+  const f = useCurrentFrame();
+  const t = f / FPS;
+  const { fps } = useVideoConfig();
+  const app = t >= s.ad.fridge;
+  const p = spring({ frame: f - Math.round(s.ad.fridge * FPS), fps, config: { damping: 16, mass: 0.5 } });
+  return (
+    <AbsoluteFill style={{ background: "rgba(0,0,0,.66)", alignItems: "center", fontFamily }}>
+      {!app && (
+        <>
+          <div style={{ marginTop: 560 }}><AppIcon size={260} /></div>
+          <div style={{ marginTop: 44 }}><Txt lines={[{ t: "쿡매치 앱", c: Y }, { t: "레시피 5만 개" }, { t: "다 뒤져서 찾음" }]} size={130} from={s.ad.at} /></div>
+        </>
+      )}
+      {app && (
+        <>
+          <div style={{ marginTop: 235 }}>{t < s.ad.match
+            ? <Txt lines={[{ t: "냉장고 재료 넣으면", c: Y }]} size={108} from={s.ad.fridge} />
+            : <Txt lines={[{ t: "뭐 해먹을지 찾아줌", c: Y }]} size={108} from={s.ad.match} />}</div>
+          <div style={{ marginTop: 34, width: 600, height: 960, borderRadius: 56, overflow: "hidden", border: "14px solid #111", boxShadow: "0 24px 70px rgba(0,0,0,.6)", transform: `translateY(${(1 - p) * 500}px)`, background: WHITE }}>
+            <Img src={staticFile(`${s.dir}/${t < s.ad.match ? "app1" : "app2"}.jpg`)} style={{ width: "100%" }} />
+          </div>
+          <div style={{ position: "absolute", top: 1405, width: 880, whiteSpace: "nowrap", height: 128, borderRadius: 64, background: WHITE, display: "flex", alignItems: "center", gap: 24, padding: "0 30px", boxSizing: "border-box", color: "#111", boxShadow: "0 12px 40px rgba(0,0,0,.5)" }}>
+            <AppIcon size={82} />
+            <span style={{ fontSize: 66 }}>쿡매치</span>
+            <span style={{ marginLeft: "auto", fontSize: 44, color: "#666" }}>앱스토어·플레이스토어 검색</span>
+          </div>
+        </>
+      )}
+    </AbsoluteFill>
   );
 };
 
@@ -89,13 +149,8 @@ export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
       <AbsoluteFill style={{ background: "linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.3) 45%,rgba(0,0,0,.12))" }} />
       {t < s.hook.until && <div style={{ position: "absolute", top: 780, left: 0, right: 0 }}><Txt lines={s.hook.lines} size={150} from={0} /></div>}
       {cap && <div style={{ position: "absolute", top: cap.big ? 760 : 830, left: 0, right: 0 }}><Txt lines={cap.lines} size={cap.big ? 330 : 152} from={cap.at} /></div>}
-      {t >= s.end.at && (
-        <AbsoluteFill style={{ background: "rgba(0,0,0,.55)", alignItems: "center" }}>
-          <div style={{ marginTop: 600 }}><AppIcon size={230} /></div>
-          <div style={{ marginTop: 40 }}><Txt lines={[s.end.lines[0]]} size={150} from={s.end.at} /></div>
-          <div style={{ marginTop: 10 }}><Txt lines={[s.end.lines[1]]} size={84} from={s.end.at} /></div>
-        </AbsoluteFill>
-      )}
+      {s.card && t >= s.card.from && t < s.card.to && <Card c={s.card} />}
+      {t >= s.ad.at && <Ad s={s} />}
       <Audio src={staticFile(`${s.dir}/narr.mp3`)} />
       {s.sfx.map((x, i) => <Sequence key={i} from={Math.round(x.at * FPS)}><Audio src={staticFile(`${s.dir}/${x.src}.wav`)} volume={x.vol} /></Sequence>)}
     </AbsoluteFill>
