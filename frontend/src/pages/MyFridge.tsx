@@ -2547,7 +2547,7 @@ const MyFridge: React.FC = () => {
               자기가 채우는 목록과 **같은 박스 안에** 있으면 설명이 필요 없다.
               사진 찍기(카메라)도 같은 줄이라 함께 내려온다. */}
           {/* 알약 + 입력줄 한 묶음 — 가이드(`ingredient-add-row`)가 「입력창 + 카메라」를 함께 가리키고, 아래 보관함과의 간격(24px)도 이 묶음이 갖는다. */}
-          <FallingPriceRow />
+          <FallingPriceRow slim />
 
           <h2 style={{ margin: '0 2px 8px', fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--ink-900)' }}>재료 추가</h2>
           <div data-guide-target="ingredient-add-row" style={{ width: '100%', maxWidth: 400, margin: '0 auto 28px' }}>

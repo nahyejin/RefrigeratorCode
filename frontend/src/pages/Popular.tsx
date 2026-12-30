@@ -10,6 +10,7 @@ import Chip from '../components/ui/Chip';
 import MenuSelect from '../components/ui/MenuSelect';
 import RecipeRow from '../components/RecipeRow';
 import BackButton from '../components/ui/BackButton';
+import FallingPriceRow from '../components/FallingPriceRow';
 import CheapHeader, { FallingIngredient } from '../components/CheapHeader';
 import { usePurchaseConfirm } from '../utils/usePurchaseConfirm';
 import LoadingIndicator from '../components/LoadingIndicator';
@@ -725,7 +726,7 @@ const Popular = () => {
   const [risingTab, setRisingTab] = useState<'dish' | 'theme'>(saved?.risingTab === 'theme' ? 'theme' : 'dish');
   /**
    * 지금 보는 구역(칩). 인기 레시피 = 네이버·유튜브를 섞어서, 네이버/유튜브 칩은 한쪽만.
-   * `cheap` 은 칩이 없다 — 내 냉장고의 「제철 ○○이 싸요」 줄로만 들어온다(내린 재료가 0~4개뿐이라 늘 있는 칩으로는 비는 날이 많다, 2026-12-30).
+   * `cheap` 은 칩이 없다 — 이 화면 맨 위 카드와 내 냉장고의 한 줄(FallingPriceRow)로 들어온다(내린 재료가 0~4개뿐이라 늘 있는 칩으로는 비는 날이 많다, 2026-12-30).
    */
   const askedCheap = (navState as { view?: string } | null)?.view === 'cheap';
   const [view, setView] = useState<PopularView>(saved?.view || (askedCheap ? 'cheap' : 'popular'));
@@ -1687,6 +1688,8 @@ const Popular = () => {
             (2026-10-08). 아래 섹션 제목들(인기 요리 / 인기 재료 / 테마)이
             이미 같은 말을 하고 있어서, 제목은 그 목차를 한 번 더 읽어 주는
             줄이었다. 화면 이름은 하단 탭의 `요즘인기` 가 말한다. */}
+
+        {view !== 'cheap' && <FallingPriceRow />}
 
         {/* 구역 칩 — 한 번에 하나. 모양은 앱 공용 `Chip`(알약, 고른 것만 검은 면). */}
         {view === 'cheap' ? (
