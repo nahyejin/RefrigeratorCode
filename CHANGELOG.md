@@ -15665,4 +15665,4 @@ App Store 심사가 끝나 백엔드 배포 제약이 풀려서, 미뤄 둔 일�
 - `claude/koongmatch-content-automation-svj563` 에서 네 파일만 가져옴: `scripts/threads_bot.py`(`next` 추가), `store/threads_queue.json`(새 글 9개), `store/THREADS_AUTO_CLOUD.md`, `store/GROWTH_2WEEKS.md`.
 - PC 예약 작업 `threads-daily`(8·12·21시) 새로 만듦. 옛 `threads-auto`(15분마다)는 꺼 둔 채. 클라우드 예약은 없음(두 번 올라갈 일 없음).
 - 순서표가 5개 밑으로 줄면 예약 작업은 후보만 알리고 직접 넣지 않는다(파일 고치기는 승인 창에서 멈출 수 있어서).
-- 스레드 토큰이 12-28 에 만료돼, 다시 발급하기 전까지는 올라가지 않는다.
+- 12-28 에 만료된 스레드 토큰을 12-30 에 새로 발급하고 댓글 읽기까지 확인. 다음 만료는 2027-02-28쯤.
