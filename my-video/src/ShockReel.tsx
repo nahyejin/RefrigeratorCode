@@ -19,13 +19,13 @@ export type ShockSpec = {
   caps: { at: number; to: number; lines: Line[]; big?: boolean }[];
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
   card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; save: { at: number; t: string } }; // 저장용 공식
-  ad: { at: number; fridge: number; match: number }; // 끝의 앱 소개: 로고 → 내 냉장고 화면 → 찾은 요리 화면(public/<편>/app1·app2.jpg)
+  ad: { at: number; beats: { at: number; img: string; t: string; ai?: boolean }[]; store: number }; // 끝의 앱 소개: 로고 → 내 냉장고 화면 → 찾은 요리 화면(public/<편>/app1·app2.jpg)
 };
 
 // 원래 녹음 시각(words.json) → 1.08배 빠르게 한 화면 시각
 const k = (t: number) => t / 1.08;
 export const SUGAR: ShockSpec = {
-  id: "ShockSugar", dir: "shock_sugar", total: 24.9, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
+  id: "ShockSugar", dir: "shock_sugar", total: 44.9, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
   hook: { lines: [{ t: "다들 말 안 하고" }, { t: "김치찌개에", c: Y }, { t: "이거 넣고 있었음", c: R }], until: k(3.38) },
   shots: [
     { src: "stew", at: 0, from: 0, zoom: [1, 1.12] },
@@ -55,12 +55,20 @@ export const SUGAR: ShockSpec = {
     ],
     save: { at: k(17.98), t: "저장해두세요" },
   },
-  ad: { at: k(19.6), fridge: k(22.7), match: k(24.1) },
+  ad: { at: k(19.6), beats: [
+    { at: 25.25, img: "app1", t: "냉장고 재료 넣으면" },
+    { at: 26.80, img: "app2", t: "뭐 해먹을지 찾아줌" },
+    { at: 28.97, img: "app3", t: "영수증 찍으면 재료 등록", ai: true },
+    { at: 31.32, img: "app4", t: "오늘 뭐 먹지? AI가 골라줌", ai: true },
+    { at: 33.57, img: "app5", t: "일주일 식단도 짜줌", ai: true },
+    { at: 35.57, img: "app6", t: "요리하다 막히면 AI 코치", ai: true },
+    { at: 38.67, img: "app7", t: "지금 싼 제철 재료까지" },
+  ], store: 40.84 }, // 앱 소개는 말도 화면도 천천히(사용자 2026-12-30: 너무 빨리 지나감)
   sfx: [
     { at: 0, src: "boom", vol: 0.5 }, { at: k(1.72), src: "whoosh", vol: 0.25 }, { at: k(3.38), src: "boom", vol: 0.8 }, { at: k(4.92), src: "whoosh", vol: 0.22 },
     { at: k(6.0), src: "pop", vol: 0.3 }, { at: k(7.42), src: "boom", vol: 0.6 }, { at: k(9.42), src: "whoosh", vol: 0.25 },
     { at: k(12.5), src: "pop", vol: 0.35 }, { at: k(13.44), src: "pop", vol: 0.35 }, { at: k(14.54), src: "pop", vol: 0.35 }, { at: k(15.4), src: "pop", vol: 0.35 },
-    { at: k(16.46), src: "boom", vol: 0.55 }, { at: k(19.52), src: "whoosh", vol: 0.3 }, { at: k(22.7), src: "pop", vol: 0.3 }, { at: k(24.1), src: "pop", vol: 0.3 },
+    { at: k(16.46), src: "boom", vol: 0.55 }, { at: k(19.52), src: "whoosh", vol: 0.3 }, { at: 25.25, src: "pop", vol: 0.3 }, { at: 26.80, src: "pop", vol: 0.3 }, { at: 28.97, src: "pop", vol: 0.3 }, { at: 31.32, src: "pop", vol: 0.3 }, { at: 33.57, src: "pop", vol: 0.3 }, { at: 35.57, src: "pop", vol: 0.3 }, { at: 38.67, src: "pop", vol: 0.3 }, { at: 40.84, src: "pop", vol: 0.35 },
   ],
 };
 
@@ -100,23 +108,35 @@ const Ad: React.FC<{ s: ShockSpec }> = ({ s }) => {
   const f = useCurrentFrame();
   const t = f / FPS;
   const { fps } = useVideoConfig();
-  const app = t >= s.ad.fridge;
-  const p = spring({ frame: f - Math.round(s.ad.fridge * FPS), fps, config: { damping: 16, mass: 0.5 } });
+  const store = t >= s.ad.store;
+  const beat = store ? undefined : [...s.ad.beats].reverse().find((b) => t >= b.at); // 스토어 이미지에 있는 기능을 하나씩
+  const p = spring({ frame: f - Math.round((beat?.at ?? 0) * FPS), fps, config: { damping: 16, mass: 0.5 } });
   return (
     <AbsoluteFill style={{ background: "rgba(0,0,0,.66)", alignItems: "center", fontFamily }}>
-      {!app && (
+      {store && (
         <>
-          <div style={{ marginTop: 560 }}><AppIcon size={260} /></div>
-          <div style={{ marginTop: 44 }}><Txt lines={[{ t: "쿡매치 앱", c: Y }, { t: "레시피 5만 개" }, { t: "다 뒤져서 찾음" }]} size={130} from={s.ad.at} /></div>
+          <div style={{ marginTop: 430 }}><AppIcon size={300} /></div>
+          <div style={{ marginTop: 50 }}><Txt lines={[{ t: "쿡매치", c: Y }]} size={210} from={s.ad.store} /></div>
+          <div style={{ marginTop: 26 }}><Txt lines={[{ t: "냉장고 재료로" }, { t: "오늘 뭐 해먹을지" }]} size={104} from={s.ad.store} /></div>
+          <div style={{ marginTop: 60, padding: "30px 60px", borderRadius: 80, background: WHITE, color: "#111", fontSize: 62, whiteSpace: "nowrap" }}>앱스토어·플레이스토어 검색</div>
         </>
       )}
-      {app && (
+      {!beat && !store && (
         <>
-          <div style={{ marginTop: 235 }}>{t < s.ad.match
-            ? <Txt lines={[{ t: "냉장고 재료 넣으면", c: Y }]} size={108} from={s.ad.fridge} />
-            : <Txt lines={[{ t: "뭐 해먹을지 찾아줌", c: Y }]} size={108} from={s.ad.match} />}</div>
-          <div style={{ marginTop: 34, width: 600, height: 960, borderRadius: 56, overflow: "hidden", border: "14px solid #111", boxShadow: "0 24px 70px rgba(0,0,0,.6)", transform: `translateY(${(1 - p) * 500}px)`, background: WHITE }}>
-            <Img src={staticFile(`${s.dir}/${t < s.ad.match ? "app1" : "app2"}.jpg`)} style={{ width: "100%" }} />
+          <div style={{ marginTop: 500 }}><AppIcon size={260} /></div>
+          <div style={{ marginTop: 44 }}><Txt lines={[{ t: "유튜브 인기 요리 채널" }, { t: "네이버 인플루언서" }, { t: "블로그 레시피" }, { t: "5만 개 분석", c: Y }]} size={112} from={s.ad.at} /></div>
+        </>
+      )}
+      {beat && (
+        <>
+          <div style={{ marginTop: 235, display: "flex", alignItems: "center", gap: 22 }}>
+            <Txt lines={[{ t: beat.t, c: Y }]} size={beat.t.length > 13 ? 88 : 104} from={beat.at} />
+          </div>
+          <div style={{ marginTop: 34, position: "relative", transform: `translateY(${(1 - p) * 160}px) scale(${0.94 + 0.06 * p})` }}>
+            <div style={{ width: 600, height: 960, borderRadius: 56, overflow: "hidden", border: "14px solid #111", boxShadow: "0 24px 70px rgba(0,0,0,.6)", background: WHITE, boxSizing: "border-box" }}>
+              <Img src={staticFile(`${s.dir}/${beat.img}.jpg`)} style={{ width: "100%" }} />
+            </div>
+            {beat.ai && <div style={{ position: "absolute", top: -26, right: -70, background: R, color: WHITE, fontSize: 76, lineHeight: 1, padding: "20px 32px", borderRadius: 34, transform: "rotate(6deg)", boxShadow: "0 10px 26px rgba(0,0,0,.5)" }}>AI</div>}
           </div>
           <div style={{ position: "absolute", top: 1405, width: 880, whiteSpace: "nowrap", height: 128, borderRadius: 64, background: WHITE, display: "flex", alignItems: "center", gap: 24, padding: "0 30px", boxSizing: "border-box", color: "#111", boxShadow: "0 12px 40px rgba(0,0,0,.5)" }}>
             <AppIcon size={82} />
