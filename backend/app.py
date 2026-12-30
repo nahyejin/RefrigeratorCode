@@ -26,6 +26,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
 # **레시피 카드를 내보낼 조건은 여기 하나뿐이다.** 왜 그런지는 그 파일에.
+import search_terms
 from recipe_visibility import RECIPE_READY, WHERE_READY
 from ingredient_equivalents import expand_owned, get_map as get_owned_equivalents, get_same_map as get_same_equivalents
 import filter_terms
@@ -709,6 +710,34 @@ _SIMILAR_MIN_SCORE = 0.85  # 0.8 에서 올림(2026-12-19): 「보리새우」�
 _INCLUDE_MAX_VARIANTS = 12
 
 
+_BROAD_KEYWORDS = {}      # 검색어 → 넓혀 찾을지(쪽마다 같은 답이어야 해서 기억해 둔다)
+_BROAD_IF_FEWER = 10
+
+
+def _keyword_conditions(cursor, keyword):
+    """검색어 → (조건, 값, 「제목에 다 들어 있나」 식, 그 값). 결과가 몇 건 안 되는 말만 낱말을 갈라 넓게 찾는다."""
+    _search_term_groups('')  # 재료 사전 캐시를 채운다
+    a2c, groups = _SEARCH_ALIAS['a2c'], _SEARCH_ALIAS['groups']
+    column = "CONCAT(title, ' ', IFNULL(used_ingredients, ''))"
+    clauses, params = search_terms.build(keyword, a2c, groups, column)
+    if not clauses:
+        return [], [], None, []
+    broad = False
+    if search_terms.broad_differs(keyword, a2c):
+        broad = _BROAD_KEYWORDS.get(keyword)
+        if broad is None:
+            cursor.execute(
+                f"SELECT id FROM recipes WHERE {RECIPE_READY} AND {' AND '.join(clauses)} LIMIT {_BROAD_IF_FEWER}", params)
+            broad = len(cursor.fetchall()) < _BROAD_IF_FEWER
+            if len(_BROAD_KEYWORDS) >= 500:
+                _BROAD_KEYWORDS.clear()
+            _BROAD_KEYWORDS[keyword] = broad
+        if broad:
+            clauses, params = search_terms.build(keyword, a2c, groups, column, broad=True)
+    t_clauses, t_params = search_terms.build(keyword, a2c, groups, 'title', broad=broad)
+    return clauses, params, '(' + ' AND '.join(t_clauses) + ')', t_params
+
+
 def _ingredient_variants(ing, with_similar):
     """필터 재료 하나 → 레시피 재료칸(used_ingredients, 공백 없음)에서 찾을 이름들.
     대표어·동의어(재료 사전), with_similar 면 대체표에서 유사도 0.85 이상인 재료까지."""
@@ -849,10 +878,12 @@ def get_filtered_recipes():
     #   (「오뎅」 → 「아기국수 간장국수」가 맨 위). 제목+재료는 0.4~1초(운영 DB 실측, 2026-10-08).
     #   단어 하나 = 정규식 한 번(동의어를 | 로 묶음). DB 의 FULLTEXT 색인은 기본 파서(띄어쓰기 단위)라
     #   「어묵볶음」 처럼 붙여 쓰는 한글을 못 찾아 못 쓴다.
+    # 2026-12-30: 맞춤법·표기 차이(된장찌게·돈까스)·붙여쓰기(소고기미역국)까지 찾는다 — 규칙은 search_terms.py 한 곳에.
+    title_hit_sql, title_hit_params = None, []
     if keyword:
-        for variants in _search_term_groups(keyword):
-            where_clauses.append("CONCAT(title, ' ', IFNULL(used_ingredients, '')) REGEXP %s")
-            base_params.append("|".join(re.sub(r'([.^$*+?()\[\]{}|\\])', r'\\\1', v) for v in variants))
+        clauses, vals, title_hit_sql, title_hit_params = _keyword_conditions(cursor, keyword)
+        where_clauses += clauses
+        base_params += vals
 
     # 같은 뜻 낱말 묶음(쿡 픽 전용, 2026-12-18) — `keyword_groups=[["두부"],["매운","매콤","얼큰"]]` (JSON).
     # 바깥 칸은 **모두**(AND) 제목·재료에 있어야 하고, 한 칸 안의 낱말은 **하나만**(OR) 있으면 된다.
@@ -870,6 +901,7 @@ def get_filtered_recipes():
                 if not isinstance(terms, list):
                     continue
                 variants = []
+                _search_term_groups('')
                 for t in terms[:8]:
                     t = str(t).strip()
                     if not t:
@@ -880,7 +912,8 @@ def get_filtered_recipes():
                 variants = variants[:16]
                 if variants:
                     where_clauses.append("CONCAT(title, ' ', IFNULL(used_ingredients, '')) REGEXP %s")
-                    base_params.append("|".join(re.sub(r'([.^$*+?()\[\]{}|\\])', r'\\\1', v) for v in variants))
+                    # 표기 차이·띄어쓰기도 검색창과 같은 규칙으로(김치찌개 = 「김치 찌개」)
+                    base_params.append(search_terms.pattern_of(variants))
     
     # 포함할 재료 필터 (AND 조건: 재료마다 모두 포함)
     #
@@ -906,11 +939,11 @@ def get_filtered_recipes():
     
     # 카테고리 키워드 필터 (FULLTEXT 인덱스 사용으로 성능 최적화)
     # FULLTEXT 인덱스 존재 여부는 한 번만 확인하고 캐싱 (성능 최적화)
-    if category_keywords:
-        fulltext_keywords = []
-        for category, keywords in category_keywords.items():
-            if keywords and len(keywords) > 0:
-                fulltext_keywords.extend(keywords)
+    #
+    # **분류끼리는 모두(AND), 한 분류 안의 낱말은 하나만(OR)**(2026-12-30). 예전엔 전부 한데 묶어 OR 라서
+    # 「다이어트」에 「캠핑」을 더 고르면 좁혀지기는커녕 결과가 늘었다. 마이페이지 목록(myListView.ts)과 같은 규칙.
+    keyword_sets = [list(v) for v in category_keywords.values() if v] if isinstance(category_keywords, dict) else []
+    for fulltext_keywords in keyword_sets:
         
         # **미리 센 표로 찾을 수 있는 낱말은 본문을 읽지 않고 그 표에서 찾는다**(서버 비용 — backend/filter_terms.py 참고).
         # 필터 낱말(Filter_Keywords.csv)은 정해져 있어 글이 들어올 때 한 번 세어 둔다. 예전엔 필터를 쓸 때마다
@@ -1024,11 +1057,15 @@ def get_filtered_recipes():
                 where_clauses.append(indexed_cond)
     
     # 임박재료 필터 (OR 조건: 하나라도 포함)
+    expiry_conditions, expiry_rank_params = [], []
     if applied_expiry_ingredients:
-        expiry_conditions = []
         for ing in applied_expiry_ingredients:
-            expiry_conditions.append("FIND_IN_SET(%s, REPLACE(used_ingredients,' ','')) > 0")
-            base_params.append(ing)
+            # 냉장고에 「계란」이라 적어도 레시피의 「달걀」을 찾는다(꼭 넣을 재료와 같은 규칙, 2026-12-30)
+            names = _ingredient_variants(ing, with_similar=False)
+            cond = "(" + " OR ".join(["FIND_IN_SET(%s, REPLACE(used_ingredients,' ','')) > 0"] * len(names)) + ")"
+            expiry_conditions.append(cond)
+            base_params.extend(names)
+            expiry_rank_params.extend(names)
         if expiry_conditions:
             where_clauses.append(f"({' OR '.join(expiry_conditions)})")
 
@@ -1072,7 +1109,10 @@ def get_filtered_recipes():
     )
     
     # match_rate 계산은 정렬이 match_rate이거나 match_rate 필터가 있을 때만 수행
-    need_match_rate = (sort_by == 'match_rate' or match_rate_min is not None or match_rate_max is not None)
+    # 「부족해도 되는 재료 N개까지」 — 예전엔 화면이 **받아 온 200건 안에서만** 걸러서, 뒤에 더 있어도 안 나왔다(2026-12-30).
+    max_lack = request.args.get('max_lack', type=int)
+    need_match_rate = (sort_by == 'match_rate' or match_rate_min is not None or match_rate_max is not None
+                       or max_lack is not None)
     
     # 성능 최적화: match_rate 계산이 필요 없으면 WHERE 절에서 재료 필터링도 생략 가능
     # 하지만 include_ingredients나 exclude_ingredients는 여전히 필요하므로 유지
@@ -1105,7 +1145,7 @@ def get_filtered_recipes():
         marks = ",".join(["%s"] * len(my_ingredients))
         from_sql = (
             "recipes LEFT JOIN ("
-            " SELECT recipe_id, SUM(weight) AS matched FROM recipe_ingredient"
+            " SELECT recipe_id, SUM(weight) AS matched, COUNT(*) AS matched_cnt FROM recipe_ingredient"
             f" WHERE ingredient IN ({marks}) GROUP BY recipe_id"
             ") mi ON mi.recipe_id = recipes.id"
         )
@@ -1207,8 +1247,14 @@ def get_filtered_recipes():
         match_rate_expr = "0"
         match_rate_params = []
 
+    lack_filter = max_lack is not None and (use_index or not my_ingredients)
+    if lack_filter:
+        have = "COALESCE(mi.matched_cnt, 0)" if use_index else "0"
+        where_sql += f" AND (({total_ing_expr}) - {have}) <= {int(max_lack)}"
+
     # ORDER BY
     extra_select = ""
+    select_params = []      # SELECT 절에 들어가는 값 — 맨 앞에 온다
     if sort_by == 'match_rate':
         # 예전엔 `match_rate DESC` 하나뿐이었다. 같은 매칭률끼리는 정해진 순서가 없어 DB 저장 순서대로
         # 잘려 나가 날마다 같은 레시피만 위에 왔다(2026-10-08 지적).
@@ -1228,8 +1274,18 @@ def get_filtered_recipes():
             f", CRC32(CONCAT(recipes.id, ':', {abs(shuffle_seed)})) AS day_key"
         )
         order_by = "match_rate DESC, day_key, recipes.id DESC"
+        # 검색했을 때는 **제목에 그 말이 있는 요리 먼저**. 「파스타」를 찾는데 재료 칸에 파스타가 든 감바스가 맨 위였다(2026-12-30).
+        if title_hit_sql:
+            extra_select += f", {title_hit_sql} AS title_hit"
+            select_params += title_hit_params
+            order_by = "title_hit DESC, " + order_by
+        # 임박순 — 임박 재료를 많이 쓰는 것 먼저. 화면이 받아 온 것 안에서만 세우면 뒤쪽에 있는 더 좋은 것이 안 보인다.
+        if expiry_conditions and request.args.get('expiry_first') == '1':
+            extra_select += f", ({' + '.join(expiry_conditions)}) AS expiry_hit"
+            select_params += expiry_rank_params
+            order_by = "expiry_hit DESC, " + order_by
     elif sort_by == 'date':
-        order_by = "post_time DESC"
+        order_by = "post_time DESC, recipes.id DESC"  # 같은 시각이 여럿이면 쪽마다 순서가 달라져 겹치거나 빠졌다
     elif sort_by == 'popular':
         # "좋아요순/댓글순/조회수순" 을 없애고 이거 하나로 합쳤다(2026-09-13).
         #
@@ -1250,7 +1306,7 @@ def get_filtered_recipes():
             "/ GREATEST(DATEDIFF(collected_at, post_time), 1) DESC, recipes.id DESC"
         )
     else:
-        order_by = "post_time DESC"
+        order_by = "post_time DESC, recipes.id DESC"  # 같은 시각이 여럿이면 쪽마다 순서가 달라져 겹치거나 빠졌다
 
     # 쿡 AI 가 후보를 **매칭률순으로 뽑고 나서** 인기순으로 다시 세울 수 있게, 요청이 원하면 인기 점수를 열로 같이 준다(`with_popularity=1`).
     # 식은 위 인기순과 같다. 정렬만 바꿨는데 후보 자체가 달라지지 않게 하려는 것이다(2026-12-19).
@@ -1277,7 +1333,7 @@ def get_filtered_recipes():
         total = 0
         count_time = time.time() - count_start
         print(f"[필터링] COUNT 쿼리 생략(page={page} > 1, 프론트가 total을 안 씀)")
-    elif match_rate_min is not None or match_rate_max is not None:
+    elif match_rate_min is not None or match_rate_max is not None or lack_filter:
         # **match_rate 로 걸러낼 때만** 서브쿼리를 쓴다.
         #
         # 예전 조건에는 `or need_match_rate` 가 붙어 있었다. 그런데
@@ -1334,7 +1390,7 @@ def get_filtered_recipes():
     """
     # 파라미터 순서: 재료 파라미터(match_rate 계산용) → WHERE 절 파라미터(키워드 등)
     # match_rate 계산식이 SELECT 절에 먼저 나오므로, 재료 파라미터가 먼저 와야 함
-    main_params = match_rate_params + base_params
+    main_params = select_params + match_rate_params + base_params
     
     # HAVING 절 추가 (match_rate 필터)
     if match_rate_min is not None or match_rate_max is not None:
@@ -7039,7 +7095,12 @@ def _plan_summary(plan, have, basket, request_text, ai_note, expiring=None, bold
             name = str(name).strip()
             if name and name in have_set:
                 used[name] = used.get(name, 0) + 1
-    top = [n for n, _ in sorted(used.items(), key=lambda kv: (-kv[1], kv[0]))[:4]]
+    # 간장·설탕·다진마늘은 어느 요리에나 들어가 「주로 썼어요」가 아무 뜻이 없다 — 주재료부터 말한다(2026-12-30).
+    # 주재료가 하나도 없을 때만 양념이라도 말한다.
+    basics = SEASONING_INGREDIENTS | {'고춧가루', '고추장', '된장', '다진마늘', '마늘', '생강', '깨', '참깨', '통깨', '후춧가루', '물엿', '청주',
+                                      '액젓', '멸치액젓', '까나리액젓', '국간장', '진간장', '매실액', '카놀라유', '올리브유', '케첩', '마요네즈'}
+    ranked = [n for n, _ in sorted(used.items(), key=lambda kv: (-kv[1], kv[0]))]
+    top = [n for n in ranked if n not in basics][:4] or ranked[:4]
 
     # 사야 할 것 중 **여러 날에 나눠 쓰는** 것. 이게 이 기능의 요점이다 —
     # 하나 사서 세 끼를 먹으면 돈도 덜 들고 남아서 버리지도 않는다.
