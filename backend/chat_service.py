@@ -39,13 +39,14 @@ RECIPE_ACTIONS = ('done', 'undone', 'record', 'unrecord', 'favorite', 'unfavorit
 # 낱말 경계를 정규식으로 막는 건 끝없는 땜질이다 — 다음엔 `감자` 가
 # `고구마감자전` 에 걸린다. 대신 SQL 은 **넉넉히 후보만** 뽑고, 무엇이 질문에
 # 맞는지는 LLM 이 정한다. 고르면서 **왜 골랐는지 한 줄**도 같이 받는다.
+POOL_ROWS = 200  # 검색 한 번에 받아 오는 요리 수(같은 요리는 둘까지)
 RERANK_CANDIDATES = 60  # 15개를 고르려면 후보가 그보다 넉넉해야 한다
 # 근거 한 줄의 길이. 카드 밑에 한 줄로 들어가야 한다.
 MAX_REASON_LEN = 28
 # 같은 주재료를 쓰는 것을 몇 개까지 내보낼지 (`_spread_ingredients`).
-MAX_PER_MAIN_INGREDIENT = 4  # 고를 수 있는 요리가 15개라 2개씩으로는 3개만 남았다(2026-12-19)
+MAX_PER_MAIN_INGREDIENT = 3  # 고를 수 있는 요리가 15개라 2개씩으로는 3개만 남았다(2026-12-19)
 # 재료를 퍼뜨리다 이보다 적어지면, 그때만 미뤄 둔 것을 도로 붙인다.
-MIN_AFTER_SPREAD = 10
+MIN_AFTER_SPREAD = 6
 # **전체 레시피의** 이 비율 이상에 나오면 「어디에나 들어가는 밑재료」로 본다.
 # 실측으로 10% 에서 깔끔하게 갈린다 — 위는 소금·간장·대파·양파·달걀·당근·마늘,
 # 아래는 감자(7.8%)·두부(7.8%)·애호박(5.4%) 부터다.
@@ -204,7 +205,7 @@ def _redact(err):
     return re.sub(r'(key=)[^&\s\'")]+', r'\1***', str(err))
 
 
-def _call_gemini(api_key, prompt):
+def _call_gemini(api_key, prompt, temperature=0.4):
     model = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
     url = (
         f'https://generativelanguage.googleapis.com/v1beta/models/'
@@ -213,7 +214,7 @@ def _call_gemini(api_key, prompt):
     payload = {
         'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
         'generationConfig': {
-            'temperature': 0.4,
+            'temperature': temperature,
             'responseMimeType': 'application/json',
         },
     }
@@ -293,7 +294,7 @@ def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None, exempt=None):
 
     def mains(r):
         toks = {x.strip() for x in (r.get('used_ingredients') or '').split(',') if x.strip()}
-        return {t for t in toks if t not in common and not any(e in t.replace(' ', '') for e in exempt)}
+        return {t for t in toks if t not in common and not _is_side(t) and not any(e in t.replace(' ', '') for e in exempt)}
 
     used, kept, skipped = Counter(), [], []
     for r in picked:
@@ -323,124 +324,150 @@ def _spread_ingredients(picked, want=SEARCH_LIMIT, common=None, exempt=None):
     return kept
 
 
-MAX_INTRO_LEN = 110
-INTRO_RULES = f"""
-
-# 답변 첫 줄(intro)
-고른 요리들을 사용자에게 소개하는 말. 1~2문장, {MAX_INTRO_LEN - 20}자 이내, 친근한 해요체.
-- 고른 요리 중 **서로 다른 2개**를 골라, 각각 거기 들어가는 냉장고 주재료 **하나씩**과 짝지어 말한다. 재료만 줄줄이 늘어놓지 마라. 간장·마늘·파 같은 양념은 말하지 마라.
-  말투 본보기(내용은 따라 하지 말 것): 「**오징어**가 있으니 볶음부터 해 보세요. 국물이 당기면 **순두부**로 찌개도 좋아요.」
-- 재료 이름은 냉장고 목록에 적힌 글자 그대로 쓰고 `**재료**` 로 감싼다. 재료 말고는 감싸지 마라. 목록에 없는 재료가 있다고 말하지 마라.
-- 요리는 짧은 이름으로 부른다(긴 제목을 옮기지 마라). 말한 요리의 후보 번호를 `intro_n` 에 적는다.
-- 요리 개수, 매칭률 숫자, 인사말, 이모지, 후보에 없는 사실(조리 시간·맛·영양)은 쓰지 마라."""
-INTRO_FORMAT = ', "intro": "첫 줄", "intro_n": [말한 요리의 후보 번호]'
+MAX_ANSWER_LEN = 130
+# 고르기 **전에** 쓴 말처럼 들리는 표현. 답은 이미 고른 뒤에 쓰는 것이라 이런 말이 오면 어긋난 답이다.
+_BEFORE_PICK_RE = re.compile(r'찾아\s*(볼게|보겠|드릴게|드리겠)|골라\s*(볼게|보겠|드릴게|드리겠|보세요)|알아볼게|모아\s*(볼게|드릴게)|기한이?\s*(다\s*된|지난)')
 
 
-def _checked_intro(intro, recipes, my_ingredients):
-    """AI 가 쓴 첫 줄을 확인해서 돌려준다. 하나라도 어긋나면 빈 문자열 — 부르는 쪽이 정해진 문장을 쓴다.
+def _checked_answer(answer, shown, first, mine):
+    """AI 가 고른 뒤에 쓴 답을 확인해서 돌려준다. 하나라도 어긋나면 빈 문자열 — 부르는 쪽이 정해진 문장을 쓴다(2026-12-30).
 
-    보는 것: 굵게 쓴 재료가 전부 내 냉장고와 말한 요리에 있고 양념이 아닌지, 말한 요리가 실제로 보여 줄 목록에 있는지(고른 뒤에 주재료가
-    몰린 것을 걷어 내므로 빠질 수 있다), 냉장고에 없는 재료를 「있다」고 하지 않는지, 길이.
+    사고: 「임박한 소고기국거리, 고춧가루, 다진마늘로 매콤한 국물 요리를 찾아볼게요」 해 놓고 소고기 미역국 셋을 보여 줬다. 답을 고르기 전에 써서였다.
+    보는 것: 소개한 요리가 **먼저 보이는 목록**(`first`)에 있는지, 굵게 쓴 말이 그 요리의 이름·주재료인지, 양념을 내세우지 않는지,
+    냉장고에 없는 재료를 「있다」고 하지 않는지, 길이.
     """
-    text = re.sub(r'\s+', ' ', (intro or {}).get('text') or '').strip()
-    if not text or len(text) > MAX_INTRO_LEN or text.count('**') % 2:
+    from ingredient_equivalents import expand_owned
+    text = re.sub(r'\s+', ' ', (answer or {}).get('text') or '').strip()
+    if not text or len(text) > MAX_ANSWER_LEN or text.count('**') % 2 or _BEFORE_PICK_RE.search(text):
         return ''
-    bold = [b.strip() for b in re.findall(r'\*\*(.+?)\*\*', text)]
-    mine = {(i or '').strip() for i in (my_ingredients or [])}
-    seasoning = _load_seasoning_set() | _ORDER_AS_SEASONING | _AROMATICS
-    if not bold or any(b not in mine or b in seasoning for b in bold):
+    ids = (answer or {}).get('ids') or []
+    first = {r.get('id'): r for r in first}
+    if not ids or any(i not in first for i in ids):
         return ''
-    shown = {r.get('id'): {x.strip() for x in (r.get('used_ingredients') or '').split(',')} for r in recipes}
-    if not intro.get('ids') or any(i not in shown for i in intro['ids']):
-        return ''
-    # 짚은 재료는 말한 요리에 실제로 들어가야 한다(굴국을 골라 놓고 「미역으로」라고 한 적이 있다).
-    if any(b not in set().union(*(shown[i] for i in intro['ids'])) for b in bold):
-        return ''
-    for r in recipes:
-        for name in {x.strip() for x in (r.get('used_ingredients') or '').split(',')} - mine:
-            if len(name) >= 2 and re.search(re.escape(name) + r'(이|가|도|은|는|와|과|랑|이랑)? ?있', text):
+    named = [first[i] for i in ids]
+    squash = lambda s: re.sub(r'\s+', '', str(s or '')).replace('소세지', '소시지').replace('계란', '달걀')  # noqa: E731
+    known = ' '.join(squash(f"{r.get('recipe_name')} {r.get('title')} {r.get('used_ingredients')}") for r in named)
+    for b in (squash(x) for x in re.findall(r'\*\*(.+?)\*\*', text)):
+        if _is_side(b) or not any(squash(x) in known for x in expand_owned([b])):
+            return ''
+    plain = text.replace('**', '')
+    # 양념을 재료로 내세우는 말(「고춧가루로」「다진마늘을 써서」). 「고추장찌개」처럼 요리 이름 속에 든 것은 괜찮다.
+    for word in re.findall(r'([가-힣]+?)(?:을|를|로|으로|이랑|랑|과|와|이|가|,)(?=[\s,.]|$)', plain):
+        if len(word) >= 2 and _is_side(word):
+            return ''
+    for r in shown:
+        for name in _tokens(r):
+            if len(name) >= 2 and squash(name) not in mine and re.search(re.escape(name) + r'(이|가|도|은|는|와|과|랑|이랑)? ?있(으|어|는|네|죠)', plain):
                 return ''
     return text
 
 
+# 사실과 다르게 들리기 쉬운 이유(「냉장고 재료만으로」「필수 재료만 포함」). 부족한 재료가 있으면 쓰지 않는다.
+_ONLY_RE = re.compile(r'만으로|재료만|전부 있|다 있|모두 있|바로 (조리|만들)|그대로 (조리|만들)')
+
+
+def _checked_reason(reason, r, mine):
+    """카드 한 줄 이유. 양념을 내세우거나 없는 재료를 있는 것처럼 말하면 **재료 사실**로 바꾼다."""
+    text = re.sub(r'\s+', ' ', str(reason or '')).strip().rstrip('.')
+    have, lack = _have_lack(r, mine)
+    bad = (not text or len(text) > MAX_REASON_LEN + 4
+           or any(_is_side(w) and w not in _FRESH for w in re.findall(r'[가-힣]{2,}?(?=(?:을|를|로|으로|과|와|이랑|랑|,|·)(?:\s|$|[가-힣]))|[가-힣]{2,}', text))
+           or (lack and _ONLY_RE.search(text))
+           or any(x in text and re.search(re.escape(x) + r'[^.]{0,8}있', text) for x in lack))
+    if not bad:
+        return text
+    if have:
+        fact = '·'.join(have[:2]) + ('을' if _has_final(have[:2][-1]) else '를') + ' 쓰는 요리'
+    elif lack:
+        fact = lack[0] + ('이' if _has_final(lack[0]) else '가') + ' 더 필요해요'
+    else:
+        fact = ''
+    return fact if len(fact) <= MAX_REASON_LEN else ''
+
+
+def _has_final(word):
+    """받침이 있나(을/를, 이/가 고르기)."""
+    ch = (word or ' ')[-1]
+    return '가' <= ch <= '힣' and (ord(ch) - 0xAC00) % 28 > 0
+
+
 def _rerank_with_llm(question, candidates, provider, api_key, want=SEARCH_LIMIT,
-                     my_ingredients=None, common=None, exempt=None, intro=None):
-    """후보 중에서 **질문에 실제로 맞는 것**을 LLM 이 고르고, 이유를 한 줄씩 쓴다.
+                     my_ingredients=None, common=None, exempt=None, answer=None, rules=None):
+    """후보 중에서 **요청에 실제로 맞는 것**을 LLM 이 고르고, 이유 한 줄씩과 **고른 뒤의 답**(`answer`)을 함께 쓴다.
 
-    왜 필요한가:
-      앞의 SQL 은 낱말이 들어 있으면 걸린다 — 맥락을 모른다. "아이가 먹을 수
-      있는 음식" 에 「아이스크림라떼」가 1등으로 올라오는 이유가 그것이다
-      (`아이` 가 제목·재료·본문에 다 걸려 3+2+1=6점).
+    왜 필요한가: 앞의 SQL 은 낱말이 들어 있으면 걸린다 — 맥락을 모른다. "아이가 먹을 수 있는 음식" 에 「아이스크림라떼」가
+    1등으로 올라오는 이유가 그것이다. 무엇이 질문에 맞는 음식인지는 **뜻을 아는 쪽**이 정해야 한다.
 
-      낱말 경계를 손보는 것으로는 못 고친다. 다음엔 `감자` 가 `고구마감자전` 에
-      걸리고, 그다음엔 또 다른 것이 걸린다. 무엇이 질문에 맞는 음식인지는
-      **뜻을 아는 쪽**이 정해야 한다.
-
-    덤으로 얻는 것:
-      고른 이유를 함께 받는다. 카드마다 한 줄로 붙여서, 사용자가 **왜 이게
-      나왔는지** 그 자리에서 안다. 지금까지는 답변 맨 끝에 "매칭률 높은 순으로
-      정렬했어요" 한 줄이 전부였다.
-
-    `intro` 에 빈 dict 를 주면 답변 첫 줄도 같은 호출에서 함께 받아 거기에 담는다(2026-12-30, 넓은 냉장고 질문용).
-    AI 를 한 번 더 부르지 않는다. 그대로 믿지 말고 `_checked_intro` 를 거쳐 쓴다.
-
-    실패하면 `None` 을 돌려준다 — 그때는 지금까지처럼 SQL 순서를 그대로 쓴다.
-    챗봇이 답을 못 하는 것보다 순서가 덜 똑똑한 편이 낫다.
+    후보는 **양념을 뺀 재료**로 보여 준다(2026-12-30). 냉장고에 있는 것·없는 것·매운 재료는 서버가 세어 적어 준다 — 모델이 스스로 견주게 두면
+    「냉장고 재료만으로 가능」(매칭률 56%) 같은 틀린 이유를 쓰고, 미역국을 매콤한 국물로 골랐다.
+    `rules` 는 꼭 지킬 조건 문장들(넣을 재료·뺄 재료·말고). `answer` 에 빈 dict 를 주면 답을 거기에 담는다 — `_checked_answer` 를 거쳐 쓴다.
+    실패하면 `None` 을 돌려준다 — 그때는 후보 순서를 그대로 쓴다.
     """
     if not candidates or not provider or not api_key:
         return None
-
+    mine = _owned_set(my_ingredients)
     lines = []
     for i, r in enumerate(candidates, 1):
-        ing = (r.get('used_ingredients') or '').strip()
-        if len(ing) > 70:
-            ing = ing[:70] + '…'
-        lines.append(f"{i}. {r.get('title') or '(제목 없음)'} | 재료: {ing or '정보 없음'}")
-
-    fridge = ', '.join((my_ingredients or [])[:MAX_INGREDIENTS]) or '(모름)'
+        have, lack = _have_lack(r, mine)
+        hot = [x for x in _tokens(r) if _HOT_RE.search(x)][:2]
+        lines.append(f"{i}. {r.get('recipe_name') or r.get('title') or '(이름 없음)'} | 있음: {', '.join(have[:6]) or '-'} | 없음: {', '.join(lack[:5]) or '-'}"
+                     f" | 매운 재료: {', '.join(hot) or '없음'} | {int(r.get('match_rate') or 0)}% | {(r.get('title') or '')[:36]}")
+    fridge = ', '.join(x for x in (my_ingredients or []) if not _is_side(x)) or '(모름)'
+    must = '\n'.join(f'- {x}' for x in (rules or [])) or '- (따로 없음)'
     prompt = f"""# 역할
-사용자의 요청에 **실제로 맞는** 레시피를 후보 중에서 골라라. 고른 이유도 한 마디씩 쓴다.
+너는 요리를 잘 아는 도우미다. 사용자가 원하는 요리를 **후보에서 고르고**, 고른 결과를 짧게 소개한다.
 
-
-# 사용자 요청
+# 사용자가 원하는 것
 {question}
 
-# 사용자 냉장고
+# 꼭 지킬 조건
+{must}
+
+# 사용자 냉장고 (소금·간장·고춧가루·다진마늘 같은 양념은 늘 있다고 보고 뺐다)
 {fridge}
 
 # 후보
+번호. 요리 이름 | 냉장고에 있는 재료 | 없는 재료 | 매운 재료 | 냉장고와 맞는 정도 | 원래 글 제목
 {chr(10).join(lines)}
 
 
 # 고르는 원칙
-1. **요청의 뜻으로 판단한다.** 낱말이 겹치는지가 아니라 상황·대상·목적, 그리고 사용자가 **피하려는 것**에 맞는지를 본다.
-   (예: 「아이가 먹을 수 있는 음식」에 「아이스크림라떼」는 `아이` 라는 글자만 겹칠 뿐 맞지 않다.)
-2. **「반찬」「국」「요리」 같은 말은 분류일 뿐이다.** 제목에 그 말이 없어도 그렇게 먹을 수 있으면 맞는 것이다(후보는 재료를 기준으로 모았다).
-   **정반대인 것만 버린다.** 조금 어긋나도 손봐서 쓸 수 있으면(양념을 빼는 식) 살린다. 가까운 것이 있는데 빈 배열을 내지 마라 —
-   빈 배열은 후보 전부가 요청과 반대일 때만이다.
-3. **주재료가 겹치지 않게 고른다.** 재료는 한 번 쓰면 없어진다. 전부 같은 재료를 쓰면 실제로는 하나밖에 못 만든다.
-   같은 주재료(고기·생선·두부·주된 채소)는 많아야 네 개까지, 파·양파·간장 같은 양념과 밑재료는 겹쳐도 된다.
-   **다만 사용자가 요청에서 직접 말한 재료는 전부에 들어 있는 게 당연하니 겹침으로 세지 마라.**
-   냉장고에 있는 재료를 골고루 쓰는 쪽으로 고른다.
-4. **목표는 {want}개.** 요청에 맞는(손봐서 쓸 수 있는 것 포함) 후보가 {want}개 넘게 있으면 {want}개까지 잘 맞는 순서로 채우고,
-   그보다 적으면 있는 만큼만 고른다. 맞지 않는 것으로 숫자를 채우지는 마라.
-5. `reason` 은 **왜 이걸 골랐는지** {MAX_REASON_LEN}자 이내 한 마디. 제목을 그대로 옮기지 마라. (예: 「아이가 먹기 순한 맛」「10분이면 완성」)
-   **사실만 쓴다.** 사용자 냉장고 목록에 없는 재료를 「냉장고에 있는」 것처럼 말하지 마라. 이유는 후보와 요청에서 확인되는 것만 적는다.
-{INTRO_RULES if intro is not None else ''}
+1. **요청을 전부 지키는 것만 고른다.** 맛·종류·빼 달라는 것을 요리 이름과 재료로 하나씩 확인한다. 하나라도 어긋나면 아무리 냉장고와 잘 맞아도 고르지 않는다.
+   - 매콤한 국물 → 국물 요리**이면서** 매운 재료가 든 것만. 맑은 미역국·무국은 아니다.
+   - 안 매운 것·아이 음식 → 매운 재료가 「없음」인 것만.
+   - 「국 말고」 → 국·찌개·탕·전골이 아닌 것만.
+   - 「15분」「빨리」 → 볶음·면·덮밥·부침처럼 금방 되는 조리만. 푹 끓이거나 조리거나 삶거나 절이는 것은 아니다.
+2. 글자로 안 드러나는 요청(반찬·간단한 것·손님상·술안주·비 오는 날)은 **요리 상식**으로 판단한다. 제목에 그 말이 없어도 어울리면 맞고, 제목에 그 말이 있어도 안 어울리면 아니다.
+3. **한 끼로 먹을 요리**를 고른다. 양념장·소스·쌈장·육수·절임, 상품 소개 글은 사용자가 찾을 때만 고른다.
+4. **실제로 만들 수 있는 것만.** 냉장고 재료의 부위·상태에 맞는 조리여야 한다(국거리 고기로 스테이크, 캔참치로 회덮밥은 안 된다).
+5. **서로 다른 요리**로 고른다. 이름이 거의 같은 것은 하나만(「얼큰 소고기무국」과 「경상도 소고기무국」은 같은 요리다). 사용자가 종류를 정하지 않았으면 국·볶음·면·밥·구이를 섞고, 같은 주재료는 많아야 네 개.
+6. 많아야 {want}개, 잘 맞는 순서로. 요청을 지키는 후보는 빠뜨리지 말고 되도록 8개 넘게 고른다. **숫자를 채우려고 어긋난 것을 넣지는 마라.**
+7. `why` — 왜 이 요청에 맞는지 **20자 이내**로 짧게. 요리의 맛·모양·쓰임이나 냉장고에 있는 재료로 말한다. (예: 「무를 넣어 시원하고 얼큰해요」「한 팬에 볶으면 끝나요」)
+   **양념 이름은 말하지 않는다.** 없는 재료를 있다고 하지 않는다. 「재료만으로 가능」「필수 재료」 같은 말은 쓰지 않는다. 후보마다 다르게 쓴다.
+
+# 답(`reply`) 쓰는 법
+**다 고른 뒤에** 사용자에게 하는 말이다. 1~2문장, {MAX_ANSWER_LEN - 30}자 이내, 친근한 해요체.
+- 요청에 바로 답한다: 고른 것 중 **냉장고와 맞는 정도가 가장 높은 세 개 안에서** 한두 개를 이름으로 권하고, 왜 좋은지 한마디. 앞의 결과를 고쳐 달라는 말이었으면 무엇을 바꿨는지 먼저 말한다.
+- 요리 이름이나 주재료 한두 곳만 `**굵게**`. **양념 이름(고춧가루·다진마늘·간장·고추장 …)은 재료로 말하지 않는다.**
+- 임박한 재료를 말할 때는 「먼저 쓰면 좋은」처럼 말한다. 기한이 지났거나 다 된 것처럼 말하지 않는다.
+- 이미 고른 뒤이니 「찾아볼게요」「골라 드릴게요」 같은 말은 쓰지 않는다. 요리 개수·퍼센트·인사말·이모지·목록도 쓰지 않는다.
+- 말투 본보기(내용은 따라 하지 말 것): 「비 오는 날엔 **김치수제비** 어때요? 냉장고에 있는 애호박까지 넣으면 국물이 시원해요.」
+- 이름을 말한 요리의 후보 번호를 `reply_n` 에 적는다.
+
 
 # 출력 형식
 JSON 만 답해라.
-{{"picks": [{{"n": 후보 번호, "reason": "이유"}}]{INTRO_FORMAT if intro is not None else ''}}}"""
+{{"picks": [{{"n": 후보 번호, "why": "이유"}}], "reply": "답", "reply_n": [후보 번호]}}"""
 
     try:
-        raw = _call_gemini(api_key, prompt) if provider == 'gemini' else _call_groq(api_key, prompt)
-        answer = _extract_json(raw) or {}
-        if isinstance(answer, list):  # 가끔 바깥 틀 없이 고른 목록만 준다
-            answer = answer[0] if len(answer) == 1 and isinstance(answer[0], dict) and 'picks' in answer[0] else {'picks': answer}
-        picks = answer.get('picks')
-        if intro is not None:
-            nums = [n for n in (answer.get('intro_n') or []) if isinstance(n, int) and 1 <= n <= len(candidates)]
-            intro.update(text=str(answer.get('intro') or '').strip(), ids=[candidates[n - 1].get('id') for n in nums])
+        raw = _call_gemini(api_key, prompt, temperature=0.2) if provider == 'gemini' else _call_groq(api_key, prompt)
+        data = _extract_json(raw) or {}
+        if isinstance(data, list):  # 가끔 바깥 틀 없이 고른 목록만 준다
+            data = data[0] if len(data) == 1 and isinstance(data[0], dict) and 'picks' in data[0] else {'picks': data}
+        picks = data.get('picks')
+        if answer is not None:
+            nums = [n for n in (data.get('reply_n') or []) if isinstance(n, int) and 1 <= n <= len(candidates)]
+            answer.update(text=str(data.get('reply') or '').strip(), ids=[candidates[n - 1].get('id') for n in nums])
         if not isinstance(picks, list):
             return None
         out, seen = [], set()
@@ -455,14 +482,13 @@ JSON 만 답해라.
                 continue
             seen.add(n)
             picked = dict(candidates[n - 1])
-            reason = str(p.get('reason') or '').strip()
-            picked['reason'] = reason[:MAX_REASON_LEN]
+            picked['reason'] = _checked_reason(p.get('why') or p.get('reason'), picked, mine)
             out.append(picked)
         # 하나도 못 고르면 "고를 게 없다" 는 뜻이다 — 그것도 답이므로 그대로 둔다.
         # 자르기 전에 **같은 주재료로 몰린 것부터 걷어 낸다.**
         return _spread_ingredients(out, want=want, common=common, exempt=exempt)
     except Exception as e:  # noqa: BLE001
-        print(f"[chat] 재정렬 실패(지금까지 방식으로 갑니다): {e}", flush=True)
+        print(f"[chat] 재정렬 실패(지금까지 방식으로 갑니다): {_redact(e)}", flush=True)
         return None
 
 
@@ -527,6 +553,10 @@ def _basis(considered, picked, parsed, matched_names, page_context, reranked=Fal
     lines = []
     if parsed.get('keywords'):
         lines.append('찾은 말: ' + ', '.join(parsed['keywords'][:5]))
+    if parsed.get('dish_ideas'):
+        lines.append('어울려서 함께 찾아본 요리: ' + ', '.join(parsed['dish_ideas'][:5]))
+    if parsed.get('exclude_dishes'):
+        lines.append('뺀 요리 종류: ' + ', '.join(parsed['exclude_dishes'][:4]))
     if parsed.get('ignore_fridge'):
         lines.append('냉장고 재료는 따지지 않았어요')
     elif parsed.get('sort') in ('popular', 'match'):
@@ -675,6 +705,8 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
 - 그때 쓴 검색어(칸마다 모두 필요, 칸 안은 같은 뜻): {last_turn.get('keyword_groups') or last_turn.get('keywords') or []}
 - 그때 꼭 포함시킨 재료: {last_turn.get('include_ingredients') or []}
 - 그때 제외한 재료: {last_turn.get('exclude_ingredients') or []}
+- 그때 원한 것: {last_turn.get('want') or '(기록 없음)'}
+- 그때 뺀 요리 종류: {last_turn.get('exclude_dishes') or []} / 임박 재료: {last_turn.get('expiry_ingredients') or []}
 - 그때 실제로 보여준 레시피:
 {chr(10).join(recipe_lines) if recipe_lines else '(없음)'}
 {asked_line}"""
@@ -746,11 +778,17 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
    - `include_ingredients` — 사용자가 요리에 들어가야 한다고 말한 재료(「두부 요리」의 두부).
    - `allow_similar` — 사용자가 「**비슷한** 재료」「그 **대신** 쓸 만한 것」처럼 **비슷한 재료까지 직접 허락했을 때만** true. 이때 `include_ingredients` 에는 기준이 되는 그 재료를 넣는다
      (서버가 비슷한 재료까지 찾는다). 그렇게 말하지 않았으면 false — 사용자가 말한 재료는 그 재료로만 찾는다.
-   - `keyword_groups` — 요리 이름·종류·맛. 재료 이름은 넣지 않는다.
-   - `exclude_ingredients` — 사용자가 빼려는 재료.
-   - `expiry_ingredients` — **사용자가 유통기한·임박 재료를 직접 말했을 때만** 그 냉장고 재료(주재료만, 많아야 3개, 아래 목록의 이름 그대로). 그 밖에는 비운다 — 네가 임의로 골라 좁히지 마라.
+   - `keyword_groups` — 사용자가 **직접 말한 요리 이름·종류·맛**(「김치찌개」「국물」「매운」). 재료 이름은 넣지 않는다.
+     「안 매운」「순한」「담백한」「간단한」「반찬」「안주」「근사한」처럼 부정하는 말·정도·상황은 넣지 않는다 — 글에 그렇게 적혀 있지 않아 맞는 요리가 다 빠진다. 그런 말은 `want` 와 `dish_ideas` 가 맡는다.
+   - `dish_ideas` — 요청에 어울리는 **구체적인 요리 이름** 10~14개. 네 요리 상식으로 떠올린다. 서버가 이 이름으로도 레시피를 찾는다.
+     사람들이 레시피 제목에 쓰는 흔한 이름으로, 서로 다른 요리를, 냉장고에 있는 주재료로 만들 수 있는 것부터 적는다. 요청을 거스르는 것은 적지 않는다.
+     (매콤한 국물 + 소고기 → 육개장, 얼큰소고기무국, 소고기국밥, 장칼국수 … / 안 매운 아이 반찬 → 달걀말이, 소시지볶음, 감자조림 …)
+     사용자가 요리 이름을 콕 집어 말했거나(「김치찌개 레시피」) 냉장고 재료로 아무거나 달라고 했으면 비운다.
+   - `exclude_dishes` — 「국 말고」「볶음 빼고」처럼 사용자가 싫다고 한 **요리 종류**. 이름 끝에 붙는 말로 적는다(국 → 국, 찌개, 탕, 전골).
+   - `exclude_ingredients` — 사용자가 빼려는 **재료**. 요리 종류는 여기 넣지 않는다.
+   - `expiry_ingredients` — **사용자가 유통기한·임박 재료를 직접 말했을 때만** 그 냉장고 재료(주재료만, 많아야 3개, 아래 목록의 이름 그대로). **양념은 넣지 않는다.** 그 밖에는 비운다 — 네가 임의로 골라 좁히지 마라.
 3. **확실한 것만 좁힌다.** 조건이 하나 늘 때마다 후보가 준다. 불확실하면 비워 두고, 맞는지는 다음 단계가 고르게 한다.
-4. **말과 조건은 같은 곳을 가리킨다.** `reply` 에서 짚은 재료·요리는 검색 조건에도 있어야 하고, 그 반대도 마찬가지다. 사용자의 조건을 거스르는 것은 어느 쪽에도 올리지 않는다.
+4. **원하는 것을 `want` 에 온전히 적는다.** 다음 단계는 이 한 문장만 보고 요리를 고른다. 이어지는 대화면 앞에서 정한 것까지 합쳐 적는다(「소고기국거리로 만드는, 국이 아니고 맵지 않은 저녁 요리」).
 5. **사용자가 말한 것이 먼저고, 냉장고는 그다음이다.**
    - 사용자가 재료를 말했으면 그 재료가 들어가는 요리를 찾는다. 그 재료가 냉장고에 있는지는 **상관없다** — `include_ingredients` 에 그대로 넣고, 대체하거나 「보완」하려 들지 말고, 임박 재료를 앞세우지도 마라(`expiry_ingredients` 는 비운다). 냉장고에 없는 재료를 넣을지는 앱이 카드로 따로 묻는다.
    - 냉장고 재료는 **사용자가 재료를 말하지 않았을 때** 무엇을 쓸지 정하는 기준이다. 사용자가 「재료 상관없이」「냉장고에 없어도」처럼 보유 재료를 무시해도 된다고 **명시적으로** 말했을 때만 `ignore_fridge` 를 true 로 둔다.
@@ -762,11 +800,11 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
 
 
 # 3. reply 쓰는 법
-- **사용자가 한 말을 그대로 받아서 시작한다**(「보리새우로 할 수 있는 반찬을 찾아볼게요」). 사용자가 말한 재료가 냉장고에 있는지 없는지는 reply 에 쓰지 않는다 — 사용자는 그걸 묻지 않았다.
-- 2~4문장. 새 검색이면 취향을 반영해 찾아보겠다는 톤, 수정 요청이면 **이번에 무엇을 바꿔 다시 찾는지**를 말하는 톤.
+- **`recipe` 이면 빈 문자열로 둔다.** 요리를 고른 뒤에 서버가 따로 쓴다 — 고르기 전에 쓰면 실제로 나온 요리와 어긋난다.
+- 2~4문장.
 - **모양**: 긴 줄글로 잇지 말고 짧은 문단을 줄바꿈(JSON 안에서는 \\n)으로 나눈다. 한 문단은 한두 문장, 문단 사이에는 빈 줄(\\n\\n).
   고를 것·단계·이유가 셋 이상이면 줄 앞에 '- ' 를 붙여 한 줄씩 나열하고, 둘 이하면 줄바꿈만 한다.
-- **굵게**: 핵심 낱말(재료 이름·요리 종류·수치)과 첫 문단의 「무엇을 찾아 줄지」 핵심 구절을 별표 두 개로 감싼다. 짧은 구절만, 한 문단에 1~3곳. 훑어만 봐도 요점이 보이게.
+- **굵게**: 핵심 낱말(재료 이름·요리 종류·수치)을 별표 두 개로 감싼다. 짧은 구절만, 한 문단에 1~3곳. 훑어만 봐도 요점이 보이게.
 - 제목이 필요하면 '## ' 로 시작하는 한 줄. 표·이모지·링크·URL 은 쓰지 않는다. 구체적인 레시피 제목을 단정하지 않는다.
 - 냉장고 재료는 reply 에서 이름으로 부르지 않는다. 사용자가 냉장고 기준을 말했을 때(「냉장고 재료로」)만 짧게 언급한다.
 
@@ -794,7 +832,10 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
 {{
   "intent": "",
   "reply": "",
+  "want": "",
   "keyword_groups": [],
+  "dish_ideas": [],
+  "exclude_dishes": [],
   "include_ingredients": [],
   "exclude_ingredients": [],
   "expiry_ingredients": [],
@@ -816,6 +857,8 @@ def _build_prompt(messages, ingredients, last_turn=None, expiry_days=None, page_
 - `keyword_groups` — 칸으로 나눈 검색어. **바깥 배열의 칸은 전부** 제목·재료에 들어 있어야 하고(AND), **한 칸 안의 낱말은 같은 뜻의 다른 표현이라 하나만** 있으면 된다(OR).
   칸은 많아야 3개, 칸 안 낱말은 많아야 5개. 제목이나 재료에 실제로 적힐 말만 넣는다.
   예) 「김치찌개」 → [["김치찌개", "김치 찌개"]] / 「국물 요리」 → [["국물", "찌개", "탕", "전골"]] / 「매운 두부 요리」 → [["매운", "매콤", "얼큰", "칼칼", "청양고추"]] 와 include 에 두부.
+- `want` — 사용자가 원하는 요리를 한 문장으로(위 2번 4항). recipe 일 때만.
+- `dish_ideas` · `exclude_dishes` — 위 2번 2항 기준. recipe 일 때만.
 - `include_ingredients` — 사용자가 말한 재료, 꼭 넣어 달라고 한 재료. 사용자가 말하지 않은 재료는 넣지 마라.
 - `exclude_ingredients` — 사용자가 빼려는 재료. 피하려는 것이 특정 재료로 풀어 쓸 수 있으면 그 재료 이름.
 - `expiry_ingredients` — 위 2번 기준. 냉장고 재료 상세에 있는 이름 그대로, 많아야 3개.
@@ -997,6 +1040,19 @@ def _parse_keyword_groups(raw_groups, raw_keywords=None, raw_keyword=None):
     return []
 
 
+# 글에 그렇게 적혀 있어야만 걸리는 **뜻이 흐린 말**. 조건으로 걸면 맞는 요리는 빠지고 제목에 그 말을 쓴 글만 남는다(「안 매운」 → 0건, 2026-12-30).
+_VAGUE_RE = re.compile(r'^(안\s*매운|안\s*맵.*|순한|담백.*|따뜻한|시원한|가벼운|맛있는|근사한|특별한|초?간단.*|간편.*|쉬운|빠른|스피드|\d+\s*분.*|비\s*오는\s*날|요리|메뉴|음식|레시피|저녁.*|아침.*|점심.*|집밥|한끼|손님.*)$')
+
+
+_HURRY_RE = re.compile(r'(?<!\d)([5-9]|1\d|20)\s*분|빨리|금방|후딱|급하게|시간\s*(이|도)?\s*없')
+_SLOW_RE = re.compile(r'(무국|미역국|곰탕|갈비탕|육개장|개장|해장국|삼계탕|찜|조림|수육|장아찌|피클|김치|솥밥|잡채|탕국|국밥|카레|스튜|청|잼)$')
+
+
+def _drop_vague(groups):
+    out = [[t for t in g if not _VAGUE_RE.match(t.strip())] for g in groups]
+    return [g for g in out if g]
+
+
 def _flatten_groups(groups):
     out = []
     for g in groups:
@@ -1027,9 +1083,10 @@ def _move_ingredient_terms(groups, include, exclude):
     kept = []
     for group in groups or []:
         terms = [t for t in (group or []) if str(t).strip()]
-        if len(terms) == 1 and len(include) < 8:
+        same = {table.get(_dic.normalize_key(x)) for x in terms}
+        if (len(terms) == 1 or (len(same) == 1 and None not in same)) and len(include) < 8:
             key = _dic.normalize_key(terms[0])
-            if key and table.get(key) == key and key not in _DISH_LIKE_TERMS:
+            if key and (table.get(key) == key or len(terms) > 1) and key not in _DISH_LIKE_TERMS:
                 if key not in have:
                     include.append(str(terms[0]).strip())
                     have.add(key)
@@ -1047,7 +1104,7 @@ def _pick_expiry_ingredients(raw, fridge, include=None, exclude=None):
     skip = {norm(x) for x in (include or [])}
     # 병·통에 든 양념(고추기름·고추장·참기름…)은 주재료가 아니다 — 그걸로 요리를 좁히면 후보가 몇 개로 줄어든다(2026-12-19 실측:
     # 「안 매운 두부 요리」에 고추기름이 임박 재료로 잡혀 후보 7건 → 전부 탈락 → 「못 찾았어요」).
-    skip |= {norm(x) for x in _ORDER_AS_SEASONING}
+    skip |= {k for k in by_key if _is_side(k)}
     skip |= {norm(x) for x in (exclude or [])}
     out = []
     for name in raw:
@@ -1057,6 +1114,29 @@ def _pick_expiry_ingredients(raw, fridge, include=None, exclude=None):
         if len(out) >= 3:
             break
     return out
+
+
+_EXPIRY_ASK_RE = re.compile(r'유통\s*기한|소비\s*기한|임박|기한\s*(얼마|다\s*되|가까)|상하기\s*전|곧\s*상|빨리\s*(써|먹어)\s*야|먼저\s*써야')
+
+
+def _soonest(ingredients, expiry_days, exclude=None, limit=4):
+    """곧 상하는 **주재료**를 급한 순서로. AI 에게 고르게 두면 고춧가루·다진마늘을 골랐다(2026-12-30) — 날짜는 서버가 알고 있다."""
+    skip = {re.sub(r'\s+', '', x) for x in (exclude or [])}
+    dated = [(expiry_days[n], n) for n in ingredients
+             if expiry_days.get(n) is not None and not _is_side(n) and re.sub(r'\s+', '', n) not in skip]
+    dated.sort(key=lambda x: x[0])
+    soon = [n for d, n in dated if d <= 7]
+    return (soon or [n for _, n in dated[:3]])[:limit]
+
+
+def _clean_names(raw, limit):
+    """AI 가 준 이름 목록을 다듬는다(문자열만, 짧게, 겹침 없이)."""
+    out = []
+    for x in raw if isinstance(raw, list) else []:
+        x = re.sub(r'\s+', ' ', str(x)).strip()[:20] if isinstance(x, (str, int)) else ''
+        if len(x.replace(' ', '')) >= 1 and x not in out:
+            out.append(x)
+    return out[:limit]
 
 
 def _request_text(messages, limit=3):
@@ -1074,14 +1154,20 @@ def _request_text(messages, limit=3):
 
 def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingredients,
                        my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT, expiry_ingredients=None, params_out=None,
-                       sort=None, allow_similar=False):
+                       sort=None, allow_similar=False, dish_names=None, dish_mode='only', exclude_dishes=None, named=False):
     """**냉장고요리와 같은 검색**으로 후보를 모은다(2026-12-18). 규칙은 `app.get_filtered_recipes` 한 곳에 있다 —
     모든 낱말 포함·재료 사전 동의어·비슷한 재료 인정·역색인 매칭률이 그대로 적용된다.
 
     AI 는 검색 조건만 만들고(낱말 칸·넣을 재료·뺄 재료), 무엇이 요청에 맞는지는 이 뒤의 재정렬이 뜻으로 가린다.
     """
     import json as _json
-    params = {'size': min(max(want * 2, 10), 60), 'page': 1}
+    # 같은 요리는 둘까지만 받아 **서로 다른 요리 200건**을 모은다(예전엔 앞 60건 중 42건이 소고기무국이었다). 이름을 콕 집어 말했으면 그대로 받는다.
+    params = {'size': POOL_ROWS, 'page': 1, 'skip_total': 1, 'per_dish': 40 if named else 2}
+    if dish_names:
+        params['dish_names'] = _json.dumps(dish_names[:14], ensure_ascii=False)
+        params['dish_names_mode'] = dish_mode
+    if exclude_dishes:
+        params['exclude_dishes'] = _json.dumps(exclude_dishes[:8], ensure_ascii=False)
     if groups:
         params['keyword_groups'] = _json.dumps(groups, ensure_ascii=False)
     if include_ingredients:
@@ -1095,9 +1181,12 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
     if expiry_ingredients:
         # 냉장고요리의 「임박 재료」 설정과 같은 조건(그 재료 중 하나라도 쓰는 요리).
         params['applied_expiry_ingredients'] = ','.join(expiry_ingredients[:5])
-    mine = [i for i in my_ingredients if i][:20]
+    mine = [i for i in my_ingredients if i][:120]  # 예전엔 앞 20개만 보내, 재료가 많은 냉장고는 있는 재료도 「없음」으로 셌다(2026-12-30)
     if mine:
         params['my_ingredients'] = ','.join(mine)
+        core = [x for x in mine if not _is_side(x)]
+        if core:
+            params['core_ingredients'] = ','.join(core)
     if ignore_fridge:
         # 「재료 상관없이」는 매칭률로 거르거나 줄 세우지 않는다. 다만 카드에 보일 매칭률은 계산돼야 한다(하한 0 이 그 신호).
         params['sort_by'] = 'popular'
@@ -1113,12 +1202,12 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
     else:
         params['sort_by'] = 'match_rate'
         # 낱말도 꼭 넣을 재료도 없는 순수 「냉장고로 뭐 해먹지」일 때만 하한을 둔다(재료를 짚었으면 그 재료가 이미 범위를 좁힌다).
-        if not groups and not include_ingredients and mine:
+        if not groups and not include_ingredients and mine and 'core_ingredients' not in params:
             params['match_rate_min'] = FRIDGE_MATCH_FLOOR
     if params_out is not None:
         # 앱의 「요리 더 보기」가 **같은 조건으로 다음 쪽을 받아 가도록** 실제로 쓴 검색 조건을 돌려준다.
         params_out.clear()
-        params_out.update(params)
+        params_out.update({**params, 'size': 30})
     rows = filter_search(params) or []
     recipes = []
     for row in rows:
@@ -1134,8 +1223,10 @@ def _search_via_filter(filter_search, groups, include_ingredients, exclude_ingre
             'match_rate': int(row.get('match_rate') or 0),
             'used_ingredients': row.get('used_ingredients') or '',
             'popularity': float(row.get('popularity') or 0),
+            'recipe_name': row.get('recipe_name') or '',
+            'is_idea': bool(row.get('is_idea')),
         })
-    return _diversify(recipes, want)
+    return recipes
 
 
 def _search_recipes(get_db, keywords, include_ingredients, exclude_ingredients, my_ingredients, ignore_fridge=False, want=SEARCH_LIMIT):
@@ -1459,6 +1550,127 @@ def _load_seasoning_set():
     }
 
 
+# 양념은 아니지만 어느 요리에나 들어가 **고르는 기준이 될 수 없는** 것(향신채·가루·맛술류).
+_SIDE_EXTRA = {
+    '대파', '파', '쪽파', '실파', '통마늘', '깐마늘', '간마늘', '다진생강', '통후추', '후추가루', '맛소금', '굵은소금', '꽃소금', '청양고추', '홍고추', '고추', '풋고추',
+    '건고추', '베트남고추', '다시마', '소주', '청주', '생강술', '검정깨', '물', '얼음', '전분', '감자전분', '옥수수전분', '밀가루', '박력분', '중력분', '강력분', '부침가루',
+    '튀김가루', '빵가루', '찹쌀가루', '쌀가루', '베이킹파우더', '베이킹소다', '이스트', '분말육수베이스', '국물용멸치',
+}
+_FRESH = {'대파', '파', '쪽파', '실파', '마늘', '통마늘', '생강', '청양고추', '홍고추', '고추', '풋고추'}  # 카드 이유에서는 말해도 되는 것
+_SIDE_RE = re.compile(r'(육수|액젓|식초|간장|소스|시럽|오일|올리브유|드레싱|시즈닝|쨈|잼)$')
+_NOT_SIDE = {'카레', '카레가루', '토마토소스', '스파게티소스', '냉면육수', '짜장가루'}  # 그 요리의 정체인 것
+_HOT_RE = re.compile(r'고춧가루|고추장|고추기름|청양고추|^고추$|두반장|불닭|매운|페페론치노|레드페퍼|스리라차|마라|베트남고추|칠리|건고추|김치$')
+_side_dict = None
+
+
+def _is_side(name):
+    """양념·향신채·가루처럼 **요리를 고르는 기준이 될 수 없는** 재료인가(2026-12-30 사용자: 「양념류는 요리 고를 때 제외해 달라」).
+
+    재료 사전의 `중분류 = 양념/조미료`(493개)를 그대로 쓴다. 매칭률 식은 건드리지 않는다 — 고르는 기준과 말에서만 뺀다.
+    """
+    global _side_dict
+    if _side_dict is None:
+        names = set()
+        here = os.path.dirname(os.path.abspath(__file__))
+        for path in (os.path.join(here, 'ingredient_profile_dict_with_substitutes.csv'),
+                     os.path.join(here, '..', 'frontend', 'public', 'ingredient_profile_dict_with_substitutes.csv')):
+            try:
+                with open(path, encoding='utf-8-sig') as f:
+                    names = {re.sub(r'\s+', '', row.get('keyword') or '') for row in csv.DictReader(f)
+                             if (row.get('대분류') or '').strip() == '재료' and (row.get('중분류') or '').strip() == '양념/조미료'}
+                if names:
+                    break
+            except (OSError, csv.Error):
+                continue
+        _side_dict = (names | _SIDE_EXTRA | _load_seasoning_set() | _ORDER_AS_SEASONING | _AROMATICS) - _NOT_SIDE - {''}
+    key = re.sub(r'\s+', '', str(name or ''))
+    return key in _side_dict or (key not in _NOT_SIDE and bool(_SIDE_RE.search(key)))
+
+
+def _tokens(r):
+    return [x.strip() for x in (r.get('used_ingredients') or '').split(',') if x.strip()]
+
+
+def _owned_set(ingredients):
+    """내 재료 + 같이 인정되는 재료(소고기국거리 → 소고기). 공백 없는 이름."""
+    from ingredient_equivalents import expand_owned
+    return {re.sub(r'\s+', '', x) for x in expand_owned([i for i in (ingredients or []) if i])}
+
+
+def _have_lack(r, mine):
+    """양념을 뺀 재료를 (냉장고에 있는 것, 없는 것)으로."""
+    have, lack = [], []
+    for x in _tokens(r):
+        if not _is_side(x):
+            (have if re.sub(r'\s+', '', x) in mine else lack).append(x)
+    # 요리 이름에는 있는데 재료 칸에서 빠진 주재료(「통새우 버터간장볶음」의 새우). 없는 줄 모르고 100% 로 권했다(2026-12-30).
+    name = re.sub(r'\s+', '', r.get('recipe_name') or '')
+    listed = ''.join(re.sub(r'\s+', '', x) for x in _tokens(r))
+    for raw in _raw_foods():
+        if raw in name and raw not in listed and raw not in mine and not any(raw in m for m in mine):
+            lack.append(raw)
+            break
+    return have, lack
+
+
+_raw_food_names = None
+
+
+def _raw_foods():
+    """요리 이름에 들면 그 요리의 주재료인 것들(긴 이름 먼저)."""
+    global _raw_food_names
+    if _raw_food_names is None:
+        _raw_food_names = sorted({'새우', '오징어', '낙지', '주꾸미', '문어', '꽃게', '전복', '바지락', '홍합', '굴비', '갈치', '고등어', '연어', '명란', '북어', '황태', '아귀', '코다리',
+                                  '닭', '오리', '삼겹살', '목살', '등갈비', '돼지고기', '소고기', '차돌', '곱창', '순대', '베이컨', '스팸', '소시지', '두부', '감자', '고구마', '호박', '가지',
+                                  '배추', '양배추', '버섯', '콩나물', '숙주', '시금치', '김치', '만두', '어묵', '떡볶이', '달걀', '계란', '치즈', '옥수수', '브로콜리', '오이', '부추', '미나리', '감태'},
+                                 key=len, reverse=True)
+    return _raw_food_names
+
+
+# 요리 이름이 이것으로 끝난다고 같은 요리는 아닌 말(「제육볶음」과 「어묵볶음」)
+_GENERIC_DISH = {
+    '찌개', '볶음', '조림', '무침', '구이', '덮밥', '볶음밥', '파스타', '국수', '비빔밥', '샐러드', '샌드위치', '튀김', '전골', '반찬', '토스트', '김밥', '주먹밥', '비빔국수',
+    '스테이크', '카레', '라면', '우동', '면', '밥', '국', '탕', '찜', '전', '죽', '떡', '빵', '쌈', '나물', '장아찌', '김치', '수프', '스프', '피자', '버거', '만두', '강정', '부침',
+}
+
+
+def _dish_family(name):
+    """「얼큰 소고기무국」「맑은 소고기 뭇국」 → 「무국」. 같은 요리를 여러 번 보여 주지 않으려는 묶음 이름."""
+    key = re.sub(r'\(.*?\)|\s+', '', str(name or ''))
+    for a, b in (('뭇국', '무국'), ('쇠고기', '소고기'), ('계란', '달걀'), ('소세지', '소시지'), ('비엔나', ''), ('야채볶음', '볶음'), ('캔참치', '참치'), ('참치캔', '참치')):
+        key = key.replace(a, b)
+    ends = [d for d in _load_dish_names() if d not in _GENERIC_DISH and len(d) >= 2 and key.endswith(d)]
+    return min(ends, key=len) if ends else re.sub(r'^(초간단|간단|매콤한?|얼큰한?|맑은|굴소스|간장|백종원|원팬|버터)', '', key) or key
+
+
+def _varied(recipes, limit, named=(), per_family=2, floor=8):
+    """요리 이름이 같으면 하나, 같은 갈래(미역국들)는 둘까지만. 사용자가 이름을 말한 요리(「김치찌개 레시피」)는 그대로 둔다."""
+    named = [re.sub(r'\s+', '', n) for n in named]
+    out, spare, names, families = [], [], set(), Counter()
+    for r in recipes:
+        key = re.sub(r'\s+', '', r.get('recipe_name') or r.get('title') or '')
+        family = _dish_family(key)
+        if not any(n in key or n in re.sub(r'\s+', '', r.get('title') or '') for n in named):
+            if key in names or families[family] >= per_family:
+                spare.append(r)
+                continue
+        names.add(key)
+        families[family] += 1
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out if len(out) >= floor else (out + spare)[:floor]
+
+
+def _fit_score(r, mine, expiry=()):
+    """후보를 세우는 점수 — **양념을 뺀 재료**가 얼마나 있나가 먼저다. 매칭률은 양념까지 세어 양념만 많은 글이 앞에 온다."""
+    have, lack = _have_lack(r, mine)
+    if not have and not lack:
+        return -1.0  # 양념뿐인 글(쌈장·고추기름)
+    urgent = sum(1 for x in have if any(e in x or x in e for e in expiry))
+    return 0.6 * len(have) / (len(have) + len(lack)) + 0.4 * float(r.get('match_rate') or 0) / 100 + 0.2 * min(urgent, 2) + 0.03 * min(len(have), 4)
+
+
 def _dish_key(title):
     """제목에서 요리 이름 하나를 찾아 낸다. 못 찾으면 None(= 각자 다른 요리로 취급)."""
     for name in _load_dish_names():
@@ -1513,8 +1725,7 @@ def _top_matched_ingredients(recipes, my_ingredients, exclude_ingredients=None, 
     if not recipes or not my_ingredients:
         return []
     excluded = {e.strip() for e in (exclude_ingredients or []) if e.strip()}
-    excluded |= _load_seasoning_set() | _ORDER_AS_SEASONING | _AROMATICS
-    my_order = {name: i for i, name in enumerate(my_ingredients) if name not in excluded}
+    my_order = {name: i for i, name in enumerate(my_ingredients) if name not in excluded and not _is_side(name)}
     counts = {}
     for r in recipes:
         used = {tok.strip() for tok in (r.get('used_ingredients') or '').split(',') if tok.strip()}
@@ -1631,6 +1842,44 @@ def _answer_with_coach(ask, last_turn, messages, ingredients, get_db, filter_sea
 _progress_local = threading.local()
 
 
+def _with_canonical(name):
+    """「계란(=달걀)」 — 후보의 재료 칸은 사전 대표 이름으로 적혀 있다."""
+    try:
+        import ingredient_dictionary as _dic
+        canon = _dic.get_alias_to_canonical().get(_dic.normalize_key(name))
+    except Exception:  # noqa: BLE001
+        canon = None
+    return f'{name}(={canon})' if canon and canon != name else name
+
+
+def _must_lines(parsed):
+    """고르는 AI 에게 줄 꼭 지킬 조건."""
+    out = []
+    if parsed.get('include_ingredients'):
+        out.append(', '.join(_with_canonical(x) for x in parsed['include_ingredients'][:5]) + ' 이(가) **주인공**인 요리여야 한다')
+    if parsed.get('exclude_ingredients'):
+        out.append(', '.join(parsed['exclude_ingredients'][:8]) + ' 이(가) 들어가면 안 된다')
+    if parsed.get('exclude_dishes'):
+        out.append(', '.join(parsed['exclude_dishes']) + ' 종류의 요리는 안 된다')
+    if parsed.get('expiry_ingredients'):
+        out.append('곧 상하는 재료 ' + ', '.join(parsed['expiry_ingredients']) + ' 중 하나 이상을 쓰는 요리를 먼저 고른다')
+    return out
+
+
+def _plain_answer(parsed, recipes, ingredients):
+    """AI 의 답을 못 쓸 때의 문장. **실제로 고른 요리**에서 센 재료만 말한다."""
+    if parsed.get('include_ingredients'):
+        name = parsed['include_ingredients'][0]
+        return f"**{name}**{'이' if _has_final(name) else '가'} 들어가는 요리를 골랐어요."
+    names = _top_matched_ingredients(recipes, ingredients, parsed.get('exclude_ingredients'), limit=2)
+    urgent = [n for n in (parsed.get('expiry_ingredients') or []) if any(n in (r.get('used_ingredients') or '') for r in recipes)]
+    if urgent:
+        return f"빨리 써야 하는 **{urgent[0]}**{'을' if _has_final(urgent[0]) else '를'} 쓸 수 있는 요리를 골랐어요."
+    if names and not parsed.get('ignore_fridge'):
+        return f"냉장고에 있는 {', '.join(f'**{n}**' for n in names)}{'을' if _has_final(names[-1]) else '를'} 쓰는 요리 위주로 골랐어요."
+    return '말씀하신 것에 어울리는 요리를 골랐어요.'
+
+
 def _progress(text):
     emit = getattr(_progress_local, 'emit', None)
     if emit and text:
@@ -1709,7 +1958,8 @@ def handle_chat(get_db, filter_search=None):
         if name:
             expiry_days[name] = days
 
-    ingredients = _prioritize_ingredients(ingredients, expiry_days)[:MAX_INGREDIENTS]
+    all_ingredients = _prioritize_ingredients(ingredients, expiry_days)  # 매칭은 냉장고 전부로 센다
+    ingredients = all_ingredients[:MAX_INGREDIENTS]
 
     if not messages or not any(m.get('role') == 'user' and (m.get('content') or '').strip() for m in messages):
         return jsonify({'error': '메시지를 입력해 주세요.'}), 400
@@ -1742,7 +1992,6 @@ def handle_chat(get_db, filter_search=None):
             'usage': None, 'remaining': 0,
         })
     is_broad = False if resume_sort else _is_broad_fridge_request(last_user)
-    intro = None  # 넓은 냉장고 질문의 답변 첫 줄(요리를 고르는 AI 가 함께 쓴다)
 
     # ── 「일주일치 짜 줘」 는 여기서 짜지 않는다(2026-12-18: 대신 확인 카드) ────────────────
     #
@@ -1791,6 +2040,8 @@ def handle_chat(get_db, filter_search=None):
         'exclude_ingredients': [],
         # 앱의 「임박 재료」 설정 칸에 들어갈 재료(유통기한 때문에 우선한 것). 검색어·포함 재료와 섞지 않는다.
         'expiry_ingredients': [],
+        # 원하는 것 한 문장 · 어울리는 요리 이름 후보 · 싫다고 한 요리 종류(2026-12-30)
+        'want': '', 'dish_ideas': [], 'exclude_dishes': [],
         'ignore_fridge': False,
         # 무엇에 대한 물음인가. recipe | cooking | app | other.
         # 이 대화창은 레시피만 받는 곳이 아니다 — 요리하다 막혀서 묻기도 하고,
@@ -1873,8 +2124,8 @@ def handle_chat(get_db, filter_search=None):
                 parsed['thread_title'] = _tt if len(_tt) <= 18 else ''  # 문장이 온 것이면 버린다(중간에서 자르면 어색하다)
             # 예전 프롬프트는 낱말 하나(keyword)만 받았다. 모델이 옛 형식으로 답하는 경우도
             # 있으므로 둘 다 받아 준다.
-            parsed['keyword_groups'] = _parse_keyword_groups(
-                extracted.get('keyword_groups'), extracted.get('keywords'), extracted.get('keyword'))
+            parsed['keyword_groups'] = _drop_vague(_parse_keyword_groups(
+                extracted.get('keyword_groups'), extracted.get('keywords'), extracted.get('keyword')))
             parsed['keywords'] = _flatten_groups(parsed['keyword_groups'])
             for key in ('include_ingredients', 'exclude_ingredients'):
                 values = extracted.get(key) or []
@@ -1887,6 +2138,12 @@ def handle_chat(get_db, filter_search=None):
             parsed['expiry_ingredients'] = _pick_expiry_ingredients(
                 extracted.get('expiry_ingredients'), ingredients, parsed['include_ingredients'],
                 parsed['exclude_ingredients'])
+            parsed['want'] = re.sub(r'\s+', ' ', str(extracted.get('want') or '')).strip()[:120]
+            parsed['dish_ideas'] = [x for x in _clean_names(extracted.get('dish_ideas'), 14) if len(x) >= 2]
+            parsed['exclude_dishes'] = _clean_names(extracted.get('exclude_dishes'), 8)
+            if _EXPIRY_ASK_RE.search(last_user) or parsed['expiry_ingredients']:
+                parsed['expiry_ingredients'] = (_soonest(all_ingredients, expiry_days, parsed['exclude_ingredients'])
+                                                or parsed['expiry_ingredients'])
             parsed['ignore_fridge'] = bool(extracted.get('ignore_fridge'))
             parsed['allow_similar'] = extracted.get('allow_similar') is True
             _sort = str(extracted.get('sort') or '').strip().lower()
@@ -2021,16 +2278,25 @@ def handle_chat(get_db, filter_search=None):
         # 두 검색이 다 예외로 끝나면(보통 DB 가 막힘) 「결과 없음」이 아니라 **검색 실패**다 — 아래에서 오류 안내를 하고 크레딧을 돌려준다.
         search_failed = [False]
 
-        def _find(groups, include, exclude, ignore, expiry=None):
+        # 사용자가 요리 이름을 콕 집어 말했나(「김치찌개 레시피」) — 그러면 같은 요리를 여러 개 보여 주는 게 맞다.
+        named = [k for k in parsed['keywords'] if len(k.replace(' ', '')) >= 2 and k.replace(' ', '') not in _GENERIC_DISH
+                 and k.replace(' ', '') in _load_dish_names()]
+        if named:
+            parsed['dish_ideas'] = []
+        # 「15분」「빨리」인데 푹 끓이거나 조리는 요리가 섞였다(소고기무국·무조림) — 고르는 AI 에게 맡기지 않고 후보에서 뺀다.
+        hurry = bool(_HURRY_RE.search(f"{parsed['want']} {last_user}"))
+
+        def _find(groups, include, exclude, ignore, expiry=None, ideas=None, mode='only'):
             if search_failed[0]:
                 return []  # 이미 DB 가 막혔다 — 완화 재시도를 줄줄이 돌며 기다리지 않는다
             if filter_search is not None:
                 try:
                     used = {}
                     found = _search_via_filter(filter_search, groups, include, exclude,
-                                               ingredients, ignore, want=RERANK_CANDIDATES,
+                                               all_ingredients, ignore, want=RERANK_CANDIDATES,
                                                expiry_ingredients=expiry, params_out=used, sort=sort_mode or None,
-                                               allow_similar=bool(parsed.get('allow_similar')))
+                                               allow_similar=bool(parsed.get('allow_similar')),
+                                               dish_names=ideas, dish_mode=mode, exclude_dishes=parsed['exclude_dishes'], named=bool(named))
                     if found:
                         more_params[0] = used
                     return found
@@ -2044,9 +2310,30 @@ def handle_chat(get_db, filter_search=None):
                 search_failed[0] = True
                 return []
 
+        mine = _owned_set(all_ingredients)
+
+        def _rank(rows):
+            """양념을 뺀 재료가 많이 있는 순으로 세운다. 「재료 상관없이」면 검색이 준 순서(인기) 그대로."""
+            rows = [x for x in rows if x.get('used_ingredients') and not (hurry and _SLOW_RE.search(re.sub(r'\s+', '', x.get('recipe_name') or '')))]
+            if parsed['ignore_fridge'] or not all_ingredients:
+                return rows
+            scored = [(_fit_score(x, mine, parsed['expiry_ingredients']), i, x) for i, x in enumerate(rows)]
+            return [x for s, _, x in sorted(scored, key=lambda v: (-v[0], v[1])) if s >= 0]
+
         groups = parsed['keyword_groups']
-        recipes = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'],
-                        parsed['ignore_fridge'], parsed['expiry_ingredients'])
+        # 두 갈래로 모은다: ① 사용자가 말한 글자 조건 ② AI 가 떠올린 어울리는 요리 이름(「비 오는 날」 → 김치전·칼국수…). 검색은 한 번이다.
+        #   글자 조건도 재료 조건도 없이 상황만 말했으면 떠올린 요리만, 낱말 칸이 있으면 둘 중 하나, 재료만 말했으면 그 재료 안에서 표시만 한다.
+        ideas = parsed['dish_ideas'] if filter_search is not None else []
+        tight = bool(groups or parsed['include_ingredients'] or parsed['expiry_ingredients'])
+        recipes = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'], parsed['ignore_fridge'],
+                        parsed['expiry_ingredients'], ideas, ('or' if groups else 'flag') if tight else 'only')
+        if ideas and not tight and len(recipes) < 25:
+            seen_ids = {x['id'] for x in recipes}
+            recipes += [x for x in _find([], [], parsed['exclude_ingredients'], parsed['ignore_fridge']) if x['id'] not in seen_ids]
+        by_ideas = [x for x in recipes if x.get('is_idea')]
+        if by_ideas:
+            a, b = _varied(_rank(by_ideas), 45), _varied(_rank([x for x in recipes if not x.get('is_idea')]), 45)
+            recipes = a[:RERANK_CANDIDATES - min(len(b), 28 if tight else 15)] + b
         if not recipes and parsed['expiry_ingredients']:
             # 임박 재료까지 쓰는 요리가 없다 — 그 조건만 풀고 다시 찾는다(앱으로 넘길 조건에서도 뺀다).
             parsed['expiry_ingredients'] = []
@@ -2072,7 +2359,7 @@ def handle_chat(get_db, filter_search=None):
         if not recipes and parsed['exclude_ingredients']:
             recipes = _find([], [], [], True)
 
-        if (recipes and groups and parsed['include_ingredients'] and not search_failed[0]
+        if (recipes and groups and parsed['include_ingredients'] and not search_failed[0] and not by_ideas
                 and len(recipes) < RERANK_CANDIDATES):
             # 「반찬」「요리」 같은 **분류 낱말**을 꼭 들어가야 하는 조건으로 걸면, 재료는 맞는데 제목·본문에 그 낱말이 없는 글이 다 빠진다
             # (보리새우 350건 → 「반찬」까지 걸면 25건). 낱말 없이 한 번 더 찾아 모자란 만큼 채운다 — 맞는지는 뒤의 AI 가 뜻으로 가린다.
@@ -2081,6 +2368,8 @@ def handle_chat(get_db, filter_search=None):
                           parsed['ignore_fridge'], parsed['expiry_ingredients'])
             have = {r.get('id') for r in recipes}
             recipes = recipes + [r for r in wider if r.get('id') not in have][:RERANK_CANDIDATES - len(recipes)]
+
+        recipes = _varied(recipes if by_ideas else _rank(recipes), RERANK_CANDIDATES, named)
 
         if search_failed[0] and not recipes:
             refunded = usage_quota.refund(get_db, usage, 'chat', reason='search_error') if usage else None
@@ -2102,15 +2391,16 @@ def handle_chat(get_db, filter_search=None):
         timing['search'] = round(time.time() - t_search, 1)
         n_considered = len(recipes)
         reranked_ok = False
-        intro = {} if is_broad and ingredients else None
+        answer = {}
+        rules = _must_lines(parsed)
         if recipes:
             _progress(f'후보 {len(recipes)}개를 찾았어요. 질문에 맞는 것만 고르는 중이에요')
             common = _load_common_ingredients(get_db)
             t_llm2 = time.time()
-            _ask_text = _request_text(messages)
+            _ask_text = (f"{parsed['want']}\n(사용자가 한 말)\n" if parsed['want'] else '') + _request_text(messages)
             ranked = _rerank_with_llm(_ask_text, recipes, provider, api_key,
-                                      want=SEARCH_LIMIT, my_ingredients=ingredients,
-                                      common=common, exempt=parsed['include_ingredients'], intro=intro)
+                                      want=SEARCH_LIMIT, my_ingredients=all_ingredients, common=common,
+                                      exempt=parsed['include_ingredients'] + parsed['expiry_ingredients'] + named, answer=answer, rules=rules)
             print(f"[chat][timing] 2차 호출(후보 재정렬, {len(recipes)}건 대상) "
                   f"{time.time() - t_llm2:.2f}초", flush=True)
             timing['ai2'] = round(time.time() - t_llm2, 1)
@@ -2118,19 +2408,21 @@ def handle_chat(get_db, filter_search=None):
                 # 후보를 다 떨어뜨렸다 — 후보가 좁았기 때문일 수 있다(임박 재료·낱말 조건). 조건을 풀어 후보를 넓히고 **한 번만** 다시 고른다.
                 _progress('맞는 게 없어서 조건을 풀고 다시 고르는 중이에요')
                 parsed['expiry_ingredients'] = []
-                wider = _find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'], parsed['ignore_fridge'])
+                wider = _varied(_rank(_find(groups, parsed['include_ingredients'], parsed['exclude_ingredients'], parsed['ignore_fridge'])), RERANK_CANDIDATES, named)
                 if len(wider) > len(recipes):
                     recipes = wider
                     n_considered = len(recipes)
                     ranked = _rerank_with_llm(_ask_text, recipes, provider, api_key,
-                                              want=SEARCH_LIMIT, my_ingredients=ingredients, common=common,
-                                              exempt=parsed['include_ingredients'])
+                                              want=SEARCH_LIMIT, my_ingredients=all_ingredients, common=common,
+                                              exempt=parsed['include_ingredients'] + named, answer=answer, rules=rules)
+            if ranked:
+                ranked = _varied(ranked, SEARCH_LIMIT, named, per_family=1, floor=4)
             _pool = list(recipes)  # 후보를 뽑은 순서(정렬 기준과 상관없이 매칭률 높은 순)
             reranked_ok = ranked is not None
             _progress('고른 이유를 정리하는 중이에요')
-            recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common, exempt=parsed['include_ingredients'])
+            recipes = (_spread_ingredients(recipes, want=SEARCH_LIMIT, common=common, exempt=parsed['include_ingredients'] + named)
                        if ranked is None else ranked)
-            if recipes and sort_mode:
+            if recipes and (sort_mode or is_broad):
                 # AI 는 어떤 요리가 맞는지만 가린다(후보는 정렬과 상관없이 같다). **보여 주는 순서는 사용자가 고른 정렬대로** 여기서 세운다.
                 #  - 매칭순: 후보를 뽑은 순서(매칭률 높은 순)
                 #  - 인기순: 인기 점수 높은 순(점수가 같으면 그 순서 유지 — `sorted` 는 안정 정렬이다)
@@ -2154,44 +2446,28 @@ def handle_chat(get_db, filter_search=None):
     # ("냉장고 재료를 반영했다"는 말이 뭉뚱그린 느낌이라는 지적이 있었음 —
     #  구체적으로 어떤 재료를 봤는지 답변에 밝혀서 확인할 수 있게 한다)
     matched_names = [] if parsed['ignore_fridge'] else _top_matched_ingredients(
-        recipes, ingredients, parsed['exclude_ingredients'],
+        recipes, all_ingredients, parsed['exclude_ingredients'],
     )
-    # 재료 이름은 굵게(**…**) — 답변 위쪽 「유통기한이 임박한 **어묵**」처럼 눈에 띄게(2026-11-08 사용자). ChatText 가 굵게 그린다.
-    matched_phrase = f"{', '.join(f'**{n}**' for n in matched_names)} 위주로" if matched_names else None
 
-    if is_broad:
-        # 첫 줄은 요리를 고른 AI 가 함께 쓴다(2026-12-30). 확인에 걸리거나 AI 가 실패하면 아래 정해진 문장으로 간다.
-        # 질문 해석은 LLM을 안 거쳤으니 검색이 끝난 지금, 실제로 몇 건/무엇을 찾았는지를 보고 문구를 정한다.
-        # (LLM 경로의 reply는 검색 전에 쓰여져서 "이래서 추천해요" 가 애초에 불가능했는데,
-        #  이 경로는 결과를 안 뒤에 문구를 만드니 "뭘 보고 골랐는지"까지 밝힐 수 있다)
-        ai_intro = _checked_intro(intro, recipes, ingredients) if recipes else ''
-        if intro and not ai_intro:
-            print(f"[chat] AI 첫 줄을 쓰지 않음: {intro.get('text')!r}", flush=True)
-        if ai_intro:
-            parsed['reply'] = ai_intro
-        elif recipes and matched_phrase:
-            parsed['reply'] = f'가지고 계신 재료 중 {matched_phrase} 만들 수 있는 레시피 {len(recipes)}개를 찾았어요. 매칭률 높은 순으로 보여드릴게요!'
-        elif recipes and ingredients:
-            parsed['reply'] = f'냉장고에 있는 재료 기준으로 만들 수 있는 레시피 {len(recipes)}개를 찾았어요. 매칭률 높은 순으로 보여드릴게요!'
-        elif recipes:
-            parsed['reply'] = '지금 찾을 수 있는 레시피를 보여드릴게요! 냉장고에 재료를 등록해두면 갖고 계신 재료 기준으로 더 정확하게 추천해드릴 수 있어요.'
-        else:
-            parsed['reply'] = '조건에 맞는 글을 바로 찾지는 못했어요. 냉장고에 재료를 등록해두거나, 원하는 맛이나 요리를 조금 더 말씀해 주실래요?'
+    if parsed['recipe_search'] and recipes:
+        # 답은 **요리를 고른 AI 가 고른 뒤에** 쓴다(2026-12-30). 확인에 걸리거나 AI 가 실패하면 실제 결과로 만든 문장으로 간다.
+        # 먼저 보이는 다섯 개 안의 요리를 말했을 때만 쓴다 — 뒤에 숨은 요리를 권하면 어디 있는지 모른다.
+        said = _checked_answer(answer, recipes, recipes[:5], _owned_set(all_ingredients))
+        if not said and answer.get('text'):
+            print(f"[chat] AI 답을 쓰지 않음: {answer.get('text')!r}", flush=True)
+        parsed['reply'] = said or _plain_answer(parsed, recipes, all_ingredients)
+        if sort_mode:
+            _tail = '인기순으로 정렬했어요.' if sort_mode == 'popular' else '내 냉장고와 맞는 순으로 정렬했어요.'
+            if parsed.get('match_relaxed'):
+                _tail += f' 냉장고 매칭률 {SORT_MATCH_FLOOR}% 이상은 너무 적어서 낮은 것도 넣었어요.'
+            parsed['reply'] += '\n\n' + _tail
     elif not parsed['recipe_search']:
         # 요리 지식·앱 사용법·그 밖의 이야기 — 애초에 검색을 안 했으니 "못 찾았다"
         # 는 문구를 붙이면 오히려 이상하다. reply 가 이미 답했으니 그대로 둔다.
         pass
-    elif not recipes:
-        parsed['reply'] = (
-            parsed['reply']
-            + '\n\n조건에 맞는 글을 바로 찾지는 못했어요. 맛이나 재료를 조금만 더 구체적으로 말해 줄래요?'
-        )
-    elif sort_mode:
-        # LLM 경로: 검색이 끝난 지금 알 수 있는 「어떻게 정렬했는지」를 서버가 덧붙인다(재료를 임의로 짚어 말하지 않는다).
-        _tail = '인기순으로 정렬했어요.' if sort_mode == 'popular' else '내 냉장고와 맞는 순으로 정렬했어요.'
-        if parsed.get('match_relaxed'):
-            _tail += f' 냉장고 매칭률 {SORT_MATCH_FLOOR}% 이상은 너무 적어서 낮은 것도 넣었어요.'
-        parsed['reply'] = parsed['reply'].rstrip() + '\n\n' + _tail
+    else:
+        parsed['reply'] = ('조건에 맞는 요리를 찾지 못했어요. 조건을 하나만 빼고 다시 말씀해 주세요.' if not is_broad else
+                           '조건에 맞는 요리를 찾지 못했어요. 냉장고에 재료를 넣어 두거나, 먹고 싶은 맛을 말씀해 주세요.')
 
     basis = None
     if parsed['recipe_search'] and recipes:
@@ -2229,6 +2505,7 @@ def handle_chat(get_db, filter_search=None):
             'exclude_ingredients': parsed['exclude_ingredients'],
             'expiry_ingredients': parsed['expiry_ingredients'],
             'ignore_fridge': parsed['ignore_fridge'],
+            'want': parsed['want'], 'exclude_dishes': parsed['exclude_dishes'],
             'sort': sort_mode or '',
             'recipes': [
                 {'id': r.get('id'), 'title': r.get('title') or '', 'used_ingredients': r.get('used_ingredients') or '',

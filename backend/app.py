@@ -938,6 +938,7 @@ def get_filtered_recipes():
     # 바깥 칸은 **모두**(AND) 제목·재료에 있어야 하고, 한 칸 안의 낱말은 **하나만**(OR) 있으면 된다.
     # 검색창은 낱말 하나에 사전 동의어만 묶지만, 쿡 픽은 AI 가 「매운 → 매콤·얼큰·칼칼」처럼 같은 뜻 말을 한 칸에 담아 준다.
     # 칸 안의 낱말에도 재료 사전의 같은 뜻 이름을 더한다. 위 `keyword` 와 함께 와도 둘 다 AND 로 걸린다.
+    group_clauses, group_params = [], []
     keyword_groups_json = request.args.get('keyword_groups', '').strip()
     if keyword_groups_json:
         try:
@@ -960,10 +961,40 @@ def get_filtered_recipes():
                             variants.append(v)
                 variants = variants[:16]
                 if variants:
-                    where_clauses.append("CONCAT(title, ' ', IFNULL(recipe_name, ''), ' ', IFNULL(used_ingredients, '')) REGEXP %s")
+                    group_clauses.append("CONCAT(title, ' ', IFNULL(recipe_name, ''), ' ', IFNULL(used_ingredients, '')) REGEXP %s")
                     # 표기 차이·띄어쓰기도 검색창과 같은 규칙으로(김치찌개 = 「김치 찌개」)
-                    base_params.append(search_terms.pattern_of(variants))
+                    group_params.append(search_terms.pattern_of(variants))
     
+    # 요리 이름 후보(쿡 AI 전용, 2026-12-30) — 「비 오는 날」「손님상」처럼 글자로 못 찾는 말은 AI 가 어울리는 요리 이름을 떠올려 보내고,
+    # 여기서는 그중 하나라도 **제목·요리 이름**에 있는 글을 찾는다. 재료 칸은 보지 않는다(「짬뽕」이 재료 이름에 걸리지 않게).
+    # `exclude_dishes` 는 반대로 요리 이름이 그 말로 끝나면 뺀다(「국 말고」 → 소고기무국·미역국). 「국수」는 「국」으로 끝나지 않아 남는다.
+    def _json_names(key, limit):
+        import json as _json
+        try:
+            raw = _json.loads(request.args.get(key, '') or '[]')
+        except Exception:
+            return []
+        return [n for n in (re.sub(r'\s+', ' ', str(x)).strip()[:20] for x in raw if isinstance(x, str)) if n][:limit] if isinstance(raw, list) else []
+
+    dish_names = _json_names('dish_names', 14)
+    dish_name_sql, dish_name_pattern = "(CONCAT(title, ' ', IFNULL(recipe_name, '')) REGEXP %s)", search_terms.pattern_of(dish_names) if dish_names else ''
+    # 한 번의 검색으로 끝낸다: only = 떠올린 요리만 / or = 낱말 칸을 다 만족하거나 떠올린 요리 / flag = 거르지 않고 표시(`is_idea`)만.
+    dish_mode = request.args.get('dish_names_mode', 'only') if dish_names else ''
+    if dish_mode == 'or' and group_clauses:
+        where_clauses.append(f"(({' AND '.join(group_clauses)}) OR {dish_name_sql})")
+        base_params += group_params + [dish_name_pattern]
+    else:
+        where_clauses += group_clauses
+        base_params += group_params
+        if dish_mode == 'only':
+            where_clauses.append(dish_name_sql)
+            base_params.append(dish_name_pattern)
+    exclude_dishes = _json_names('exclude_dishes', 8)
+    if exclude_dishes:
+        tails = '|'.join(re.escape(re.sub(r'\s+', '', n)) for n in exclude_dishes)
+        where_clauses.append("REPLACE(COALESCE(NULLIF(recipe_name, ''), title), ' ', '') NOT REGEXP %s")
+        base_params.append(f"({tails})(\\(|$)")
+
     # 포함할 재료 필터 (AND 조건: 재료마다 모두 포함)
     #
     # 재료 하나는 **같은 뜻(사전 동의어) + 아주 비슷한 재료(대체표 유사도 0.85↑)** 중 하나만 있으면 된다
@@ -974,6 +1005,10 @@ def get_filtered_recipes():
     if include_ingredients:
         for ing in include_ingredients:
             variants = _ingredient_variants(ing, with_similar=not exact_ingredients)
+            if exact_ingredients:
+                # 「소고기국거리로」라고 하면 재료 칸에 「소고기」라고만 적힌 글도 그 재료로 만들 수 있다(매칭률과 같은 표, 2026-12-30).
+                # 이 표는 사람이 정한 「같이 인정」만 담고 있어 알배추 → 양배추처럼 번지지 않는다.
+                variants += [v for v in (x.replace(' ', '') for x in expand_owned([ing])) if v not in variants]
             where_clauses.append(
                 "(" + " OR ".join(["FIND_IN_SET(%s, REPLACE(used_ingredients,' ','')) > 0"] * len(variants)) + ")"
             )
@@ -1190,6 +1225,13 @@ def get_filtered_recipes():
     from_sql = "recipes"
     use_index = bool(my_ingredients) and need_match_rate and _ingredient_index_ready(cursor)
 
+    # `core_ingredients`(쿡 AI, `per_dish` 와 함께) — 양념을 뺀 주재료로만 줄을 세운다. 소금·간장·마늘은 거의 모든 글에 들어 있어
+    # 그것까지 세면 색인 36만 줄을 훑느라 2.3초가 걸렸고(재료 52개), 고르는 기준으로도 맞지 않는다. 보여 줄 매칭률은 뽑힌 글만 아래에서 다시 센다.
+    core_ingredients = [i.strip() for i in request.args.get('core_ingredients', '').split(',') if i.strip()]
+    exact_rate_for = []
+    if use_index and core_ingredients and request.args.get('per_dish', type=int):
+        exact_rate_for, my_ingredients = my_ingredients, expand_owned(core_ingredients)
+
     if use_index:
         marks = ",".join(["%s"] * len(my_ingredients))
         from_sql = (
@@ -1365,6 +1407,10 @@ def get_filtered_recipes():
             " / GREATEST(DATEDIFF(collected_at, post_time), 1) AS popularity"
         )
 
+    if dish_names:
+        extra_select += f", {dish_name_sql} AS is_idea"
+        select_params += [dish_name_pattern]
+
     # COUNT 쿼리 최적화: match_rate 필터가 없으면 간단한 COUNT만 실행
     # match_rate 필터가 있을 때만 서브쿼리 사용
     #
@@ -1378,7 +1424,7 @@ def get_filtered_recipes():
     # 그대로 쓰게 한다(0으로 반환 — 프론트가 어차피 안 씀).
     count_start = time.time()
 
-    if page > 1:
+    if page > 1 or request.args.get('skip_total') == '1':  # 쿡 AI 는 몇 건인지 안 쓴다 — 전체를 한 번 더 훑지 않는다
         total = 0
         count_time = time.time() - count_start
         print(f"[필터링] COUNT 쿼리 생략(page={page} > 1, 프론트가 total을 안 씀)")
@@ -1421,7 +1467,7 @@ def get_filtered_recipes():
         count_sql = f"SELECT COUNT(*) AS total FROM recipes WHERE {where_sql}"
         cursor.execute(count_sql, base_params)
 
-    if page <= 1:
+    if page <= 1 and request.args.get('skip_total') != '1':
         total = cursor.fetchone()['total']
         count_time = time.time() - count_start
         print(f"[필터링] COUNT 쿼리 실행 시간: {count_time:.3f}초, 필터링된 전체 개수 (total): {total}")
@@ -1429,7 +1475,12 @@ def get_filtered_recipes():
     # 메인 쿼리 최적화: content는 큰 TEXT 컬럼이므로 선택적으로 가져오기
     # 프론트엔드에서 content를 사용하는지 확인 필요 (일단 제외하여 성능 향상)
     # 필요하면 별도 API로 가져오거나, 페이징된 결과에만 포함
-    select_cols = "id, title, thumbnail, platform, likes, comments, hits, post_time, used_ingredients, link"
+    select_cols = "recipes.id, title, thumbnail, platform, likes, comments, hits, post_time, used_ingredients, link, recipe_name"
+    per_dish = request.args.get('per_dish', type=int)
+    if per_dish:
+        # 줄 세우는 데 드는 값만 먼저 고르고, 긴 글자 칸은 아래에서 뽑힌 것만 따로 읽는다(4만 건의 제목·재료를 들고 정렬하면 느리다)
+        select_cols = ("recipes.id, likes, comments, hits, post_time, collected_at,"
+                       " LEFT(REPLACE(COALESCE(NULLIF(recipe_name, ''), title), ' ', ''), 40) AS dish")
     # content는 제외하여 네트워크 전송량과 메모리 사용량 감소
     main_sql = f"""
       SELECT {select_cols},
@@ -1453,7 +1504,14 @@ def get_filtered_recipes():
         if having_clauses:
             main_sql += " HAVING " + " AND ".join(having_clauses)
     
-    main_sql += f" ORDER BY {order_by} LIMIT %s OFFSET %s"
+    # `per_dish=2` — 요리 이름이 같은 글은 순서가 앞선 것부터 그 수만큼만(쿡 AI, 2026-12-30).
+    # 매칭률순 앞 60건 중 42건이 「소고기무국」이라, AI 가 아무리 잘 골라도 같은 국만 여러 개 나왔다.
+    if per_dish:
+        outer_order = order_by.replace('recipes.id', 'id')
+        main_sql = (f"SELECT * FROM (SELECT q.*, ROW_NUMBER() OVER (PARTITION BY dish ORDER BY {outer_order}) AS dish_no"
+                    f" FROM ({main_sql}) q) d WHERE dish_no <= {int(per_dish)} ORDER BY {outer_order} LIMIT %s OFFSET %s")
+    else:
+        main_sql += f" ORDER BY {order_by} LIMIT %s OFFSET %s"
     main_params = main_params + [size, offset]
     
     # 쿼리 실행 시간 측정 (성능 모니터링)
@@ -1461,6 +1519,21 @@ def get_filtered_recipes():
     
     cursor.execute(main_sql, main_params)
     rows = cursor.fetchall()
+    if per_dish and rows:
+        ids = [row['id'] for row in rows]
+        cursor.execute("SELECT id, title, thumbnail, platform, used_ingredients, link, recipe_name FROM recipes"
+                       f" WHERE id IN ({','.join(['%s'] * len(ids))})", ids)
+        texts = {row['id']: row for row in cursor.fetchall()}
+        if exact_rate_for:
+            cursor.execute("SELECT r.id, ROUND(COALESCE(SUM(i.weight), 0) / r.ing_weight_total * 100) AS rate FROM recipes r"
+                           f" LEFT JOIN recipe_ingredient i ON i.recipe_id = r.id AND i.ingredient IN ({','.join(['%s'] * len(exact_rate_for))})"
+                           f" WHERE r.id IN ({','.join(['%s'] * len(ids))}) AND r.ing_weight_total > 0 GROUP BY r.id, r.ing_weight_total",
+                           [x.replace(' ', '') for x in exact_rate_for] + ids)
+            rates = {row['id']: row['rate'] for row in cursor.fetchall()}
+            for row in rows:
+                row['match_rate'] = rates.get(row['id'], 0)
+        rows = [{**{k: v for k, v in row.items() if k not in ('collected_at', 'dish', 'dish_no')}, **texts[row['id']]}
+                for row in rows if row['id'] in texts]
     query_time = time.time() - query_start
     print(f"[필터링] 메인 쿼리 실행 시간: {query_time:.3f}초, 결과 개수: {len(rows)}")
 
