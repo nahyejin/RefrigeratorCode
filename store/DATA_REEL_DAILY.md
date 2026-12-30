@@ -11,3 +11,4 @@
    - 도구(PC·클라우드 공통): 영상 자르기 `python scripts/shock_build.py clips shock_<편>`(`public/shock_<편>/clips.json`), 목소리 `python scripts/gen_tts_shock.py shock_<편>`, 그리기 `python scripts/shock_build.py render <컴포지션 id> out/<편>.mp4` — 모두 `my-video/` 에서. 클라우드는 `npm ci` 와 `pip install faster-whisper` 를 먼저.
 7. **확인** — 첫 프레임, 글자 잘림, 숫자, 자막 시각. 렌더는 앞·뒤 둘로 나눠 동시에 돌리고 이어 붙이면 빠르다.
 8. **한 벌로 전달** — 영상 + `store/data_reels/<날짜>_<주제>.md`(근거·인스타 본문·첫 댓글). 본문에 URL 을 넣지 않고 끝 두 줄은 공통 문구. 첫 예: `store/data_reels/20261230_김치찌개_설탕.md`.
+9. **인스타 올리기** — `python scripts/instagram_bot.py upload 영상 글.md` 로 비공개로 올려 두고(24시간 유효), 사용자가 허락하면 `publish <id>`. 처음 며칠은 편마다 허락받는다(2026-12-30 약속). 첫 댓글은 권한이 없어 사용자가 단다.
