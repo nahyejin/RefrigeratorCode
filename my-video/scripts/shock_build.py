@@ -3,6 +3,7 @@
     python scripts/shock_build.py clips shock_sugar              # clips.json 대로 Pexels 무료 영상을 받아 세로 1080x1920 으로 자름
     python scripts/shock_build.py render ShockSugar out/x.mp4    # 앞·뒤로 나눠 동시에 그리고 이어 붙임
 clips.json: [{"out": 이름, "pexels": 번호, "from": 시작초, "len": 길이초, "x": 가로로 어디를 자를지(왼쪽 끝의 비율, 가로 영상만)}]
+사진은 {"out": 이름, "photo": public/stock 의 파일 이름, "len": 길이초, "x": 왼쪽 끝의 비율}
 """
 import glob, json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,12 @@ def run(*a):
 
 def clip(folder, c):
     os.makedirs("public/stock", exist_ok=True)
+    if "photo" in c:  # 사진: public/stock/ 의 파일을 멈춘 화면으로(확대는 ShockReel 의 zoom)
+        out = f"public/{folder}/{c['out']}.mp4"
+        vf = f"crop='min(iw,ih*9/16)':ih:'min(iw*{c.get('x', 0)},iw-min(iw,ih*9/16))':0,scale=1080:1920:flags=lanczos,unsharp=5:5:0.5,fps=30,eq=saturation=1.1:contrast=1.04"
+        run("ffmpeg", "-v", "error", "-y", "-loop", "1", "-t", str(c["len"]), "-i", f"public/stock/{c['photo']}", "-vf", vf,
+            "-c:v", "libx264", "-crf", "17", "-preset", "veryfast", "-pix_fmt", "yuv420p", out)
+        return out, os.path.getsize(out)
     src = f"public/stock/p{c['pexels']}.mp4"
     if not os.path.exists(src):
         run("curl", "-sSfL", "-A", "Mozilla/5.0", "--max-time", "120", "-o", src, f"https://www.pexels.com/download/video/{c['pexels']}/")

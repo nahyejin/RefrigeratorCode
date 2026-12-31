@@ -23,16 +23,16 @@ export type ShockSpec = {
   id: string; dir: string; total: number;
   hook: { lines: Line[]; until: number };
   shots: { src: string; at: number; from: number; zoom?: [number, number]; x?: number; y?: number }[]; // at = 화면 시작 초, from = 원본 시작 초
-  caps: { at: number; to: number; lines: Line[]; big?: boolean }[];
+  caps: { at: number; to: number; lines: Line[]; big?: boolean; size?: number }[];
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
   card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; save: { at: number; t: string } }; // 저장용 공식
-  ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 10.5
+  ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 8.7
 };
 
 // 원래 녹음 시각(words.json) → 1.08배 빠르게 한 화면 시각
 const k = (t: number) => t / 1.08;
 export const SUGAR: ShockSpec = {
-  id: "ShockSugar", dir: "shock_sugar", total: 28.7, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
+  id: "ShockSugar", dir: "shock_sugar", total: 26.9, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
   hook: { lines: [{ t: "다들 말 안 하고" }, { t: "김치찌개에", c: Y }, { t: "이거 넣고 있었음", c: R }], until: k(3.38) },
   shots: [
     { src: "stew", at: 0, from: 0, zoom: [1, 1.12] },
@@ -68,6 +68,57 @@ export const SUGAR: ShockSpec = {
     { at: k(6.0), src: "pop", vol: 0.3 }, { at: k(7.42), src: "boom", vol: 0.6 }, { at: k(9.42), src: "whoosh", vol: 0.25 },
     { at: k(12.5), src: "pop", vol: 0.35 }, { at: k(13.44), src: "pop", vol: 0.35 }, { at: k(14.54), src: "pop", vol: 0.35 }, { at: k(15.4), src: "pop", vol: 0.35 },
     { at: k(16.46), src: "boom", vol: 0.55 }, { at: k(19.52), src: "whoosh", vol: 0.3 },
+  ],
+};
+
+export const TTEOKGUK: ShockSpec = {
+  id: "ShockTteokguk", dir: "shock_tteokguk", total: 29, // 스레드 t03 + 떡국 214개의 양념 중앙값(떡 300g 은 가장 많은 값)
+  hook: { lines: [{ t: "떡국 국물 1위" }, { t: "사골 아님", c: R }], until: k(1.3) },
+  shots: [
+    { src: "bowl", at: 0, from: 0, zoom: [1, 1.1] },
+    { src: "egg", at: k(1.3), from: 0, zoom: [1.12, 1.2] },
+    { src: "beef", at: k(2.82), from: 0, zoom: [1, 1.1] },
+    { src: "soups", at: k(4.28), from: 0.5, zoom: [1, 1.08] },
+    { src: "herb", at: k(5.56), from: 0, zoom: [1, 1.08] },
+    { src: "bowl", at: k(6.46), from: 0, zoom: [1.3, 1.42] },
+    { src: "bone", at: k(8.64), from: 0.3, zoom: [1, 1.08] },
+    { src: "bone", at: k(9.68), from: 2, zoom: [1.3, 1.42] },
+    { src: "anchovy", at: k(11.1), from: 0, zoom: [1, 1.12] },
+    { src: "beef", at: k(11.94), from: 0, zoom: [1, 1.06] },
+    { src: "beef", at: k(12.72), from: 0, zoom: [1.5, 1.6], x: 6, y: -10 },
+    { src: "pot", at: k(13.86), from: 1, zoom: [1.1, 1.2] },
+    { src: "bowl", at: k(15.4), from: 0, zoom: [1.1, 1.2] },
+    { src: "onion", at: k(17.76), from: 0.5, zoom: [1.1, 1.2] },
+    { src: "egg", at: k(20.1), from: 0, zoom: [1.1, 1.2] },
+  ],
+  caps: [
+    { at: k(1.3), to: k(2.3), lines: [{ t: "사람들이" }, { t: "많이 찾는" }] },
+    { at: k(2.3), to: k(4.28), lines: [{ t: "구독 50만 이상", c: Y }, { t: "요리 유튜버부터" }], size: 140 },
+    { at: k(4.28), to: k(5.56), lines: [{ t: "네이버" }, { t: "인플루언서", c: Y }] },
+    { at: k(5.56), to: k(6.46), lines: [{ t: "요리 블로그까지" }], size: 140 },
+    { at: k(6.46), to: k(8.64), lines: [{ t: "5만 개", c: Y }, { t: "모아서 분석" }], size: 180 },
+    { at: k(8.64), to: k(9.68), lines: [{ t: "떡국에 사골은" }] },
+    { at: k(9.68), to: k(11.1), lines: [{ t: "넷 중 하나도", c: R }, { t: "안 됨", c: R }], size: 180 },
+    { at: k(11.1), to: k(11.94), lines: [{ t: "2위" }, { t: "멸치", c: Y }], size: 220 },
+    { at: k(11.94), to: k(12.72), lines: [{ t: "1위는" }], size: 220 },
+    { at: k(12.72), to: k(13.86), lines: [{ t: "소고기", c: Y }], size: 300 },
+    { at: k(13.86), to: k(15.4), lines: [{ t: "간 맞추는" }, { t: "비율", c: Y }], size: 180 },
+  ],
+  card: {
+    title: "떡국 간 공식", from: k(15.4), to: k(21.9),
+    rows: [
+      { at: k(15.46), a: "떡국떡", b: "300g" }, { at: k(16.28), a: "국간장", b: "1스푼" }, { at: k(17.06), a: "액젓", b: "1스푼" },
+      { at: k(17.76), a: "참기름", b: "1스푼" }, { at: k(18.54), a: "다진마늘", b: "반 스푼", hot: true },
+    ],
+    save: { at: k(20.1), t: "내일 아침용 저장" },
+  },
+  ad: k(21.9),
+  sfx: [
+    { at: 0, src: "boom", vol: 0.5 }, { at: k(1.24), src: "whoosh", vol: 0.22 }, { at: k(2.82), src: "pop", vol: 0.3 }, { at: k(4.9), src: "pop", vol: 0.3 },
+    { at: k(6.46), src: "boom", vol: 0.55 }, { at: k(8.56), src: "whoosh", vol: 0.22 }, { at: k(9.96), src: "boom", vol: 0.6 },
+    { at: k(11.46), src: "pop", vol: 0.35 }, { at: k(12.72), src: "boom", vol: 0.8 }, { at: k(13.78), src: "whoosh", vol: 0.25 },
+    { at: k(15.46), src: "pop", vol: 0.35 }, { at: k(16.28), src: "pop", vol: 0.35 }, { at: k(17.06), src: "pop", vol: 0.35 }, { at: k(17.76), src: "pop", vol: 0.35 },
+    { at: k(18.54), src: "boom", vol: 0.45 }, { at: k(21.82), src: "whoosh", vol: 0.3 },
   ],
 };
 
@@ -115,8 +166,10 @@ const BEATS = [
   { at: 6.72, img: "app6", t: "AI 요리 코치", sub: "하다가 막히면" },
   { at: 7.5, img: "app7", t: "지금 싼 제철 재료", sub: "추천까지" },
 ];
+// 소리의 첫 문장(「레시피 5만 개를 분석한 결과예요」, 1.8초)은 건너뛴다 — 출처는 앞부분에서 50만 유튜버까지 다 말한다(2026-12-31 사용자)
+const AD_SKIP = 54;
 const Ad: React.FC = () => {
-  const f = useCurrentFrame();
+  const f = useCurrentFrame() + AD_SKIP;
   const t = f / FPS;
   const { fps } = useVideoConfig();
   const show = (at: number) => spring({ frame: f - Math.round(at * FPS), fps, config: { damping: 22, mass: 0.5, stiffness: 160 } });
@@ -125,14 +178,8 @@ const Ad: React.FC = () => {
   const mid: React.CSSProperties = { position: "absolute", left: 0, right: 0, textAlign: "center" };
   return (
     <AbsoluteFill style={{ background: "#FAF8F4", fontFamily: CALM, color: "#1A1A1E", letterSpacing: -1.5 }}>
-      {t < 1.85 && (
-        <div style={{ ...mid, top: 760 }}>
-          <div style={{ fontSize: 118 }}>레시피 5만 개 분석</div>
-          <div style={{ fontSize: 46, marginTop: 30, color: "#77757A", letterSpacing: -0.5 }}>유튜브 상위 채널 · 네이버 인플루언서 · 블로그</div>
-        </div>
-      )}
-      {t >= 1.85 && t < 3.55 && (
-        <div style={{ ...mid, top: 600, display: "flex", flexDirection: "column", alignItems: "center", ...rise(1.85) }}>
+      {t < 3.55 && (
+        <div style={{ ...mid, top: 600, display: "flex", flexDirection: "column", alignItems: "center", ...rise(1.75) }}>
           <AppIcon size={250} />
           <div style={{ marginTop: 34 }}><Wordmark size={96} /></div>
           <div style={{ fontSize: 58, marginTop: 40 }}>냉장고 재료로 오늘 메뉴 찾는 앱</div>
@@ -156,7 +203,7 @@ const Ad: React.FC = () => {
           <div style={{ marginTop: 60, fontSize: 50, padding: "26px 52px", borderRadius: 70, background: "#1A1A1E", color: WHITE, letterSpacing: -0.5 }}>앱스토어 · Play 스토어에서 검색</div>
         </div>
       )}
-      <Audio src={staticFile("shock_common/ad.mp3")} />
+      <Audio src={staticFile("shock_common/ad.mp3")} startFrom={AD_SKIP} />
     </AbsoluteFill>
   );
 };
@@ -181,7 +228,7 @@ export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
       })}
       <AbsoluteFill style={{ background: "linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.3) 45%,rgba(0,0,0,.12))" }} />
       {t < s.hook.until && <div style={{ position: "absolute", top: 780, left: 0, right: 0 }}><Txt lines={s.hook.lines} size={150} from={0} /></div>}
-      {cap && <div style={{ position: "absolute", top: cap.big ? 760 : 830, left: 0, right: 0 }}><Txt lines={cap.lines} size={cap.big ? 330 : 152} from={cap.at} /></div>}
+      {cap && <div style={{ position: "absolute", top: cap.big ? 760 : 830, left: 0, right: 0 }}><Txt lines={cap.lines} size={cap.size ?? (cap.big ? 330 : 152)} from={cap.at} /></div>}
       {s.card && t >= s.card.from && t < s.card.to && <Card c={s.card} />}
       {t >= s.ad && <Sequence from={Math.round(s.ad * FPS)}><Ad /></Sequence>}
       <Audio src={staticFile(`${s.dir}/narr.mp3`)} />
@@ -190,4 +237,4 @@ export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
   );
 };
 
-export const SHOCK_REELS = [SUGAR];
+export const SHOCK_REELS = [SUGAR, TTEOKGUK];

@@ -1,0 +1,11 @@
+[
+ {"out": "bowl", "photo": "x10120186.jpg", "len": 5, "x": 0.22},
+ {"out": "egg", "photo": "x650068.jpg", "len": 3, "x": 0.31},
+ {"out": "beef", "photo": "x1746796.jpg", "len": 3, "x": 0.2},
+ {"out": "herb", "photo": "x7714734.jpg", "len": 3, "x": 0.31},
+ {"out": "anchovy", "photo": "ph26051220.jpg", "len": 3, "x": 0.27},
+ {"out": "soups", "pexels": 8051346, "from": 1, "len": 4},
+ {"out": "pot", "pexels": 8051335, "from": 1, "len": 4},
+ {"out": "onion", "pexels": 8051993, "from": 0, "len": 4},
+ {"out": "bone", "pexels": 41622719, "from": 1, "len": 4, "x": 0.31}
+]
