@@ -5,3 +5,4 @@
 | 날짜 | 편 | 첫 화면 틀 | 음악 | 링크 | 허락 |
 |---|---|---|---|---|---|
 | 2026-12-30 | 김치찌개 설탕 | ① 비밀 폭로 | 없음 | https://www.instagram.com/reel/DhkcRzSgTUv/ | 사용자 허락 1/3 |
+| 2026-12-31 | 떡국 육수 | ③ 순위 공개(확정 형식) | 없음 | https://www.instagram.com/reel/Dhl_fYSu4zy/ | 사용자 허락 2/3 |
