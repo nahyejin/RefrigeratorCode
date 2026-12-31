@@ -71,54 +71,59 @@ export const SUGAR: ShockSpec = {
   ],
 };
 
+const j = (t: number) => t / 1.2; // 이 편은 천천히 읽혀 1.2배
 export const TTEOKGUK: ShockSpec = {
-  id: "ShockTteokguk", dir: "shock_tteokguk", total: 29, // 스레드 t03 + 떡국 214개의 양념 중앙값(떡 300g 은 가장 많은 값)
-  hook: { lines: [{ t: "떡국 국물 1위" }, { t: "사골 아님", c: R }], until: k(1.3) },
+  id: "ShockTteokguk", dir: "shock_tteokguk", total: 30.95, // 스레드 t03 + 소고기 떡국 레시피의 가장 많은 값
+  hook: { lines: [{ t: "떡국 국물 1위" }, { t: "사골 아님", c: R }], until: j(1.52) },
   shots: [
     { src: "bowl", at: 0, from: 0, zoom: [1, 1.1] },
-    { src: "egg", at: k(1.3), from: 0, zoom: [1.12, 1.2] },
-    { src: "beef", at: k(2.82), from: 0, zoom: [1, 1.1] },
-    { src: "soups", at: k(4.28), from: 0.5, zoom: [1, 1.08] },
-    { src: "herb", at: k(5.56), from: 0, zoom: [1, 1.08] },
-    { src: "bowl", at: k(6.46), from: 0, zoom: [1.3, 1.42] },
-    { src: "bone", at: k(8.64), from: 0.3, zoom: [1, 1.08] },
-    { src: "bone", at: k(9.68), from: 2, zoom: [1.3, 1.42] },
-    { src: "anchovy", at: k(11.1), from: 0, zoom: [1, 1.12] },
-    { src: "beef", at: k(11.94), from: 0, zoom: [1, 1.06] },
-    { src: "beef", at: k(12.72), from: 0, zoom: [1.5, 1.6], x: 6, y: -10 },
-    { src: "pot", at: k(13.86), from: 1, zoom: [1.1, 1.2] },
-    { src: "bowl", at: k(15.4), from: 0, zoom: [1.1, 1.2] },
-    { src: "onion", at: k(17.76), from: 0.5, zoom: [1.1, 1.2] },
-    { src: "egg", at: k(20.1), from: 0, zoom: [1.1, 1.2] },
+    { src: "egg", at: j(1.52), from: 0, zoom: [1.12, 1.2] },
+    { src: "soups", at: j(3.55), from: 0.5, zoom: [1, 1.08] },
+    { src: "herb", at: j(4.74), from: 0, zoom: [1, 1.08] },
+    { src: "beef", at: j(5.75), from: 0, zoom: [1, 1.1] },
+    { src: "bowl", at: j(7.14), from: 0, zoom: [1.3, 1.42] },
+    { src: "bone", at: j(8.6), from: 0.3, zoom: [1, 1.08] },
+    { src: "bone", at: j(10.16), from: 2, zoom: [1.3, 1.42] },
+    { src: "beef", at: j(11.7), from: 0, zoom: [1, 1.06] },
+    { src: "beef", at: j(12.4), from: 0, zoom: [1.5, 1.6], x: 6, y: -10 },
+    { src: "anchovy", at: j(13.02), from: 0, zoom: [1, 1.12] },
+    { src: "egg", at: j(14.45), from: 0, zoom: [1.2, 1.3], y: -5 },
+    { src: "beef", at: j(16.32), from: 0, zoom: [1.1, 1.2] },
+    { src: "pot", at: j(17.4), from: 1, zoom: [1.1, 1.2] },
+    { src: "bowl", at: j(19.0), from: 0, zoom: [1.1, 1.2] },
+    { src: "onion", at: j(21.1), from: 0.5, zoom: [1.1, 1.2] },
+    { src: "egg", at: j(23.7), from: 0, zoom: [1.1, 1.2] },
   ],
   caps: [
-    { at: k(1.3), to: k(2.3), lines: [{ t: "사람들이" }, { t: "많이 찾는" }] },
-    { at: k(2.3), to: k(4.28), lines: [{ t: "구독 50만 이상", c: Y }, { t: "요리 유튜버부터" }], size: 140 },
-    { at: k(4.28), to: k(5.56), lines: [{ t: "네이버" }, { t: "인플루언서", c: Y }] },
-    { at: k(5.56), to: k(6.46), lines: [{ t: "요리 블로그까지" }], size: 140 },
-    { at: k(6.46), to: k(8.64), lines: [{ t: "5만 개", c: Y }, { t: "모아서 분석" }], size: 180 },
-    { at: k(8.64), to: k(9.68), lines: [{ t: "떡국에 사골은" }] },
-    { at: k(9.68), to: k(11.1), lines: [{ t: "넷 중 하나도", c: R }, { t: "안 됨", c: R }], size: 180 },
-    { at: k(11.1), to: k(11.94), lines: [{ t: "2위" }, { t: "멸치", c: Y }], size: 220 },
-    { at: k(11.94), to: k(12.72), lines: [{ t: "1위는" }], size: 220 },
-    { at: k(12.72), to: k(13.86), lines: [{ t: "소고기", c: Y }], size: 300 },
-    { at: k(13.86), to: k(15.4), lines: [{ t: "간 맞추는" }, { t: "비율", c: Y }], size: 180 },
+    { at: j(1.52), to: j(3.55), lines: [{ t: "구독 50만 이상", c: Y }, { t: "요리 유튜버부터" }], size: 140 },
+    { at: j(3.55), to: j(4.74), lines: [{ t: "네이버" }, { t: "인플루언서", c: Y }] },
+    { at: j(4.74), to: j(5.75), lines: [{ t: "요리 블로그까지" }], size: 140 },
+    { at: j(5.75), to: j(7.14), lines: [{ t: "인기 레시피" }, { t: "5만 개", c: Y }], size: 180 },
+    { at: j(7.14), to: j(8.6), lines: [{ t: "모아서 분석" }], size: 180 },
+    { at: j(8.6), to: j(10.16), lines: [{ t: "떡국에 사골은" }] },
+    { at: j(10.16), to: j(11.7), lines: [{ t: "넷 중 하나도", c: R }, { t: "안 됨", c: R }], size: 180 },
+    { at: j(11.7), to: j(12.4), lines: [{ t: "1위는" }], size: 220 },
+    { at: j(12.4), to: j(13.02), lines: [{ t: "1위" }, { t: "소고기", c: Y }], size: 260 },
+    { at: j(13.02), to: j(14.45), lines: [{ t: "2위" }, { t: "멸치", c: Y }], size: 220 },
+    { at: j(14.45), to: j(16.32), lines: [{ t: "1위 소고기 떡국", c: Y }, { t: "레시피만" }], size: 140 },
+    { at: j(16.32), to: j(17.4), lines: [{ t: "전부 모아서" }], size: 180 },
+    { at: j(17.4), to: j(19.0), lines: [{ t: "가장 많이 쓰는" }, { t: "비율", c: Y }], size: 140 },
   ],
   card: {
-    title: "떡국 간 공식", from: k(15.4), to: k(21.9),
+    title: "소고기 떡국 비율", from: j(19.0), to: j(26.5),
     rows: [
-      { at: k(15.46), a: "떡국떡", b: "300g" }, { at: k(16.28), a: "국간장", b: "1스푼" }, { at: k(17.06), a: "액젓", b: "1스푼" },
-      { at: k(17.76), a: "참기름", b: "1스푼" }, { at: k(18.54), a: "다진마늘", b: "반 스푼", hot: true },
+      { at: j(19.1), a: "떡국떡", b: "400g" }, { at: j(20.06), a: "소고기", b: "100g" }, { at: j(21.2), a: "국간장", b: "1스푼", hot: true },
+      { at: j(21.94), a: "액젓", b: "1스푼", hot: true }, { at: j(22.48), a: "참기름", b: "1스푼", hot: true }, { at: j(23.02), a: "다진마늘", b: "1스푼", hot: true },
     ],
-    save: { at: k(20.1), t: "내일 아침용 저장" },
+    save: { at: j(24.68), t: "내일 아침용 저장" },
   },
-  ad: k(21.9),
+  ad: j(26.6),
   sfx: [
-    { at: 0, src: "boom", vol: 0.5 }, { at: k(1.24), src: "whoosh", vol: 0.22 }, { at: k(2.82), src: "pop", vol: 0.3 }, { at: k(4.9), src: "pop", vol: 0.3 },
-    { at: k(6.46), src: "boom", vol: 0.55 }, { at: k(8.56), src: "whoosh", vol: 0.22 }, { at: k(9.96), src: "boom", vol: 0.6 },
-    { at: k(11.46), src: "pop", vol: 0.35 }, { at: k(12.72), src: "boom", vol: 0.8 }, { at: k(13.78), src: "whoosh", vol: 0.25 },
-    { at: k(15.46), src: "pop", vol: 0.35 }, { at: k(16.28), src: "pop", vol: 0.35 }, { at: k(17.06), src: "pop", vol: 0.35 }, { at: k(17.76), src: "pop", vol: 0.35 },
-    { at: k(18.54), src: "boom", vol: 0.45 }, { at: k(21.82), src: "whoosh", vol: 0.3 },
+    { at: 0, src: "boom", vol: 0.5 }, { at: j(1.45), src: "whoosh", vol: 0.22 }, { at: j(4.16), src: "pop", vol: 0.3 },
+    { at: j(5.75), src: "boom", vol: 0.55 }, { at: j(8.5), src: "whoosh", vol: 0.22 }, { at: j(10.4), src: "boom", vol: 0.6 },
+    { at: j(12.4), src: "boom", vol: 0.8 }, { at: j(13.02), src: "pop", vol: 0.35 }, { at: j(14.35), src: "whoosh", vol: 0.25 }, { at: j(16.32), src: "pop", vol: 0.3 },
+    { at: j(19.1), src: "pop", vol: 0.35 }, { at: j(20.06), src: "pop", vol: 0.35 }, { at: j(21.2), src: "pop", vol: 0.35 }, { at: j(21.94), src: "pop", vol: 0.35 },
+    { at: j(22.48), src: "pop", vol: 0.35 }, { at: j(23.02), src: "pop", vol: 0.35 }, { at: j(23.9), src: "boom", vol: 0.45 }, { at: j(26.5), src: "whoosh", vol: 0.3 },
   ],
 };
 
@@ -141,10 +146,10 @@ const Card: React.FC<{ c: NonNullable<ShockSpec["card"]> }> = ({ c }) => {
   const pop = (at: number) => spring({ frame: f - Math.round(at * FPS), fps, config: { damping: 13, mass: 0.35, stiffness: 220 } });
   return (
     <AbsoluteFill style={{ background: "rgba(0,0,0,.35)", fontFamily }}>
-      <div style={{ position: "absolute", top: 330, left: 0, right: 0 }}><Txt lines={[{ t: c.title, c: Y }]} size={112} from={c.from} /></div>
-      <div style={{ position: "absolute", top: 510, left: 80, right: 80, display: "flex", flexDirection: "column", gap: 18 }}>
+      <div style={{ position: "absolute", top: 330, left: 0, right: 0 }}><Txt lines={[{ t: c.title, c: Y }]} size={c.title.length > 10 ? 94 : 112} from={c.from} /></div>
+      <div style={{ position: "absolute", top: 510, left: 80, right: 80, display: "flex", flexDirection: "column", gap: c.rows.length > 5 ? 14 : 18 }}>
         {c.rows.map((r) => (
-          <div key={r.a} style={{ height: 146, borderRadius: 28, padding: "0 48px", display: "flex", alignItems: "center", justifyContent: "space-between", background: r.hot ? Y : "rgba(255,255,255,.95)", color: "#111", fontSize: 88, opacity: f >= Math.round(r.at * FPS) ? 1 : 0, transform: `scale(${0.8 + 0.2 * pop(r.at)})` }}>
+          <div key={r.a} style={{ height: c.rows.length > 5 ? 122 : 146, borderRadius: 28, padding: "0 48px", display: "flex", alignItems: "center", justifyContent: "space-between", background: r.hot ? Y : "rgba(255,255,255,.95)", color: "#111", fontSize: c.rows.length > 5 ? 78 : 88, opacity: f >= Math.round(r.at * FPS) ? 1 : 0, transform: `scale(${0.8 + 0.2 * pop(r.at)})` }}>
             <span>{r.a}</span><span style={{ color: r.hot ? "#111" : R }}>{r.b}</span>
           </div>
         ))}
