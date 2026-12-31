@@ -23,7 +23,7 @@ export type ShockSpec = {
   id: string; dir: string; total: number;
   hook: { lines: Line[]; until: number };
   shots: { src: string; at: number; from: number; zoom?: [number, number]; x?: number; y?: number }[]; // at = 화면 시작 초, from = 원본 시작 초
-  caps: { at: number; to: number; lines: Line[]; big?: boolean; size?: number }[];
+  caps: { at: number; to: number; lines: Line[]; big?: boolean; size?: number; count?: { to: number; end: number; note?: string } }[]; // count = 0 부터 to 까지 end 초에 다 올라가는 숫자(2026-12-31 사용자)
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
   card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; save: { at: number; t: string } }; // 저장용 공식
   ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 8.7
@@ -73,57 +73,52 @@ export const SUGAR: ShockSpec = {
 
 const j = (t: number) => t / 1.2; // 이 편은 천천히 읽혀 1.2배
 export const TTEOKGUK: ShockSpec = {
-  id: "ShockTteokguk", dir: "shock_tteokguk", total: 30.95, // 스레드 t03 + 소고기 떡국 레시피의 가장 많은 값
-  hook: { lines: [{ t: "떡국 국물 1위" }, { t: "사골 아님", c: R }], until: j(1.52) },
+  id: "ShockTteokguk", dir: "shock_tteokguk", total: 29.8, // 스레드 t03 + 소고기 떡국 레시피의 가장 많은 값
+  hook: { lines: [{ t: "떡국 국물 1위" }, { t: "사골 아님", c: R }], until: j(1.45) },
   shots: [
     { src: "bowl", at: 0, from: 0, zoom: [1, 1.1] },
-    { src: "egg", at: j(1.52), from: 0, zoom: [1.12, 1.2] },
-    { src: "soups", at: j(3.55), from: 0.5, zoom: [1, 1.08] },
-    { src: "herb", at: j(4.74), from: 0, zoom: [1, 1.08] },
-    { src: "beef", at: j(5.75), from: 0, zoom: [1, 1.1] },
-    { src: "bowl", at: j(7.14), from: 0, zoom: [1.3, 1.42] },
-    { src: "bone", at: j(8.6), from: 0.3, zoom: [1, 1.08] },
-    { src: "bone", at: j(10.16), from: 2, zoom: [1.3, 1.42] },
-    { src: "beef", at: j(11.7), from: 0, zoom: [1, 1.06] },
-    { src: "beef", at: j(12.4), from: 0, zoom: [1.5, 1.6], x: 6, y: -10 },
-    { src: "anchovy", at: j(13.02), from: 0, zoom: [1, 1.12] },
-    { src: "egg", at: j(14.45), from: 0, zoom: [1.2, 1.3], y: -5 },
-    { src: "beef", at: j(16.32), from: 0, zoom: [1.1, 1.2] },
-    { src: "pot", at: j(17.4), from: 1, zoom: [1.1, 1.2] },
-    { src: "bowl", at: j(19.0), from: 0, zoom: [1.1, 1.2] },
-    { src: "onion", at: j(21.1), from: 0.5, zoom: [1.1, 1.2] },
-    { src: "egg", at: j(23.7), from: 0, zoom: [1.1, 1.2] },
+    { src: "bone", at: j(1.45), from: 0.3, zoom: [1, 1.1] },
+    { src: "egg", at: j(3.38), from: 0, zoom: [1.12, 1.2] },
+    { src: "soups", at: j(4.55), from: 0.5, zoom: [1, 1.08] },
+    { src: "bowl", at: j(5.76), from: 0, zoom: [1.3, 1.45] },
+    { src: "beef", at: j(8.1), from: 0, zoom: [1, 1.06] },
+    { src: "beef", at: j(9.0), from: 0, zoom: [1.5, 1.6], x: 6, y: -10 },
+    { src: "anchovy", at: j(9.98), from: 0, zoom: [1, 1.12] },
+    { src: "egg", at: j(11.9), from: 0, zoom: [1.2, 1.3], y: -5 },
+    { src: "beef", at: j(13.94), from: 0, zoom: [1.1, 1.2] },
+    { src: "pot", at: j(15.2), from: 1, zoom: [1.1, 1.2] },
+    { src: "bowl", at: j(17.0), from: 0, zoom: [1.1, 1.2] },
+    { src: "onion", at: j(19.4), from: 0.5, zoom: [1.1, 1.2] },
+    { src: "egg", at: j(22.0), from: 0, zoom: [1.1, 1.2] },
   ],
   caps: [
-    { at: j(1.52), to: j(3.55), lines: [{ t: "구독 50만 이상", c: Y }, { t: "요리 유튜버부터" }], size: 140 },
-    { at: j(3.55), to: j(4.74), lines: [{ t: "네이버" }, { t: "인플루언서", c: Y }] },
-    { at: j(4.74), to: j(5.75), lines: [{ t: "요리 블로그까지" }], size: 140 },
-    { at: j(5.75), to: j(7.14), lines: [{ t: "인기 레시피" }, { t: "5만 개", c: Y }], size: 180 },
-    { at: j(7.14), to: j(8.6), lines: [{ t: "모아서 분석" }], size: 180 },
-    { at: j(8.6), to: j(10.16), lines: [{ t: "떡국에 사골은" }] },
-    { at: j(10.16), to: j(11.7), lines: [{ t: "넷 중 하나도", c: R }, { t: "안 됨", c: R }], size: 180 },
-    { at: j(11.7), to: j(12.4), lines: [{ t: "1위는" }], size: 220 },
-    { at: j(12.4), to: j(13.02), lines: [{ t: "1위" }, { t: "소고기", c: Y }], size: 260 },
-    { at: j(13.02), to: j(14.45), lines: [{ t: "2위" }, { t: "멸치", c: Y }], size: 220 },
-    { at: j(14.45), to: j(16.32), lines: [{ t: "1위 소고기 떡국", c: Y }, { t: "레시피만" }], size: 140 },
-    { at: j(16.32), to: j(17.4), lines: [{ t: "전부 모아서" }], size: 180 },
-    { at: j(17.4), to: j(19.0), lines: [{ t: "가장 많이 쓰는" }, { t: "비율", c: Y }], size: 140 },
+    { at: j(1.45), to: j(2.06), lines: [{ t: "사골은" }], size: 200 },
+    { at: j(2.06), to: j(3.38), lines: [{ t: "넷 중 하나도", c: R }, { t: "안 됨", c: R }], size: 180 },
+    { at: j(3.38), to: j(4.55), lines: [{ t: "구독 50만 이상", c: Y }, { t: "요리 유튜버" }], size: 150 },
+    { at: j(4.55), to: j(5.76), lines: [{ t: "네이버" }, { t: "인플루언서", c: Y }], size: 170 },
+    { at: j(5.76), to: j(8.1), lines: [{ t: "인기 레시피" }], size: 150, count: { to: 50000, end: j(7.3), note: "요리 블로그 포함" } },
+    { at: j(8.1), to: j(9.0), lines: [{ t: "1위는" }], size: 220 },
+    { at: j(9.0), to: j(9.98), lines: [{ t: "1위" }, { t: "소고기", c: Y }], size: 260 },
+    { at: j(9.98), to: j(11.9), lines: [{ t: "2위" }, { t: "멸치", c: Y }], size: 220 },
+    { at: j(11.9), to: j(13.94), lines: [{ t: "1위 소고기 떡국", c: Y }, { t: "레시피만" }], size: 140 },
+    { at: j(13.94), to: j(15.2), lines: [{ t: "전부 모아서" }], size: 180 },
+    { at: j(15.2), to: j(17.0), lines: [{ t: "가장 많이 쓰는" }, { t: "비율", c: Y }], size: 140 },
   ],
   card: {
-    title: "소고기 떡국 비율", from: j(19.0), to: j(26.5),
+    title: "소고기 떡국 비율", from: j(17.0), to: j(25.1),
     rows: [
-      { at: j(19.1), a: "떡국떡", b: "400g" }, { at: j(20.06), a: "소고기", b: "100g" }, { at: j(21.2), a: "국간장", b: "1스푼", hot: true },
-      { at: j(21.94), a: "액젓", b: "1스푼", hot: true }, { at: j(22.48), a: "참기름", b: "1스푼", hot: true }, { at: j(23.02), a: "다진마늘", b: "1스푼", hot: true },
+      { at: j(17.2), a: "떡국떡", b: "400g" }, { at: j(18.24), a: "소고기", b: "100g" }, { at: j(19.5), a: "국간장", b: "1스푼", hot: true },
+      { at: j(20.3), a: "액젓", b: "1스푼", hot: true }, { at: j(20.8), a: "참기름", b: "1스푼", hot: true }, { at: j(21.36), a: "다진마늘", b: "1스푼", hot: true },
     ],
-    save: { at: j(24.68), t: "내일 아침용 저장" },
+    save: { at: j(23.2), t: "내일 아침용 저장" },
   },
-  ad: j(26.6),
+  ad: j(25.2),
   sfx: [
-    { at: 0, src: "boom", vol: 0.5 }, { at: j(1.45), src: "whoosh", vol: 0.22 }, { at: j(4.16), src: "pop", vol: 0.3 },
-    { at: j(5.75), src: "boom", vol: 0.55 }, { at: j(8.5), src: "whoosh", vol: 0.22 }, { at: j(10.4), src: "boom", vol: 0.6 },
-    { at: j(12.4), src: "boom", vol: 0.8 }, { at: j(13.02), src: "pop", vol: 0.35 }, { at: j(14.35), src: "whoosh", vol: 0.25 }, { at: j(16.32), src: "pop", vol: 0.3 },
-    { at: j(19.1), src: "pop", vol: 0.35 }, { at: j(20.06), src: "pop", vol: 0.35 }, { at: j(21.2), src: "pop", vol: 0.35 }, { at: j(21.94), src: "pop", vol: 0.35 },
-    { at: j(22.48), src: "pop", vol: 0.35 }, { at: j(23.02), src: "pop", vol: 0.35 }, { at: j(23.9), src: "boom", vol: 0.45 }, { at: j(26.5), src: "whoosh", vol: 0.3 },
+    { at: 0, src: "boom", vol: 0.5 }, { at: j(2.3), src: "boom", vol: 0.55 }, { at: j(3.3), src: "whoosh", vol: 0.22 }, { at: j(4.62), src: "pop", vol: 0.3 },
+    ...[5.82, 6.0, 6.18, 6.36, 6.54, 6.72, 6.9, 7.08].map((t) => ({ at: j(t), src: "pop" as const, vol: 0.14 })), { at: j(7.3), src: "boom", vol: 0.6 },
+    { at: j(9.0), src: "boom", vol: 0.8 }, { at: j(9.98), src: "pop", vol: 0.35 }, { at: j(11.8), src: "whoosh", vol: 0.25 }, { at: j(13.94), src: "pop", vol: 0.3 },
+    { at: j(17.2), src: "pop", vol: 0.35 }, { at: j(18.24), src: "pop", vol: 0.35 }, { at: j(19.5), src: "pop", vol: 0.35 }, { at: j(20.3), src: "pop", vol: 0.35 },
+    { at: j(20.8), src: "pop", vol: 0.35 }, { at: j(21.36), src: "pop", vol: 0.35 }, { at: j(22.1), src: "boom", vol: 0.45 }, { at: j(25.1), src: "whoosh", vol: 0.3 },
   ],
 };
 
@@ -136,6 +131,25 @@ const Txt: React.FC<{ lines: Line[]; size: number; from: number }> = ({ lines, s
       {lines.map((l) => (
         <div key={l.t} style={{ fontSize: size, color: l.c ?? WHITE, WebkitTextStroke: `${size * 0.17}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 8px 10px rgba(0,0,0,.5))", whiteSpace: "nowrap" }}>{l.t}</div>
       ))}
+    </div>
+  );
+};
+
+// 0 → to 로 올라가는 큰 숫자. 자릿수가 바뀌어도 흔들리지 않게 숫자 칸 너비를 고정한다
+const Count: React.FC<{ from: number; c: { to: number; end: number; note?: string } }> = ({ from, c }) => {
+  const f = useCurrentFrame();
+  const a = Math.round(from * FPS), b = Math.round(c.end * FPS);
+  const p = interpolate(f, [a, b], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const n = p >= 1 ? c.to : Math.round(c.to * (1 - (1 - p) ** 2) / 7) * 7; // 끝에서 천천히
+  const pop = 1 + 0.14 * interpolate(f, [b, b + 3, b + 9], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const size = 270;
+  const edge: React.CSSProperties = { WebkitTextStroke: `${size * 0.15}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 8px 10px rgba(0,0,0,.5))" };
+  return (
+    <div style={{ textAlign: "center", fontFamily, whiteSpace: "nowrap" }}>
+      <div style={{ fontSize: size, lineHeight: 1.1, color: Y, transform: `scale(${pop})`, ...edge }}>
+        {[...n.toLocaleString("en-US")].map((ch, i) => <span key={i} style={{ display: "inline-block", width: ch === "," ? "0.3em" : "0.6em" }}>{ch}</span>)}
+      </div>
+      {c.note && <div style={{ fontSize: 64, color: WHITE, marginTop: 14, WebkitTextStroke: "11px #000", paintOrder: "stroke fill" }}>{c.note}</div>}
     </div>
   );
 };
@@ -233,7 +247,7 @@ export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
       })}
       <AbsoluteFill style={{ background: "linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.3) 45%,rgba(0,0,0,.12))" }} />
       {t < s.hook.until && <div style={{ position: "absolute", top: 780, left: 0, right: 0 }}><Txt lines={s.hook.lines} size={150} from={0} /></div>}
-      {cap && <div style={{ position: "absolute", top: cap.big ? 760 : 830, left: 0, right: 0 }}><Txt lines={cap.lines} size={cap.size ?? (cap.big ? 330 : 152)} from={cap.at} /></div>}
+      {cap && <div style={{ position: "absolute", top: cap.count ? 690 : cap.big ? 760 : 830, left: 0, right: 0 }}><Txt lines={cap.lines} size={cap.size ?? (cap.big ? 330 : 152)} from={cap.at} />{cap.count && <Count from={cap.at} c={cap.count} />}</div>}
       {s.card && t >= s.card.from && t < s.card.to && <Card c={s.card} />}
       {t >= s.ad && <Sequence from={Math.round(s.ad * FPS)}><Ad /></Sequence>}
       <Audio src={staticFile(`${s.dir}/narr.mp3`)} />
