@@ -25,7 +25,7 @@ export type ShockSpec = {
   shots: { src: string; at: number; from: number; zoom?: [number, number]; x?: number; y?: number }[]; // at = 화면 시작 초, from = 원본 시작 초
   caps: { at: number; to: number; lines: Line[]; big?: boolean; size?: number; count?: { to: number; end: number; note?: string } }[]; // count = 0 부터 to 까지 end 초에 다 올라가는 숫자(2026-12-31 사용자)
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
-  card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; save: { at: number; t: string } }; // 저장용 공식
+  card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; note?: { at: number; t: string }; save: { at: number; t: string } }; // 저장용 공식
   ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 8.7
 };
 
@@ -122,6 +122,62 @@ export const TTEOKGUK: ShockSpec = {
   ],
 };
 
+const q = (t: number) => t / 1.25;
+export const TTEOKBOKKI: ShockSpec = {
+  id: "ShockTteokbokki", dir: "shock_tteokbokki", total: 31.4, // 스레드 w1231-8 + 떡볶이 레시피의 가장 많은 값(틀 ④ 외우는 공식)
+  hook: { lines: [{ t: "떡볶이 양념" }, { t: "숫자 하나면 끝", c: R }], until: q(2.1) },
+  shots: [
+    { src: "bowl", at: 0, from: 0, zoom: [1, 1.12] },
+    { src: "mix", at: q(2.1), from: 0, zoom: [1.05, 1.2] },
+    { src: "pot", at: q(3.6), from: 0, zoom: [1, 1.08] },
+    { src: "table", at: q(4.72), from: 0, zoom: [1, 1.08] },
+    { src: "plate", at: q(5.84), from: 0, zoom: [1, 1.14] },
+    { src: "bowl", at: q(7.62), from: 0, zoom: [1.3, 1.36] },
+    { src: "jar", at: q(8.34), from: 0, zoom: [1.1, 1.18] },
+    { src: "mix", at: q(9.26), from: 0, zoom: [1.35, 1.42] },
+    { src: "soy", at: q(9.92), from: 0, zoom: [1, 1.06] },
+    { src: "sugar", at: q(10.46), from: 0.2, zoom: [1.1, 1.18] },
+    { src: "pot", at: q(11.14), from: 0, zoom: [1.25, 1.35] },
+    { src: "mix", at: q(12.24), from: 0, zoom: [1.1, 1.25] },
+    { src: "fry", at: q(14.2), from: 0, zoom: [1, 1.1] },
+    { src: "noodle", at: q(16.28), from: 0, zoom: [1.05, 1.15] },
+    { src: "bowl", at: q(18.2), from: 0, zoom: [1.1, 1.2] },
+    { src: "pot", at: q(20.3), from: 0, zoom: [1.1, 1.2] },
+    { src: "plate", at: q(23.72), from: 0, zoom: [1.1, 1.2] },
+  ],
+  caps: [
+    { at: q(2.1), to: q(3.6), lines: [{ t: "전부" }, { t: "2스푼", c: Y }], size: 270 },
+    { at: q(3.6), to: q(4.72), lines: [{ t: "구독 50만 이상", c: Y }, { t: "요리 유튜버" }], size: 150 },
+    { at: q(4.72), to: q(5.84), lines: [{ t: "네이버" }, { t: "인플루언서", c: Y }], size: 170 },
+    { at: q(5.84), to: q(7.62), lines: [{ t: "인기 레시피" }], size: 150, count: { to: 50000, end: q(7.0), note: "요리 블로그 포함" } },
+    { at: q(7.62), to: q(8.34), lines: [{ t: "떡볶이는" }], size: 200 },
+    { at: q(8.34), to: q(9.26), lines: [{ t: "고추장", c: Y }], size: 250 },
+    { at: q(9.26), to: q(9.92), lines: [{ t: "고춧가루", c: Y }], size: 230 },
+    { at: q(9.92), to: q(10.46), lines: [{ t: "간장", c: Y }], size: 250 },
+    { at: q(10.46), to: q(11.14), lines: [{ t: "설탕", c: Y }], size: 250 },
+    { at: q(11.14), to: q(12.24), lines: [{ t: "가장 많이" }, { t: "쓰는 양이" }], size: 180 },
+    { at: q(12.24), to: q(14.2), lines: [{ t: "넷 다" }, { t: "2스푼", c: Y }], size: 270 },
+    { at: q(14.2), to: q(16.28), lines: [{ t: "떡볶이 레시피만", c: Y }, { t: "전부 모아서" }], size: 145 },
+    { at: q(16.28), to: q(18.2), lines: [{ t: "떡이랑 물 양까지", c: Y }], size: 135 },
+  ],
+  card: {
+    title: "떡볶이 양념 공식", from: q(18.2), to: 22.7,
+    rows: [
+      { at: q(18.24), a: "떡볶이떡", b: "300g" }, { at: q(19.18), a: "물", b: "500ml" }, { at: q(20.32), a: "고추장", b: "2스푼", hot: true },
+      { at: q(20.92), a: "고춧가루", b: "2스푼", hot: true }, { at: q(21.5), a: "간장", b: "2스푼", hot: true }, { at: q(21.96), a: "설탕", b: "2스푼", hot: true },
+    ],
+    note: { at: q(23.9), t: "5개 중 1개는 다시다도" },
+    save: { at: q(26.2), t: "떡볶이 할 때 보게 저장" },
+  },
+  ad: 22.7,
+  sfx: [
+    { at: 0, src: "boom", vol: 0.5 }, { at: q(2.5), src: "boom", vol: 0.75 }, { at: q(3.5), src: "whoosh", vol: 0.22 }, { at: q(4.76), src: "pop", vol: 0.3 },
+    ...[5.9, 6.06, 6.22, 6.38, 6.54, 6.7, 6.86].map((t) => ({ at: q(t), src: "pop" as const, vol: 0.14 })), { at: q(7.0), src: "boom", vol: 0.6 },
+    ...[8.34, 9.28, 9.94, 10.48].map((t) => ({ at: q(t), src: "pop" as const, vol: 0.35 })), { at: q(12.88), src: "boom", vol: 0.75 }, { at: q(14.1), src: "whoosh", vol: 0.25 },
+    ...[18.24, 19.18, 20.32, 20.92, 21.5, 21.96].map((t) => ({ at: q(t), src: "pop" as const, vol: 0.35 })), { at: q(23.04), src: "boom", vol: 0.45 }, { at: q(24.84), src: "pop", vol: 0.35 }, { at: q(28.0), src: "whoosh", vol: 0.3 },
+  ],
+};
+
 const Txt: React.FC<{ lines: Line[]; size: number; from: number }> = ({ lines, size, from }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -168,6 +224,7 @@ const Card: React.FC<{ c: NonNullable<ShockSpec["card"]> }> = ({ c }) => {
           </div>
         ))}
       </div>
+      {c.note && f >= c.note.at * FPS && f < c.save.at * FPS && <div style={{ position: "absolute", top: 1360, left: 0, right: 0 }}><Txt lines={[{ t: c.note.t }]} size={104} from={c.note.at} /></div>}
       {f >= c.save.at * FPS && <div style={{ position: "absolute", top: 1360, left: 0, right: 0 }}><Txt lines={[{ t: c.save.t }]} size={104} from={c.save.at} /></div>}
     </AbsoluteFill>
   );
@@ -256,4 +313,4 @@ export const Shock: React.FC<{ s: ShockSpec }> = ({ s }) => {
   );
 };
 
-export const SHOCK_REELS = [SUGAR, TTEOKGUK];
+export const SHOCK_REELS = [SUGAR, TTEOKGUK, TTEOKBOKKI];

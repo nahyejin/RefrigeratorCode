@@ -1,0 +1,12 @@
+[
+ {"out": "bowl", "photo": "ttk_bowl.jpg", "len": 4, "x": 0},
+ {"out": "pot", "photo": "ttk_pot.jpg", "len": 4, "x": 0},
+ {"out": "table", "photo": "ttk_table.jpg", "len": 4, "x": 0},
+ {"out": "plate", "photo": "ttk_plate.jpg", "len": 4, "x": 0},
+ {"out": "fry", "photo": "ttk_fry.jpg", "len": 4, "x": 0},
+ {"out": "noodle", "photo": "ttk_noodle.jpg", "len": 4, "x": 0},
+ {"out": "mix", "photo": "ttk_mix.jpg", "len": 4, "x": 0},
+ {"out": "jar", "photo": "ttk_jar.jpg", "len": 4, "x": 0},
+ {"out": "soy", "photo": "ttk_soy.jpg", "len": 4, "x": 0},
+ {"out": "sugar", "pexels": 28522580, "from": 0, "len": 4, "x": 0.236}
+]
