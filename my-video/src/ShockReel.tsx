@@ -26,13 +26,13 @@ export type ShockSpec = {
   caps: { at: number; to: number; lines: Line[]; big?: boolean; size?: number; count?: { to: number; end: number; note?: string } }[]; // count = 0 부터 to 까지 end 초에 다 올라가는 숫자(2026-12-31 사용자)
   sfx: { at: number; src: "boom" | "whoosh" | "pop"; vol: number }[];
   card?: { title: string; from: number; to: number; rows: { at: number; a: string; b: string; hot?: boolean }[]; note?: { at: number; t: string }; save: { at: number; t: string } }; // 저장용 공식
-  ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 8.7
+  ad: number; // 앞부분 말이 끝나는 초 = 공통 앱 소개(10초)가 시작하는 초. total = ad + 9.6
 };
 
 // 원래 녹음 시각(words.json) → 1.08배 빠르게 한 화면 시각
 const k = (t: number) => t / 1.08;
 export const SUGAR: ShockSpec = {
-  id: "ShockSugar", dir: "shock_sugar", total: 26.9, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
+  id: "ShockSugar", dir: "shock_sugar", total: 27.8, // 스레드 t01 + 레시피 450개의 양념 중앙값(=가장 많은 값)
   hook: { lines: [{ t: "다들 말 안 하고" }, { t: "김치찌개에", c: Y }, { t: "이거 넣고 있었음", c: R }], until: k(3.38) },
   shots: [
     { src: "stew", at: 0, from: 0, zoom: [1, 1.12] },
@@ -73,7 +73,7 @@ export const SUGAR: ShockSpec = {
 
 const j = (t: number) => t / 1.2; // 이 편은 천천히 읽혀 1.2배
 export const TTEOKGUK: ShockSpec = {
-  id: "ShockTteokguk", dir: "shock_tteokguk", total: 29.8, // 스레드 t03 + 소고기 떡국 레시피의 가장 많은 값
+  id: "ShockTteokguk", dir: "shock_tteokguk", total: 30.7, // 스레드 t03 + 소고기 떡국 레시피의 가장 많은 값
   hook: { lines: [{ t: "떡국 국물 1위" }, { t: "사골 아님", c: R }], until: j(1.45) },
   shots: [
     { src: "bowl", at: 0, from: 0, zoom: [1, 1.1] },
@@ -124,7 +124,7 @@ export const TTEOKGUK: ShockSpec = {
 
 const q = (t: number) => t / 1.25;
 export const TTEOKBOKKI: ShockSpec = {
-  id: "ShockTteokbokki", dir: "shock_tteokbokki", total: 31.4, // 스레드 w1231-8 + 떡볶이 레시피의 가장 많은 값(틀 ④ 외우는 공식)
+  id: "ShockTteokbokki", dir: "shock_tteokbokki", total: 32.3, // 스레드 w1231-8 + 떡볶이 레시피의 가장 많은 값(틀 ④ 외우는 공식)
   hook: { lines: [{ t: "떡볶이 양념" }, { t: "숫자 하나면 끝", c: R }], until: q(2.1) },
   shots: [
     { src: "bowl", at: 0, from: 0, zoom: [1, 1.12] },
@@ -244,8 +244,11 @@ const BEATS = [
 ];
 // 소리의 첫 문장(「레시피 5만 개를 분석한 결과예요」, 1.8초)은 건너뛴다 — 출처는 앞부분에서 50만 유튜버까지 다 말한다(2026-12-31 사용자)
 const AD_SKIP = 54;
+// 로고 화면을 0.9초 더 보여 준다 — 소리 없이 보는 사람이 「이 앱에서 찾았어요」를 읽을 시간(2027-01-01 사용자)
+const AD_SPLIT = 103, AD_HOLD = 27; // 원래 소리의 103프레임(3.43초, 말 사이 빈 곳)에서 27프레임 멈춤
 const Ad: React.FC = () => {
-  const f = useCurrentFrame() + AD_SKIP;
+  const g = useCurrentFrame() + AD_SKIP;
+  const f = g < AD_SPLIT ? g : Math.max(AD_SPLIT, g - AD_HOLD);
   const t = f / FPS;
   const { fps } = useVideoConfig();
   const show = (at: number) => spring({ frame: f - Math.round(at * FPS), fps, config: { damping: 22, mass: 0.5, stiffness: 160 } });
@@ -255,7 +258,11 @@ const Ad: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: "#FAF8F4", fontFamily: CALM, color: "#1A1A1E", letterSpacing: -1.5 }}>
       {t < 3.55 && (
-        <div style={{ ...mid, top: 600, display: "flex", flexDirection: "column", alignItems: "center", ...rise(1.75) }}>
+        <div style={{ ...mid, top: 430, display: "flex", flexDirection: "column", alignItems: "center", ...rise(1.75) }}>
+          <div style={{ fontSize: 84, lineHeight: 1.35, marginBottom: 90 }}>
+            <div>이 <span style={{ background: "linear-gradient(transparent 58%, #FFE04D 58%)", padding: "0 8px" }}>인기 레시피 5만 개</span></div>
+            <div>이 앱에서 찾았어요</div>
+          </div>
           <AppIcon size={250} />
           <div style={{ marginTop: 34 }}><Wordmark size={96} /></div>
           <div style={{ fontSize: 58, marginTop: 40 }}>냉장고 재료로 오늘 메뉴 찾는 앱</div>
@@ -279,7 +286,8 @@ const Ad: React.FC = () => {
           <div style={{ marginTop: 60, fontSize: 50, padding: "26px 52px", borderRadius: 70, background: "#1A1A1E", color: WHITE, letterSpacing: -0.5 }}>앱스토어 · Play 스토어에서 검색</div>
         </div>
       )}
-      <Audio src={staticFile("shock_common/ad.mp3")} startFrom={AD_SKIP} />
+      <Sequence durationInFrames={AD_SPLIT - AD_SKIP}><Audio src={staticFile("shock_common/ad.mp3")} startFrom={AD_SKIP} /></Sequence>
+      <Sequence from={AD_SPLIT - AD_SKIP + AD_HOLD}><Audio src={staticFile("shock_common/ad.mp3")} startFrom={AD_SPLIT} /></Sequence>
     </AbsoluteFill>
   );
 };
